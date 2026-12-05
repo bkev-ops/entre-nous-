@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin - Entre Nous</title>
+<style>
+body{margin:0;background:#fbf3f5;color:#2d0f22;font:16px/1.5 system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding:16px}
+h1,h2{font-family:Georgia,serif}a{color:#b4235a}
+.carte{background:#fff;border-radius:20px;padding:16px;margin-top:14px}
+label{display:block;margin:12px 0 4px;font-weight:600;font-size:14px}
+textarea{box-sizing:border-box;width:100%;height:110px;border:1px solid #c9a9b6;border-radius:14px;padding:10px;font:12px ui-monospace,monospace}
+input,select{box-sizing:border-box;width:100%;height:48px;border:1px solid #c9a9b6;border-radius:14px;padding:0 12px;font:inherit;background:#fff}
+button{width:100%;min-height:48px;margin-top:12px;border:0;border-radius:24px;background:#b4235a;color:#fff;font:600 15px system-ui,sans-serif}
+button.clair{background:#f4dbe4;color:#5b1648}
+.code{font:600 15px ui-monospace,monospace;overflow-wrap:anywhere;user-select:all}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<a href="index.html">← Retour à l'application</a>
+<h1>Administration</h1>
+<p id="etat" class="carte" role="status">Chargement…</p>
+
+<div id="pasAdmin" class="carte" hidden>
+<p>Ce compte n'est pas encore administrateur.</p>
+<p>Dans la console Firebase → Firestore Database → « Commencer une collection » :</p>
+<p>ID de collection : <b>admins</b><br>ID du document : le code ci-dessous<br>Un champ : <b>nom</b> (type string), avec ton prénom</p>
+<p class="code" id="monCode"></p>
+<button type="button" id="copier" class="clair">Copier ce code</button>
+<p>Ensuite, recharge cette page.</p>
+</div>
+
+<div id="panneau" hidden>
+<form id="activer" class="carte">
+<h2>Activer un abonnement</h2>
+<label for="code">Code d'abonné (de la personne qui en profite)</label><input id="code" required autocomplete="off">
+<label for="mois">Durée</label>
+<select id="mois"><option value="1">30 jours (1 000 FCFA)</option><option value="2">60 jours (2 000 FCFA)</option><option value="3">90 jours (3 000 FCFA)</option><option value="6">180 jours (6 000 FCFA)</option><option value="12">360 jours (12 000 FCFA)</option></select>
+<label for="ref">Référence de la transaction mobile money</label><input id="ref" autocomplete="off">
+<button>Activer</button>
+<button type="button" id="voir" class="clair">Voir la date de fin</button>
+<button type="button" id="retirer" class="clair">Retirer l'abonnement</button>
+<p id="resultat" role="status"></p>
+</form>
+<form id="numeros" class="carte">
+<h2>Mes numéros de paiement</h2>
+<p>Ils seront visibles par tous les utilisateurs connectés.</p>
+<label for="orange">Numéro Orange Money (et nom du titulaire)</label><input id="orange" maxlength="80">
+<label for="moov">Numéro Moov Money (et nom du titulaire)</label><input id="moov" maxlength="80">
+<label for="contact">Où t'envoyer la référence (ex. WhatsApp +226…)</label><input id="contact" maxlength="80">
+<button>Enregistrer</button>
+<p id="resultatNumeros" role="status"></p>
+</form>
+<form id="relais" class="carte">
+<h2>Relais pour les appels</h2>
+<p>Il sert quand un réseau mobile bloque les appels. Colle ici les trois informations données par ton fournisseur de relais (TURN). Les abonnés peuvent techniquement les voir : n'utilise jamais ton mot de passe personnel.</p>
+<label for="serveur">Adresse du serveur (ex. nom.exemple.com:3478)</label><input id="serveur" maxlength="300" autocapitalize="off" autocomplete="off">
+<label for="utilisateur">Nom d'utilisateur</label><input id="utilisateur" maxlength="200" autocapitalize="off" autocomplete="off">
+<label for="motdepasse">Mot de passe du relais</label><input id="motdepasse" maxlength="200" autocapitalize="off" autocomplete="off">
+<button>Enregistrer</button>
+<button type="button" id="tester" class="clair">Tester le relais</button>
+<p id="resultatRelais" role="status"></p>
+</form>
+<form id="notifications" class="carte">
+<h2>Notifications (application fermée)</h2>
+<p><b>1.</b> Fabrique la clé secrète, copie-la et colle-la <b>uniquement dans Cloudflare</b> (variable CLE_PRIVEE). Ne l'envoie à personne.</p>
+<button type="button" id="fabriquer" class="clair">Fabriquer la clé secrète</button>
+<textarea id="cleSecrete" readonly hidden aria-label="Clé secrète"></textarea>
+<button type="button" id="copierCle" class="clair" hidden>Copier la clé</button>
+<p><b>2.</b> Colle ensuite l'adresse de ton serveur Cloudflare.</p>
+<label for="url">Adresse du serveur (https://…workers.dev)</label><input id="url" type="url" maxlength="200" autocapitalize="off" autocomplete="off">
+<button>Vérifier et enregistrer</button>
+<button type="button" id="essayer" class="clair">M'envoyer une notification test</button>
+<p id="resultatNotif" role="status"></p>
+</form>
+</div>
+</main>
+<script type="module">
+const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
+const $ = (id) => document.getElementById(id);
+try {
+  const [{ initializeApp }, A, F] = await Promise.all(["app", "auth", "firestore"].map((m) => import(base + m + ".js")));
+  const app = initializeApp({
+    apiKey: "AIzaSyB0WHg_daLhagakHq6saeJPDlbqDVW8abw",
+    authDomain: "entre-nous-af19d.firebaseapp.com",
+    projectId: "entre-nous-af19d",
+    storageBucket: "entre-nous-af19d.firebasestorage.app",
+    messagingSenderId: "78256236423",
+    appId: "1:78256236423:web:96d9c16284e98ec7705522"
+  });
+  const auth = A.getAuth(app), db = F.getFirestore(app);
+  const quand = (d) => d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+  const refAbo = (u) => F.doc(db, "abonnements", u);
+  const lireCode = () => {
+    const u = $("code").value.trim();
+    if (/^[A-Za-z0-9_-]{1,128}$/.test(u)) return u;
+    $("resultat").textContent = "Écris d'abord un code d'abonné valide (sans espace).";
+  };
+  const echec = (zone) => (e) => $(zone).textContent = "Ça n'a pas marché : " + (e.code || e.message);
+
+  A.onAuthStateChanged(auth, async (moi) => {
+    $("panneau").hidden = $("pasAdmin").hidden = true;
+    $("etat").hidden = false;
+    if (!moi) return $("etat").textContent = "Connecte-toi d'abord dans l'application (onglet Chat), puis reviens ici.";
+    let admin = false;
+    try { admin = (await F.getDoc(F.doc(db, "admins", moi.uid))).exists(); }
+    catch (e) { return $("etat").textContent = "Impossible de vérifier. Publie d'abord les nouvelles règles Firestore. (" + (e.code || e.message) + ")"; }
+    if (!admin) {
+      $("etat").hidden = true; $("pasAdmin").hidden = false;
+      $("monCode").textContent = moi.uid;
+      $("copier").onclick = () => navigator.clipboard.writeText(moi.uid).then(() => $("copier").textContent = "Copié ✓").catch(() => {});
+      return;
+    }
+    $("etat").textContent = "Connecté en administrateur : " + moi.email;
+    $("panneau").hidden = false;
+    const c = await F.getDoc(F.doc(db, "config", "paiement"));
+    if (c.exists()) ["orange", "moov", "contact"].forEach((n) => $(n).value = c.data()[n] || "");
+    const r = await F.getDoc(F.doc(db, "config", "relais")).catch(echec("resultatRelais"));
+    if (r?.exists?.()) champsRelais.forEach((n) => $(n).value = r.data()[n] || "");
+    const n = await F.getDoc(F.doc(db, "config", "notifications")).catch(echec("resultatNotif"));
+    if (n?.exists?.()) $("url").value = n.data().url || "";
+  });
+
+  $("activer").onsubmit = async (e) => {
+    e.preventDefault();
+    const u = lireCode(), mois = Number($("mois").value);
+    const ref = $("ref").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!u) return;
+    if (ref.length < 4) return $("resultat").textContent = "Écris la référence de la transaction (4 caractères au moins).";
+    if (!confirm("As-tu bien reçu " + mois * 1000 + " FCFA ? Activer " + mois * 30 + " jours ?")) return;
+    $("resultat").textContent = "Activation…";
+    try {
+      const fin = await F.runTransaction(db, async (t) => {
+        const paiement = F.doc(db, "paiements", ref);
+        const deja = await t.get(paiement);
+        const actuel = await t.get(refAbo(u));
+        if (deja.exists()) return null;
+        const depart = Math.max(Date.now(), actuel.exists() ? actuel.data().fin.toDate().getTime() : 0);
+        const nouvelle = new Date(depart + mois * 30 * 86400000);
+        t.set(paiement, { uid: u, mois, date: F.serverTimestamp() });
+        t.set(refAbo(u), { fin: F.Timestamp.fromDate(nouvelle) });
+        return nouvelle;
+      });
+      if (!fin) return $("resultat").textContent = "⚠️ Cette référence a déjà été utilisée.";
+      $("resultat").textContent = "✅ Abonnement actif jusqu'au " + quand(fin);
+      $("ref").value = "";
+    } catch (err) { echec("resultat")(err); }
+  };
+  $("voir").onclick = () => {
+    const u = lireCode();
+    if (u) F.getDoc(refAbo(u)).then((d) => $("resultat").textContent = d.exists() ? "Fin de l'abonnement : " + quand(d.data().fin.toDate()) : "Aucun abonnement payé pour ce code.").catch(echec("resultat"));
+  };
+  $("retirer").onclick = () => {
+    const u = lireCode();
+    if (u && confirm("Retirer l'abonnement de ce code ?")) F.deleteDoc(refAbo(u)).then(() => $("resultat").textContent = "Abonnement retiré.").catch(echec("resultat"));
+  };
+  const champsRelais = ["serveur", "utilisateur", "motdepasse"];
+  const valeursRelais = () => Object.fromEntries(champsRelais.map((n) => [n, $(n).value.trim()]));
+  $("relais").onsubmit = (e) => {
+    e.preventDefault();
+    F.setDoc(F.doc(db, "config", "relais"), valeursRelais())
+      .then(() => $("resultatRelais").textContent = "✅ Enregistré").catch(echec("resultatRelais"));
+  };
+  // N'accepte que les chemins passant par le relais : s'il n'y en a aucun, il ne marche pas
+  $("tester").onclick = async () => {
+    const v = valeursRelais(), info = (t) => $("resultatRelais").textContent = t;
+    if (!v.serveur) return info("Écris d'abord l'adresse du serveur.");
+    info("Test en cours (10 secondes au plus)…");
+    let pc;
+    try {
+      const urls = v.serveur.split(",").map((x) => x.trim()).filter(Boolean)
+        .flatMap((x) => /^turns?:/.test(x) ? [x] : ["turn:" + x, "turn:" + x + "?transport=tcp"]);
+      pc = new RTCPeerConnection({ iceTransportPolicy: "relay", iceServers: [{ urls, username: v.utilisateur, credential: v.motdepasse }] });
+      const trouve = new Promise((ok) => {
+        pc.onicecandidate = (e) => { if (e.candidate?.candidate.includes(" typ relay")) ok(true); };
+        setTimeout(() => ok(false), 10000);
+      });
+      pc.createDataChannel("test");
+      await pc.setLocalDescription(await pc.createOffer());
+      info(await trouve ? "✅ Le relais répond. Pense à enregistrer." : "❌ Le relais ne répond pas. Vérifie les trois champs et ta connexion.");
+    } catch (e) { info("❌ Adresse ou identifiants non valides. (" + e.name + ")"); }
+    pc?.close();
+  };
+  $("fabriquer").onclick = async () => {
+    if (!confirm("Fabriquer une nouvelle clé ? Si tu en as déjà mis une dans Cloudflare et que tu la remplaces, chacun devra rouvrir l'application.")) return;
+    const paire = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const { x, y, d } = await crypto.subtle.exportKey("jwk", paire.privateKey);
+    $("cleSecrete").value = JSON.stringify({ x, y, d });
+    $("cleSecrete").hidden = $("copierCle").hidden = false;
+    $("copierCle").textContent = "Copier la clé";
+  };
+  $("copierCle").onclick = () => navigator.clipboard.writeText($("cleSecrete").value).then(() => $("copierCle").textContent = "Copiée ✓").catch(() => $("cleSecrete").select());
+  const infoNotif = (t) => $("resultatNotif").textContent = t;
+  async function verifierServeur() {
+    const url = $("url").value.trim().replace(/\/+$/, "");
+    if (!url.startsWith("https://")) throw new Error("l'adresse doit commencer par https://");
+    const reponse = await (await fetch(url)).json();
+    if (!reponse.cle) throw new Error(reponse.erreur || "ce n'est pas le serveur de notifications");
+    return url;
+  }
+  $("notifications").onsubmit = async (e) => {
+    e.preventDefault();
+    infoNotif("Vérification…");
+    try {
+      const url = await verifierServeur();
+      await F.setDoc(F.doc(db, "config", "notifications"), { url });
+      infoNotif("✅ Le serveur répond et l'adresse est enregistrée.");
+    } catch (err) { infoNotif("❌ Pas enregistré : " + (err.code || err.message)); }
+  };
+  $("essayer").onclick = async () => {
+    infoNotif("Envoi…");
+    try {
+      const url = await verifierServeur();
+      const service = await navigator.serviceWorker?.getRegistration();
+      const abonnement = await service?.pushManager?.getSubscription();
+      if (!abonnement) return infoNotif("Active d'abord les alertes dans l'application : Chat → ⋮ → Activer les alertes.");
+      const r = await fetch(url, { method: "POST", headers: { Authorization: "Bearer " + await auth.currentUser.getIdToken(), "Content-Type": "application/json" }, body: JSON.stringify({ abonnement: abonnement.toJSON(), type: "test" }) });
+      const reponse = await r.json();
+      infoNotif(r.ok ? "✅ Envoyée. Elle doit arriver dans quelques secondes." : "❌ Refusé : " + (reponse.erreur || "code " + reponse.statut));
+    } catch (err) { infoNotif("❌ " + err.message); }
+  };
+  $("numeros").onsubmit = (e) => {
+    e.preventDefault();
+    F.setDoc(F.doc(db, "config", "paiement"), { orange: $("orange").value.trim(), moov: $("moov").value.trim(), contact: $("contact").value.trim() })
+      .then(() => $("resultatNumeros").textContent = "✅ Enregistré").catch(echec("resultatNumeros"));
+  };
+} catch (e) {
+  $("etat").textContent = "Page indisponible : vérifie ta connexion Internet puis recharge.";
+}
+</script>
+</body>
+</html>
