@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cercle - Entre Nous</title>
+<link rel="icon" href="icone-192.png">
+<meta name="theme-color" content="#5b1648">
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; background:#fbf3f5; color:#2d0f22; font:16px/1.5 system-ui,sans-serif; }
+  main { max-width:430px; margin:0 auto; padding:16px 16px 96px; }
+  h1,h2 { font-family:Georgia,serif; } h1 { margin:6px 0 12px; } h2 { font-size:19px; margin:22px 0 8px; }
+  .carte { background:#fff; border-radius:20px; padding:14px; margin-top:12px; overflow-wrap:anywhere; }
+  input,textarea,select { width:100%; border:1px solid #c9a9b6; border-radius:14px; padding:12px; font:inherit; background:#fff; margin-top:8px; }
+  input[type=checkbox] { width:22px; height:22px; margin:0 8px 0 0; vertical-align:middle; }
+  button,.bouton { display:inline-block; min-height:44px; border:0; border-radius:24px; padding:10px 16px; background:#b4235a; color:#fff; font:600 15px system-ui,sans-serif; text-decoration:none; cursor:pointer; }
+  .clair { background:#f6dde5; color:#5b1648; }
+  .rang { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; }
+  .avatar { width:44px; height:44px; flex:none; border-radius:50%; background:#5b1648 center/cover; color:#fff; display:grid; place-items:center; font-weight:700; }
+  .petit { font-size:13px; opacity:.75; }
+  nav { position:fixed; left:12px; right:12px; bottom:12px; max-width:420px; margin:0 auto; display:flex; gap:6px; background:#fff; border-radius:28px; padding:6px; box-shadow:0 10px 30px -10px #0005; }
+  nav button { flex:1; background:none; color:#2d0f22; padding:8px 0; }
+  nav button.actif { background:#f6dde5; }
+  #salle { position:fixed; inset:0; max-width:520px; margin:0 auto; z-index:3; display:flex; flex-direction:column; background:#fbf3f5; }
+  .entete { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px; background:#5b1648; color:#fff; }
+  .entete b { flex:1; min-width:0; }
+  #fils { flex:1; overflow-y:auto; padding:10px; display:flex; flex-direction:column; gap:6px; }
+  .bulle { align-self:flex-start; max-width:84%; background:#fff; border-radius:16px; padding:8px 12px; overflow-wrap:anywhere; }
+  .bulle.mienne { align-self:flex-end; background:#b4235a; color:#fff; }
+  .bulle.jeu { align-self:center; background:#f6dde5; color:#5b1648; text-align:center; }
+  .bulle img { max-width:100%; border-radius:12px; display:block; }
+  .bulle audio, .statut audio { width:230px; max-width:100%; display:block; margin-top:6px; }
+  .bulle small { display:block; font-size:11px; }
+  .bulle button { min-height:28px; padding:0 8px; background:none; color:inherit; }
+  #barre { display:flex; flex-wrap:wrap; gap:6px; padding:8px; }
+  #barre input[type=text] { flex:1; min-width:0; margin:0; }
+  nav button { font-size:13px; }
+  #fils { gap:8px; } .bulle { position:relative; touch-action:pan-y; }
+  .bulle.avecReaction { margin-bottom:12px; }
+  .reactions:empty { display:none; }
+  .reactions { position:absolute; right:8px; bottom:-13px; background:#fff; color:#2d0f22; border-radius:12px; padding:0 7px; font-size:13px; box-shadow:0 2px 8px -2px #0006; }
+  .bulle button.cite { display:block; width:100%; text-align:left; margin-bottom:6px; padding:6px 8px; border-left:4px solid #e0709a; border-radius:8px; background:#0000000f; font-weight:400; }
+  .cite b, .cite span { display:block; font-size:13px; }
+  .bulle.repere { outline:3px solid #e6a400; }
+  .entete { flex-wrap:wrap; } .entete #titreSalle { cursor:pointer; padding:8px 0; }
+  .entete .avatar { width:36px; height:36px; border:2px solid #fff5; }
+  #citation { display:flex; gap:8px; align-items:center; margin:0 8px; padding:6px 10px; background:#f6dde5; border-radius:12px; }
+  #citationTexte { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:13px; }
+  #actions { position:fixed; inset:0; z-index:6; background:#0006; display:flex; align-items:flex-end; justify-content:center; }
+  .feuille { width:100%; max-width:430px; background:#fff; border-radius:24px 24px 0 0; padding:14px; display:flex; flex-direction:column; gap:8px; }
+  .emojis { display:flex; justify-content:space-between; } .emojis button { background:none; color:inherit; font-size:26px; padding:4px; min-width:42px; } .emojis button.choisi { background:#f6dde5; }
+  .grille { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:10px; }
+  button.tuile { position:relative; height:200px; border-radius:20px; padding:10px; overflow:hidden; background-size:cover; background-position:center; color:#fff; display:flex; flex-direction:column; align-items:flex-start; text-align:left; }
+  .tuile .apercu { margin:auto 0; width:100%; text-align:center; font-size:16px; overflow:hidden; max-height:84px; overflow-wrap:anywhere; }
+  .tuile .pied { margin-top:auto; text-shadow:0 1px 5px #000; } .tuile .pied b, .tuile .pied small { display:block; }
+  .avatar.anneau { box-shadow:0 0 0 3px #fff, 0 0 0 6px #e6407a; margin:3px; } .avatar.anneau.vu { box-shadow:0 0 0 3px #fff, 0 0 0 5px #aaa; }
+  button.tuile.ajout { background:#fff; color:#5b1648; align-items:center; justify-content:center; border:2px dashed #b4235a; }
+  .ajout .plus { font-size:44px; line-height:1; }
+  #texteStatut { color:#fff; text-align:center; font-size:19px; } #texteStatut::placeholder { color:#fffc; }
+  .pastilleFond { width:36px; height:36px; min-height:36px; padding:0; border:3px solid #fff; box-shadow:0 0 0 1px #c9a9b6; } .pastilleFond.choisi { box-shadow:0 0 0 3px #2d0f22; }
+  #visionneuse { position:fixed; inset:0; max-width:520px; margin:0 auto; z-index:4; background:#000; color:#fff; display:flex; flex-direction:column; }
+  .barres { display:flex; gap:4px; padding:8px; } .barres span { flex:1; height:3px; background:#fff4; border-radius:2px; overflow:hidden; } .barres i { display:block; height:100%; background:#fff; }
+  .tete { display:flex; align-items:center; justify-content:space-between; padding:0 8px 6px; }
+  button.qui { display:flex; align-items:center; gap:10px; background:none; color:inherit; padding:4px 0; text-align:left; border-radius:12px; } .qui small { display:block; font-weight:400; }
+  button.qui.ligne { width:100%; }
+  button.fermer, button.discret { background:none; color:#fff; } button.discret { align-self:center; font-weight:400; text-decoration:underline; }
+  .scene { flex:1; min-height:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:12px; user-select:none; overflow:hidden; }
+  .scene img { max-width:100%; max-height:100%; min-height:0; object-fit:contain; }
+  .scene .grand { font:600 28px/1.35 Georgia,serif; text-align:center; overflow-wrap:anywhere; } .scene .legende { text-align:center; margin:0; }
+  .bas { padding:8px; display:flex; flex-direction:column; } .bas .rang { justify-content:center; margin:0; gap:4px; } .bas .infos { text-align:center; font-size:13px; }
+  form.reponse { display:flex; gap:6px; margin-top:6px; } form.reponse input { margin:0; flex:1; min-width:0; }
+  #fiche { position:fixed; inset:0; max-width:520px; margin:0 auto; z-index:5; overflow-y:auto; background:#fbf3f5; padding:12px 16px 40px; }
+  .entete-fiche { text-align:center; } .entete-fiche .retour { float:left; } .entete-fiche h1 { margin:8px 0 0; overflow-wrap:anywhere; }
+  .avatar.geant { width:148px; height:148px; font-size:56px; margin:12px auto; }
+  .centre { justify-content:center; } #maTete { text-align:center; }
+  .medias { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; margin-top:8px; } .medias img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:8px; }
+  #loupe { position:fixed; inset:0; z-index:7; background:#000e; display:grid; place-items:center; } #loupe img { max-width:100%; max-height:100vh; }
+  #musiqueFlottante { position:fixed; right:14px; bottom:92px; z-index:2; width:52px; height:52px; padding:0; border-radius:50%; font-size:22px; box-shadow:0 8px 20px -6px #0007; }
+  label { display:block; margin-top:10px; font-weight:600; font-size:14px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <a class="bouton clair" href="index.html">← Notre couple</a>
+  <h1>Cercle</h1>
+  <p class="petit"><a href="confidentialite.html">Confidentialité</a></p>
+  <p id="etat" role="status">Connexion... (Internet nécessaire)</p>
+
+  <form id="inscription" hidden class="carte">
+    <b>Crée ton profil</b>
+    <input id="pseudo" required maxlength="30" placeholder="Ton pseudo" aria-label="Pseudo">
+    <p><label><input type="checkbox" id="adulte" required>J'ai 18 ans ou plus et je respecte les autres.</label></p>
+    <p class="petit">Les personnes que tu invites voient ton pseudo et ta photo. Tes amis voient tes statuts. Le responsable de l'application peut consulter les données.</p>
+    <button>Créer mon profil</button>
+  </form>
+
+  <section id="statuts" hidden>
+    <form id="publier" class="carte" hidden>
+      <textarea id="texteStatut" maxlength="300" rows="3" placeholder="Quoi de neuf ?" aria-label="Texte du statut"></textarea>
+      <div id="fonds" class="rang"></div>
+      <input id="imageStatut" type="file" accept="image/*" aria-label="Photo du statut">
+      <div class="rang"><button type="button" class="clair" id="vocalStatut">🎤 Enregistrer un vocal</button><button id="envoiStatut">Publier (visible 24 h)</button></div>
+      <audio id="ecouteStatut" controls hidden></audio>
+    </form>
+    <div id="fil"></div>
+  </section>
+
+  <section id="amis" hidden>
+    <div class="carte">Ton code d'invitation : <b id="monCode"></b></div>
+    <form id="inviter" class="carte">
+      <input id="codeAmi" required maxlength="8" placeholder="Code d'un ami" aria-label="Code d'un ami" autocapitalize="characters">
+      <div class="rang"><button>Envoyer une demande</button></div>
+    </form>
+    <div id="listeAmis"></div>
+    <h2>Personnes bloquées</h2>
+    <div id="bloques"></div>
+  </section>
+
+  <section id="groupes" hidden>
+    <form id="creerGroupe" class="carte">
+      <input id="nomGroupe" required maxlength="30" placeholder="Nom du groupe" aria-label="Nom du groupe">
+      <div class="rang"><button>Créer un groupe</button></div>
+    </form>
+    <div id="listeGroupes"></div>
+  </section>
+
+  <section id="musique" hidden></section>
+
+  <section id="moi" hidden>
+    <div id="maTete"></div>
+    <input id="maPhoto" type="file" accept="image/*" aria-label="Ma photo" hidden>
+    <form id="profil" class="carte">
+      <label for="monPseudo">Nom</label><input id="monPseudo" required maxlength="30">
+      <label for="maBio">Actu</label><input id="maBio" maxlength="140" placeholder="Quelques mots sur toi">
+      <div class="rang"><button>Enregistrer</button></div>
+    </form>
+    <div class="carte"><b>Mon code d'invitation</b><div class="rang"><b id="monCodeProfil"></b><button type="button" class="clair" id="copierCode">Copier</button></div></div>
+    <div class="carte"><b>Quitter le Cercle</b><p class="petit">Efface ton profil, tes statuts et tes amitiés. Ton espace couple reste.</p><button id="quitter" type="button">Supprimer mon profil Cercle</button></div>
+  </section>
+</main>
+<nav id="menu" hidden>
+  <button type="button" data-page="statuts">Statuts</button>
+  <button type="button" data-page="amis">Amis</button>
+  <button type="button" data-page="groupes">Groupes</button>
+  <button type="button" data-page="musique">Musique</button>
+  <button type="button" data-page="moi">Moi</button>
+</nav>
+<div id="salle" hidden>
+  <div class="entete"><button type="button" class="clair" id="sortir" aria-label="Retour">←</button><span id="avatarSalle"></span><b id="titreSalle"></b><span id="outilsSalle"></span></div>
+  <div id="fils"></div>
+  <div id="citation" hidden><span id="citationTexte"></span><button type="button" class="clair" id="annulerCitation" aria-label="Annuler la réponse">✕</button></div>
+  <form id="barre">
+    <input type="text" id="saisie" maxlength="500" placeholder="Message" aria-label="Message" autocomplete="off">
+    <button type="button" class="clair" id="photoSalle" aria-label="Envoyer une photo">📷</button>
+    <button type="button" class="clair" id="vocalSalle" aria-label="Message vocal">🎤</button>
+    <button aria-label="Envoyer">➤</button>
+    <input type="file" id="fichierSalle" accept="image/*" hidden>
+  </form>
+</div>
+<div id="visionneuse" hidden></div>
+<div id="fiche" hidden></div>
+<div id="actions" hidden></div>
+<div id="loupe" hidden></div>
+<script src="commun.js"></script>
+<script type="module" src="cercle.js"></script>
+</body>
+</html>
