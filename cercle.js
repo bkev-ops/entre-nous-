@@ -1,0 +1,679 @@
+const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
+const $ = (id) => document.getElementById(id);
+const etat = (t) => $("etat").textContent = t;
+const JOUR = 24 * 3600 * 1000;
+
+function el(type, texte, classe) {
+  const e = document.createElement(type);
+  if (texte !== undefined) e.textContent = texte;
+  if (classe) e.className = classe;
+  return e;
+}
+function bouton(texte, action, classe) {
+  const b = el("button", texte, classe); b.type = "button"; b.onclick = action; return b;
+}
+const estImage = (x) => typeof x === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(x);
+function avatar(p) {
+  const a = el("span", (p.pseudo || "?").charAt(0).toUpperCase(), "avatar");
+  if (estImage(p.photo)) { a.style.backgroundImage = 'url("' + p.photo + '")'; a.textContent = ""; }
+  return a;
+}
+const estAudio = (x) => typeof x === "string" && /^data:audio\/[a-z0-9]+;base64,[A-Za-z0-9+/=]+$/.test(x);
+
+// Premier appui : enregistre. Second appui : arrête et rend le son.
+function micro(bouton, recevoir, erreur) {
+  let appareil = null, occupe = false;
+  const repos = bouton.textContent;
+  bouton.onclick = async () => {
+    if (appareil) return appareil.stop();
+    if (occupe) return;
+    occupe = true;
+    try {
+      window.arreterMusique?.();
+      const flux = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const morceaux = [], rec = new MediaRecorder(flux, { audioBitsPerSecond: 24000 });
+      const limite = setTimeout(() => rec.state === "recording" && rec.stop(), 60000);
+      rec.ondataavailable = (e) => morceaux.push(e.data);
+      rec.onstop = () => {
+        clearTimeout(limite); flux.getTracks().forEach((t) => t.stop());
+        appareil = null; bouton.textContent = repos;
+        const lecteur = new FileReader();
+        lecteur.onload = () => { if (!rec.annule) recevoir(lecteur.result); };
+        lecteur.readAsDataURL(new Blob(morceaux, { type: rec.mimeType.split(";")[0] || "audio/webm" }));
+      };
+      rec.start(); appareil = rec; bouton.textContent = "⏹ Arrêter";
+    } catch { erreur("Autorise le micro pour enregistrer."); }
+    occupe = false;
+  };
+  return () => { if (appareil) { appareil.annule = true; appareil.stop(); } };
+}
+
+function reduire(fichier, max) {
+  return new Promise((ok, non) => {
+    const img = new Image();
+    img.onload = () => {
+      const e = Math.min(1, max / Math.max(img.width, img.height));
+      const c = el("canvas"); c.width = img.width * e; c.height = img.height * e;
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src); ok(c.toDataURL("image/jpeg", 0.65));
+    };
+    img.onerror = () => non(new Error("Cette photo ne peut pas être lue."));
+    img.src = URL.createObjectURL(fichier);
+  });
+}
+
+try {
+  const [{ initializeApp }, A, F] = await Promise.all(["app", "auth", "firestore"].map((m) => import(base + m + ".js")));
+  const app = initializeApp({
+    apiKey: "AIzaSyB0WHg_daLhagakHq6saeJPDlbqDVW8abw",
+    authDomain: "entre-nous-af19d.firebaseapp.com",
+    projectId: "entre-nous-af19d",
+    storageBucket: "entre-nous-af19d.firebasestorage.app",
+    messagingSenderId: "78256236423",
+    appId: "1:78256236423:web:96d9c16284e98ec7705522"
+  });
+  const auth = A.getAuth(app), db = F.getFirestore(app);
+  let moi = null, profil = null, relations = [], bloques = [];
+  const personnes = new Map(), ecoutes = new Map(), statuts = new Map();
+  let arrets = [];
+
+  const signaler = (e) => etat(e.code === "permission-denied" ? "Accès refusé : vérifie que les nouvelles règles sont publiées." : "Erreur : " + (e.message || e.code));
+  const essayer = (f) => async (...a) => { try { await f(...a); } catch (e) { signaler(e); } };
+  const paire = (a, b) => a < b ? a + "_" + b : b + "_" + a;
+  const autre = (r) => r.membres.find((u) => u !== moi);
+  const nom = (u) => personnes.get(u)?.pseudo || "Membre";
+  async function connaitre(u) {
+    const d = await F.getDoc(F.doc(db, "profils", u));
+    personnes.set(u, d.exists() ? d.data() : { pseudo: "Compte supprimé" });
+  }
+
+  function afficher(page) {
+    ["inscription", "statuts", "amis", "groupes", "musique", "moi"].forEach((x) => $(x).hidden = x !== page);
+    $("menu").hidden = page === "inscription" || !profil;
+    document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("actif", b.dataset.page === page));
+  }
+  document.querySelectorAll("nav button").forEach((b) => b.onclick = () => afficher(b.dataset.page));
+  let cloche = null, outilsCloche = null;
+
+  // ===== Statuts =====
+  const FONDS = ["linear-gradient(160deg,#b4235a,#5b1648)", "linear-gradient(160deg,#ff7a59,#b4235a)", "linear-gradient(160deg,#1f8a70,#0b3d4f)", "linear-gradient(160deg,#3a5bd9,#2a1a63)", "linear-gradient(160deg,#d99a1f,#8a3b12)", "linear-gradient(160deg,#333,#000)"];
+  const fondDe = (x) => FONDS[x.fond] || FONDS[0];
+  const lireVus = () => { try { return new Set(JSON.parse(localStorage.getItem("stvus_" + moi)) || []); } catch { return new Set(); } };
+  const noterStatutVu = (id) => { try { const v = lireVus(); v.add(id); localStorage.setItem("stvus_" + moi, JSON.stringify([...v].slice(-300))); } catch {} };
+  const vivants = (u) => (statuts.get(u) || []).filter((s) => Date.now() - s.date.toDate().getTime() < JOUR).sort((a, b) => a.date.toDate() - b.date.toDate());
+  const heure = (d) => d.toDate().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const ficheDe = (u) => u === moi ? profil : personnes.get(u) || {};
+
+  function ecouterStatuts(u) {
+    const requete = F.query(F.collection(db, "profils", u, "statuts"), F.where("date", ">", new Date(Date.now() - JOUR + 600000)));
+    ecoutes.set(u, F.onSnapshot(requete, (r) => {
+      statuts.set(u, r.docs.map((d) => ({ id: d.id, uid: u, ...d.data({ serverTimestamps: "estimate" }) })));
+      dessinerFil();
+    }, signaler));
+  }
+
+  function tuile(u, liste, vus) {
+    const s = liste.at(-1), t = bouton("", () => ouvrirVisionneuse(u), "tuile");
+    if (estImage(s.image)) t.style.backgroundImage = 'url("' + s.image + '")'; else t.style.background = fondDe(s);
+    const rond = avatar(ficheDe(u));
+    rond.classList.add("anneau");
+    if (u !== moi && liste.every((x) => vus.has(x.id))) rond.classList.add("vu");
+    const pied = el("span", undefined, "pied");
+    pied.append(el("b", u === moi ? "Mon statut" : nom(u)), el("small", heure(s.date) + (liste.length > 1 ? " · " + liste.length : "")));
+    t.append(rond, el("span", estImage(s.image) ? "" : s.texte || (estAudio(s.audio) ? "🎤 Vocal" : ""), "apercu"), pied);
+    return t;
+  }
+  function dessinerFil() {
+    const vus = lireVus(), zone = $("fil");
+    const mien = vivants(moi);
+    const amis = [...statuts.keys()].filter((u) => u !== moi).map((u) => [u, vivants(u)]).filter(([, l]) => l.length)
+      .sort((a, b) => b[1].at(-1).date.toDate() - a[1].at(-1).date.toDate());
+    const nouveauxStatuts = amis.filter(([, l]) => l.some((x) => !vus.has(x.id)));
+    const ajouter = bouton("", () => { $("publier").hidden = !$("publier").hidden; if (!$("publier").hidden) $("texteStatut").focus(); }, "tuile ajout");
+    ajouter.append(el("span", "＋", "plus"), el("b", "Ajouter un statut"));
+    const grille = (elements) => { const g = el("div", undefined, "grille"); g.append(...elements); return g; };
+    const blocs = [grille([ajouter, ...(mien.length ? [tuile(moi, mien, vus)] : [])])];
+    if (nouveauxStatuts.length) blocs.push(el("h2", "Nouveaux"), grille(nouveauxStatuts.map(([u, l]) => tuile(u, l, vus))));
+    const deja = amis.filter((x) => !nouveauxStatuts.includes(x));
+    if (deja.length) blocs.push(el("h2", "Déjà vus"), grille(deja.map(([u, l]) => tuile(u, l, vus))));
+    if (!amis.length) blocs.push(el("p", "Les statuts de tes amis apparaîtront ici pendant 24 h.", "petit"));
+    zone.replaceChildren(...blocs);
+  }
+
+  // Plein écran : barres de progression, toucher à droite pour avancer, à gauche pour revenir
+  let vue = null;
+  function fermerVisionneuse() {
+    if (!vue) return;
+    clearInterval(vue.minuterie); vue.son?.pause(); vue = null;
+    $("visionneuse").hidden = true; $("visionneuse").replaceChildren();
+    dessinerFil();
+  }
+  function ouvrirVisionneuse(u) {
+    const liste = vivants(u), vus = lireVus();
+    if (!liste.length) return;
+    fermerVisionneuse();
+    vue = { u, liste, i: Math.max(0, liste.findIndex((x) => !vus.has(x.id))) };
+    $("visionneuse").hidden = false;
+    montrerStatut();
+  }
+  function avancer(pas) {
+    if (!vue) return;
+    vue.i += pas;
+    if (vue.i >= vue.liste.length) return fermerVisionneuse();
+    vue.i = Math.max(0, vue.i);
+    montrerStatut();
+  }
+  function montrerStatut() {
+    const v = vue, s = v.liste[v.i], chemin = ["profils", s.uid, "statuts", s.id];
+    clearInterval(v.minuterie); v.son?.pause(); v.son = null;
+    let ecoule = 0, appuye = false;
+    const barres = el("div", undefined, "barres");
+    v.liste.forEach((x, i) => { const b = el("span"), p = el("i"); p.style.width = i < v.i ? "100%" : "0"; b.append(p); barres.append(b); });
+    const tete = el("div", undefined, "tete"), qui = bouton("", () => { if (s.uid !== moi) { fermerVisionneuse(); ouvrirFiche(s.uid); } }, "qui");
+    const noms = el("span");
+    noms.append(el("b", s.uid === moi ? "Mon statut" : nom(s.uid)), el("small", heure(s.date)));
+    qui.append(avatar(ficheDe(s.uid)), noms);
+    tete.append(qui, bouton("✕", fermerVisionneuse, "fermer"));
+    const scene = el("div", undefined, "scene");
+    scene.style.background = estImage(s.image) ? "#000" : fondDe(s);
+    if (estImage(s.image)) { const i = el("img"); i.src = s.image; i.alt = "Photo du statut"; scene.append(i); }
+    if (s.texte) scene.append(el("p", s.texte, estImage(s.image) ? "legende" : "grand"));
+    if (estAudio(s.audio)) { v.son = new Audio(s.audio); window.arreterMusique?.(); v.son.play().catch(() => {}); scene.append(bouton("🔊 Réécouter", () => { v.son.currentTime = 0; v.son.play(); }, "clair")); }
+    scene.onclick = (e) => { if (e.target.closest("button")) return; avancer(e.clientX - scene.getBoundingClientRect().left < scene.clientWidth / 3 ? -1 : 1); };
+    scene.onpointerdown = () => appuye = true;
+    scene.onpointerup = scene.onpointercancel = scene.onpointerleave = () => appuye = false;
+
+    const pied = el("div", undefined, "bas"), info = el("div", "", "infos");
+    let saisie = null;
+    if (s.uid === moi) {
+      const rang = el("div", undefined, "rang");
+      rang.append(bouton("👁 Vu par", essayer(async () => {
+        const r = await F.getDocs(F.collection(db, ...chemin, "vues"));
+        await Promise.all(r.docs.map((d) => personnes.has(d.id) ? 0 : connaitre(d.id)));
+        info.textContent = r.docs.length ? "Vu par " + r.docs.length + " : " + r.docs.map((d) => nom(d.id)).join(", ") : "Personne pour le moment.";
+        v.fige = true;
+      }), "clair"), bouton("🗑 Supprimer", essayer(async () => {
+        if (!confirm("Supprimer ce statut ?")) return;
+        await F.deleteDoc(F.doc(db, ...chemin));
+        fermerVisionneuse();
+      }), "clair"));
+      pied.append(rang, info);
+    } else {
+      F.setDoc(F.doc(db, ...chemin, "vues", moi), { date: F.serverTimestamp() }).catch(() => {});
+      // La réponse arrive dans la discussion privée, avec le statut cité
+      const repondre = essayer(async (texte) => {
+        await F.addDoc(F.collection(db, "discussions", paire(moi, s.uid), "messages"), { uid: moi, texte, date: F.serverTimestamp(), reponse: { id: s.id, nom: "Statut", texte: (s.texte || (estImage(s.image) ? "📷 Photo" : "🎤 Vocal")).slice(0, 100) } });
+        info.textContent = "Envoyé dans votre discussion ✓";
+      });
+      const rang = el("div", undefined, "rang");
+      ["❤️", "😂", "😮", "😢", "🔥", "👏"].forEach((x) => rang.append(bouton(x, () => repondre(x), "clair")));
+      const form = el("form", undefined, "reponse");
+      saisie = el("input"); saisie.placeholder = "Répondre..."; saisie.maxLength = 500; saisie.setAttribute("aria-label", "Répondre au statut");
+      form.append(saisie, el("button", "➤"));
+      form.onsubmit = (e) => { e.preventDefault(); const t = saisie.value.trim(); if (t) { saisie.value = ""; saisie.blur(); repondre(t); } };
+      pied.append(rang, form, info, bouton("Signaler", () => signalerPersonne(s.uid, "statut " + s.id), "discret"));
+    }
+    noterStatutVu(s.id);
+    $("visionneuse").replaceChildren(barres, tete, scene, pied);
+    const barre = barres.children[v.i].firstChild;
+    v.fige = false;
+    v.minuterie = setInterval(() => {
+      if (appuye || v.fige || document.hidden || (saisie && (document.activeElement === saisie || saisie.value))) return;
+      ecoule += 100;
+      const duree = v.son && isFinite(v.son.duration) ? Math.max(4000, v.son.duration * 1000) : 7000;
+      barre.style.width = Math.min(100, ecoule / duree * 100) + "%";
+      if (ecoule >= duree) avancer(1);
+    }, 100);
+  }
+
+  let sonStatut = "", fondChoisi = 0;
+  FONDS.forEach((f, i) => {
+    const b = bouton("", () => { fondChoisi = i; [...$("fonds").children].forEach((x, j) => x.classList.toggle("choisi", i === j)); $("texteStatut").style.background = f; }, i ? "pastilleFond" : "pastilleFond choisi");
+    b.style.background = f; b.setAttribute("aria-label", "Couleur " + (i + 1));
+    $("fonds").append(b);
+  });
+  $("texteStatut").style.background = FONDS[0];
+  const oublierSon = () => { sonStatut = ""; $("ecouteStatut").hidden = true; $("ecouteStatut").removeAttribute("src"); };
+  micro($("vocalStatut"), (son) => {
+    if (son.length > 700000) return etat("Vocal trop long.");
+    sonStatut = son; $("ecouteStatut").src = son; $("ecouteStatut").hidden = false; etat("Vocal prêt : écoute-le puis publie.");
+  }, etat);
+
+  $("publier").onsubmit = essayer(async (e) => {
+    e.preventDefault();
+    const texte = $("texteStatut").value.trim(), f = $("imageStatut").files[0];
+    if (!texte && !f && !sonStatut) return etat("Écris, choisis une photo ou enregistre un vocal.");
+    const envoi = $("envoiStatut");
+    envoi.disabled = true;
+    try {
+      const image = f ? await reduire(f, 800) : "";
+      await F.addDoc(F.collection(db, "profils", moi, "statuts"), { texte, image, fond: fondChoisi, date: F.serverTimestamp(), ...(sonStatut ? { audio: sonStatut } : {}) });
+      e.target.reset(); oublierSon(); e.target.hidden = true; etat("Statut publié.");
+    } finally { envoi.disabled = false; }
+  });
+
+  // ===== Amis =====
+  function dessinerAmis() {
+    const lignes = relations.map((r) => {
+      const u = autre(r), p = personnes.get(u) || {}, ref = F.doc(db, "relations", paire(moi, u));
+      const c = el("div", undefined, "carte"), tete = el("div", undefined, "rang"), rang = el("div", undefined, "rang");
+      const voir = bouton("", () => ouvrirFiche(u), "qui");
+      voir.append(avatar(p), el("b", nom(u)));
+      tete.append(voir);
+      if (r.etat === "ami") rang.append(bouton(nouveaux.has(u) ? "💬 Discuter • nouveau" : "💬 Discuter", () => ouvrirDiscussion(u)), bouton("Retirer", essayer(async () => { if (confirm("Retirer cet ami ?")) await F.deleteDoc(ref); }), "clair"));
+      else if (r.de === moi) rang.append(el("span", "Demande envoyée"), bouton("Annuler", essayer(() => F.deleteDoc(ref)), "clair"));
+      else rang.append(bouton("Accepter", essayer(() => F.updateDoc(ref, { etat: "ami" }))), bouton("Refuser", essayer(() => F.deleteDoc(ref)), "clair"));
+      rang.append(bouton("Bloquer", () => bloquer(u), "clair"), bouton("Signaler", () => signalerPersonne(u, "profil"), "clair"));
+      c.append(tete, rang);
+      return c;
+    });
+    $("listeAmis").replaceChildren(el("h2", "Mes amis et demandes"), ...(lignes.length ? lignes : [el("p", "Partage ton code avec un proche.", "petit")]));
+    const recues = relations.filter((r) => r.etat === "attente" && r.de !== moi).length;
+    document.querySelector('[data-page="amis"]').textContent = recues ? "Amis (" + recues + ")" : "Amis";
+  }
+  const bloquer = essayer(async (u) => {
+    if (!confirm("Bloquer " + nom(u) + " ? Vous ne verrez plus vos statuts.")) return;
+    await F.setDoc(F.doc(db, "blocs", moi, "liste", u), { pseudo: nom(u) });
+    await F.deleteDoc(F.doc(db, "relations", paire(moi, u)));
+  });
+  const signalerPersonne = essayer(async (u, contexte) => {
+    const motif = prompt("Pourquoi signales-tu cette personne ?")?.trim();
+    if (!motif) return;
+    await F.addDoc(F.collection(db, "signalements"), { de: moi, contre: u, contexte, motif: motif.slice(0, 300), date: F.serverTimestamp() });
+    alert("Signalement envoyé. Tu peux aussi bloquer cette personne.");
+  });
+  $("inviter").onsubmit = essayer(async (e) => {
+    e.preventDefault();
+    const d = await F.getDoc(F.doc(db, "codes", $("codeAmi").value.trim().toUpperCase() || "-"));
+    if (!d.exists()) return etat("Code introuvable.");
+    const u = d.data().uid;
+    if (u === moi) return etat("C'est ton propre code.");
+    if (relations.some((r) => autre(r) === u)) return etat("Cette personne est déjà dans ta liste.");
+    if (bloques.includes(u)) return etat("Débloque d'abord cette personne.");
+    try {
+      await F.setDoc(F.doc(db, "relations", paire(moi, u)), { membres: [moi, u].sort(), de: moi, etat: "attente" });
+      e.target.reset(); etat("Demande envoyée.");
+    } catch { etat("Impossible d'envoyer la demande à cette personne."); }
+  });
+
+  // ===== Discussions et groupes (même salle) =====
+  let salle = null, arretSalle = null, groupes = [];
+  const nouveaux = new Set(), veilles = new Map();
+  const vuLe = (u) => { try { return Number(localStorage.getItem("vu_" + moi + "_" + u)) || 0; } catch { return 0; } };
+  const noterVu = (u, t) => { try { localStorage.setItem("vu_" + moi + "_" + u, t); } catch {} };
+  const dernier = (u) => F.query(F.collection(db, "discussions", paire(moi, u), "messages"), F.orderBy("date"), F.limitToLast(1));
+
+  function veiller(amis) {
+    for (const [u, arret] of veilles) if (!amis.includes(u)) { arret(); veilles.delete(u); nouveaux.delete(u); }
+    amis.filter((u) => !veilles.has(u)).forEach((u) => veilles.set(u, F.onSnapshot(dernier(u), (r) => {
+      const m = r.docs[0]?.data({ serverTimestamps: "estimate" });
+      if (m && m.uid !== moi && salle?.autre !== u && m.date.toDate().getTime() > vuLe(u)) nouveaux.add(u); else nouveaux.delete(u);
+      dessinerAmis();
+    }, () => {})));
+  }
+
+  const REACTIONS = ["❤️", "😂", "😮", "😢", "🙏", "👍", "🔥"];
+  let citation = null;
+  function citer(c) {
+    citation = c;
+    $("citation").hidden = !c;
+    $("citationTexte").textContent = c ? c.nom + " : " + c.texte : "";
+    if (c) $("saisie").focus();
+  }
+  $("annulerCitation").onclick = () => citer(null);
+  const apercu = (m) => (m.genre === "image" ? "📷 Photo" : m.genre === "audio" ? "🎤 Vocal" : m.texte).slice(0, 100);
+  const fermerActions = () => { $("actions").hidden = true; $("actions").replaceChildren(); };
+  function agrandir(src) {
+    const z = $("loupe"), i = el("img"); i.src = src; i.alt = "Photo en grand";
+    z.replaceChildren(i); z.hidden = false; z.onclick = () => z.hidden = true;
+  }
+
+  function ouvrirActions(infos, id, m) {
+    const ref = F.doc(db, ...infos.chemin, id);
+    const mienne = (infos.reactions.get(id) || {})[moi];
+    const rang = el("div", undefined, "emojis");
+    REACTIONS.forEach((x) => rang.append(bouton(x, essayer(async () => {
+      fermerActions();
+      await F.updateDoc(ref, { ["reactions." + moi]: mienne === x ? F.deleteField() : x });
+    }), mienne === x ? "choisi" : "")));
+    const feuille = el("div", undefined, "feuille");
+    const ajouter = (texte, faire) => feuille.append(bouton(texte, () => { fermerActions(); faire(); }, "clair"));
+    feuille.append(rang);
+    ajouter("↩ Répondre", () => citer({ id, nom: m.uid === moi ? profil.pseudo : nom(m.uid), texte: apercu(m) }));
+    if (m.texte) ajouter("📋 Copier", () => navigator.clipboard.writeText(m.texte).catch(() => {}));
+    if (m.uid === moi) ajouter("🗑 Supprimer", essayer(async () => { if (confirm("Supprimer ce message ?")) await F.deleteDoc(ref); }));
+    else ajouter("⚠ Signaler", () => signalerPersonne(m.uid, "message " + infos.chemin.join("/") + "/" + id));
+    $("actions").replaceChildren(feuille);
+    $("actions").hidden = false;
+  }
+  $("actions").onclick = (e) => { if (e.target === $("actions")) fermerActions(); };
+
+  function bulle(infos, id, m) {
+    const b = el("div", undefined, m.genre === "jeu" ? "bulle jeu" : m.uid === moi ? "bulle mienne" : "bulle");
+    b.dataset.id = id;
+    if (infos.groupe && m.uid !== moi) b.append(el("b", nom(m.uid)));
+    if (m.reponse?.texte) {
+      const c = bouton("", () => {
+        const o = [...$("fils").children].find((x) => x.dataset.id === m.reponse.id);
+        if (o) { o.scrollIntoView({ block: "center" }); o.classList.add("repere"); setTimeout(() => o.classList.remove("repere"), 1200); }
+      }, "cite");
+      c.append(el("b", String(m.reponse.nom)), el("span", String(m.reponse.texte)));
+      b.append(c);
+    }
+    if (m.genre === "image" && estImage(m.media)) { const i = el("img"); i.src = m.media; i.alt = "Photo"; i.onclick = () => agrandir(m.media); b.append(i); }
+    else if (m.genre === "audio" && estAudio(m.media)) { const a = el("audio"); a.src = m.media; a.controls = true; b.append(a); }
+    else b.append(el("div", m.texte));
+    const pied = el("small", m.date.toDate().toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }));
+    if (m.genre !== "jeu") pied.append(bouton("⋯", () => ouvrirActions(infos, id, m), "menu"));
+    b.append(pied, el("div", undefined, "reactions"));
+    if (m.genre !== "jeu") {
+      b.onclick = (e) => { if (!e.target.closest("button,audio,img")) ouvrirActions(infos, id, m); };
+      // Glisser vers la droite pour répondre
+      let x0 = null, y0 = 0;
+      b.ontouchstart = (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; };
+      b.ontouchmove = (e) => {
+        if (x0 === null) return;
+        const dx = e.touches[0].clientX - x0;
+        if (Math.abs(e.touches[0].clientY - y0) > 30) { x0 = null; b.style.transform = ""; return; }
+        b.style.transform = "translateX(" + Math.max(0, Math.min(dx, 70)) + "px)";
+      };
+      b.ontouchend = (e) => {
+        if (x0 !== null && e.changedTouches[0].clientX - x0 > 55) citer({ id, nom: m.uid === moi ? profil.pseudo : nom(m.uid), texte: apercu(m) });
+        x0 = null; b.style.transform = "";
+      };
+    }
+    return b;
+  }
+  function peindreReactions(infos, noeud, reactions) {
+    const choix = Object.values(reactions).filter((x) => REACTIONS.includes(x));
+    const zone = noeud.querySelector(".reactions");
+    zone.textContent = choix.length ? [...new Set(choix)].join("") + (choix.length > 1 ? " " + choix.length : "") : "";
+    noeud.classList.toggle("avecReaction", !!choix.length);
+  }
+
+  function fermerSalle() {
+    arretSalle?.(); arretSalle = null; salle = null;
+    annulerVocal(); citer(null); fermerActions();
+    $("salle").hidden = true; $("fils").replaceChildren(); $("saisie").value = "";
+  }
+  function ouvrirSalle(infos) {
+    fermerSalle(); salle = infos;
+    infos.reactions = new Map();
+    $("titreSalle").textContent = infos.titre;
+    $("titreSalle").onclick = () => infos.autre ? ouvrirFiche(infos.autre) : ficheGroupe(infos.groupe);
+    $("avatarSalle").replaceChildren(avatar(infos.autre ? personnes.get(infos.autre) || {} : { pseudo: infos.titre }));
+    $("outilsSalle").replaceChildren(...infos.outils);
+    $("salle").hidden = false;
+    const connus = new Map();
+    arretSalle = F.onSnapshot(F.query(F.collection(db, ...infos.chemin), F.orderBy("date"), F.limitToLast(50)), essayer(async (r) => {
+      await Promise.all(r.docs.map((d) => d.data().uid === moi || personnes.has(d.data().uid) ? 0 : connaitre(d.data().uid)));
+      if (salle !== infos) return;
+      // On garde les bulles existantes pour ne pas couper un vocal
+      const noeuds = r.docs.map((d) => {
+        const m = d.data({ serverTimestamps: "estimate" });
+        if (!connus.has(d.id)) connus.set(d.id, bulle(infos, d.id, m));
+        infos.reactions.set(d.id, m.reactions || {});
+        peindreReactions(infos, connus.get(d.id), m.reactions || {});
+        return connus.get(d.id);
+      });
+      const zone = $("fils");
+      [...zone.children].filter((n) => !noeuds.includes(n)).forEach((n) => n.remove());
+      let ajoute = false;
+      noeuds.forEach((n, i) => { if (zone.children[i] !== n) { zone.insertBefore(n, zone.children[i] || null); ajoute = true; } });
+      if (ajoute) zone.scrollTop = zone.scrollHeight;
+      const m = r.docs.at(-1)?.data({ serverTimestamps: "estimate" });
+      const cle = infos.autre || "g_" + infos.groupe;
+      if (m) { noterVu(cle, m.date.toDate().getTime()); cloche?.lu(cle); if (infos.autre) { nouveaux.delete(infos.autre); dessinerAmis(); } }
+    }), () => { fermerSalle(); etat("Cette discussion n'est plus accessible."); });
+  }
+  function ouvrirDiscussion(u) {
+    ouvrirSalle({ titre: nom(u), autre: u, chemin: ["discussions", paire(moi, u), "messages"], outils: [] });
+  }
+
+  async function envoyerSalle(donnees) {
+    if (!salle) return false;
+    const reponse = donnees.genre !== "jeu" && citation;
+    if (reponse) citer(null);
+    try {
+      await F.addDoc(F.collection(db, ...salle.chemin), { uid: moi, texte: "", date: F.serverTimestamp(), ...donnees, ...(reponse ? { reponse } : {}) });
+      return true;
+    } catch { alert("Message non envoyé."); return false; }
+  }
+  $("barre").onsubmit = (e) => {
+    e.preventDefault();
+    const texte = $("saisie").value.trim();
+    if (!texte) return;
+    $("saisie").value = "";
+    envoyerSalle({ texte }).then((ok) => { if (!ok) $("saisie").value = texte; });
+  };
+  $("sortir").onclick = fermerSalle;
+  $("photoSalle").onclick = () => $("fichierSalle").click();
+  $("fichierSalle").onchange = essayer(async () => {
+    const f = $("fichierSalle").files[0], ici = salle;
+    if (!f) return;
+    const media = await reduire(f, 800);
+    $("fichierSalle").value = "";
+    if (salle === ici) await envoyerSalle({ genre: "image", media });
+  });
+  const annulerVocal = micro($("vocalSalle"), (media) => { if (media.length <= 700000) envoyerSalle({ genre: "audio", media }); }, (t) => alert(t));
+
+  // ===== Fiches profil =====
+  function fermerFiche() { $("fiche").hidden = true; $("fiche").replaceChildren(); }
+  function enteteFiche(personne, titre, sousTitre) {
+    const rond = avatar(personne); rond.classList.add("geant");
+    if (estImage(personne.photo)) rond.onclick = () => agrandir(personne.photo);
+    const bloc = el("div", undefined, "entete-fiche");
+    bloc.append(bouton("←", fermerFiche, "clair retour"), rond, el("h1", titre), el("p", sousTitre, "petit"));
+    return bloc;
+  }
+  const ouvrirFiche = essayer(async (u) => {
+    await connaitre(u);
+    const p = personnes.get(u), ami = relations.some((r) => r.etat === "ami" && autre(r) === u);
+    const z = $("fiche"), actions = el("div", undefined, "rang centre");
+    if (ami) actions.append(bouton("💬 Message", () => { fermerFiche(); ouvrirDiscussion(u); }));
+    if (vivants(u).length) actions.append(bouton("◎ Statuts", () => { fermerFiche(); fermerSalle(); ouvrirVisionneuse(u); }, "clair"));
+    z.replaceChildren(enteteFiche(p, nom(u), p.bio || "Pas encore de présentation."), actions);
+    z.hidden = false;
+    if (ami) {
+      const medias = el("div", undefined, "carte");
+      medias.append(el("b", "Photos partagées"));
+      z.append(medias);
+      const r = await F.getDocs(F.query(F.collection(db, "discussions", paire(moi, u), "messages"), F.orderBy("date"), F.limitToLast(50))).catch(() => ({ docs: [] }));
+      const photos = r.docs.map((d) => d.data()).filter((m) => m.genre === "image" && estImage(m.media));
+      const g = el("div", undefined, "medias");
+      photos.forEach((m) => { const i = el("img"); i.src = m.media; i.alt = "Photo partagée"; i.onclick = () => agrandir(m.media); g.append(i); });
+      medias.append(photos.length ? g : el("p", "Aucune photo pour le moment.", "petit"));
+    }
+    const communs = groupes.filter((g) => g.membres.includes(u));
+    if (communs.length) { const c = el("div", undefined, "carte"); c.append(el("b", "Groupes en commun"), ...communs.map((g) => el("p", "👥 " + g.nom))); z.append(c); }
+    const danger = el("div", undefined, "rang centre");
+    danger.append(bouton("Bloquer", async () => { await bloquer(u); fermerFiche(); }, "clair"), bouton("Signaler", () => signalerPersonne(u, "profil"), "clair"));
+    z.append(danger);
+  });
+  function ficheGroupe(id) {
+    const g = groupes.find((x) => x.id === id);
+    if (!g) return;
+    const liste = el("div", undefined, "carte");
+    g.membres.forEach((u) => {
+      const b = bouton("", () => { if (u !== moi) ouvrirFiche(u); }, "qui ligne");
+      b.append(avatar(ficheDe(u)), el("b", u === moi ? "Moi" : nom(u)));
+      if (u === g.createur) b.append(el("small", "créateur"));
+      liste.append(b);
+    });
+    $("fiche").replaceChildren(enteteFiche({ pseudo: g.nom }, g.nom, g.membres.length + " membre(s)"), liste);
+    $("fiche").hidden = false;
+  }
+
+  // ----- Groupes -----
+  const jeux = {
+    "Vérité": ["Quel est ton plus grand rêve ?", "Quelle est ta plus grosse honte (racontable) ?", "Qui ici te fait le plus rire ?", "Quel talent caché as-tu ?", "Quel est ton meilleur souvenir d'enfance ?", "Qu'est-ce que tu n'as jamais osé essayer ?"],
+    "Action": ["Imite un membre du groupe dans un vocal", "Chante dix secondes dans un vocal", "Envoie une photo de la chose la plus drôle près de toi", "Écris un compliment pour chaque personne", "Raconte une blague", "Parle avec un accent dans un vocal"]
+  };
+  const hasard = (t) => t[Math.floor(Math.random() * t.length)];
+  function outilsGroupe(g) {
+    return Object.keys(jeux).map((type) => bouton(type, () => {
+      const cible = hasard(g.membres);
+      envoyerSalle({ genre: "jeu", texte: "🎲 " + type + " pour " + (cible === moi ? profil.pseudo : nom(cible)) + " : " + hasard(jeux[type]) });
+    }, "clair"));
+  }
+  function dessinerGroupes() {
+    const lignes = groupes.map((g) => {
+      const ref = F.doc(db, "groupes", g.id), c = el("div", undefined, "carte"), rang = el("div", undefined, "rang");
+      c.append(el("b", g.nom), el("div", g.membres.map((u) => u === moi ? "Moi" : nom(u)).join(", "), "petit"));
+      rang.append(bouton("Ouvrir", () => ouvrirSalle({ titre: g.nom, groupe: g.id, chemin: ["groupes", g.id, "messages"], outils: outilsGroupe(g) })));
+      if (g.createur === moi) {
+        const choix = el("select"); choix.setAttribute("aria-label", "Ajouter un ami");
+        const amis = relations.filter((r) => r.etat === "ami").map(autre).filter((u) => !g.membres.includes(u));
+        choix.append(new Option("Ajouter un ami...", ""), ...amis.map((u) => new Option(nom(u), u)));
+        choix.onchange = essayer(async () => { if (choix.value) await F.updateDoc(ref, { membres: [...g.membres, choix.value] }); });
+        if (amis.length && g.membres.length < 10) c.append(choix);
+        rang.append(bouton("Supprimer le groupe", essayer(async () => {
+          if (!confirm("Supprimer ce groupe pour tout le monde ?")) return;
+          const m = await F.getDocs(F.collection(db, "groupes", g.id, "messages"));
+          for (const d of m.docs) await F.deleteDoc(F.doc(db, "groupes", g.id, "messages", d.id));
+          await F.deleteDoc(ref);
+        }), "clair"));
+      } else rang.append(bouton("Quitter", essayer(async () => { if (confirm("Quitter ce groupe ?")) await F.updateDoc(ref, { membres: g.membres.filter((u) => u !== moi) }); }), "clair"));
+      c.append(rang);
+      return c;
+    });
+    $("listeGroupes").replaceChildren(...(lignes.length ? lignes : [el("p", "Aucun groupe. Crée-en un puis ajoute tes amis (10 personnes maximum).", "petit")]));
+  }
+  $("creerGroupe").onsubmit = essayer(async (e) => {
+    e.preventDefault();
+    const n = $("nomGroupe").value.trim();
+    if (!n) return;
+    await F.addDoc(F.collection(db, "groupes"), { nom: n, createur: moi, membres: [moi] });
+    e.target.reset();
+  });
+
+  // Ouvre la discussion demandée par la cloche
+  function suivreLien() {
+    const [, genre, id] = location.hash.match(/^#(ami|groupe)=(.+)$/) || [];
+    if (!genre) return;
+    const cible = decodeURIComponent(id);
+    if (genre === "ami" && relations.some((r) => r.etat === "ami" && autre(r) === cible)) { history.replaceState(null, "", location.pathname); fermerFiche(); fermerVisionneuse(); ouvrirDiscussion(cible); }
+    const g = genre === "groupe" && groupes.find((x) => x.id === cible);
+    if (g) { history.replaceState(null, "", location.pathname); fermerFiche(); fermerVisionneuse(); ouvrirSalle({ titre: g.nom, groupe: g.id, chemin: ["groupes", g.id, "messages"], outils: outilsGroupe(g) }); }
+  }
+  addEventListener("hashchange", suivreLien);
+
+  function suivre() {
+    arrets.push(F.onSnapshot(F.query(F.collection(db, "groupes"), F.where("membres", "array-contains", moi)), essayer(async (r) => {
+      const liste = r.docs.map((d) => ({ id: d.id, ...d.data() }));
+      await Promise.all(liste.flatMap((g) => g.membres).filter((u) => u !== moi && !personnes.has(u)).map(connaitre));
+      groupes = liste;
+      suivreLien();
+      if (salle?.groupe && !groupes.some((g) => g.id === salle.groupe)) fermerSalle();
+      dessinerGroupes();
+    }), signaler));
+    arrets.push(F.onSnapshot(F.query(F.collection(db, "relations"), F.where("membres", "array-contains", moi)), essayer(async (r) => {
+      const nouvelles = r.docs.map((d) => d.data());
+      await Promise.all(nouvelles.map((x) => connaitre(autre(x))));
+      relations = nouvelles;
+      const amis = relations.filter((x) => x.etat === "ami").map(autre);
+      for (const [u, arret] of ecoutes) if (u !== moi && !amis.includes(u)) { arret(); ecoutes.delete(u); statuts.delete(u); }
+      amis.filter((u) => !ecoutes.has(u)).forEach(ecouterStatuts);
+      veiller(amis);
+      if (salle?.autre && !amis.includes(salle.autre)) fermerSalle();
+      dessinerAmis(); dessinerFil(); dessinerGroupes();
+      suivreLien();
+    }), signaler));
+    arrets.push(F.onSnapshot(F.collection(db, "blocs", moi, "liste"), (r) => {
+      bloques = r.docs.map((d) => d.id);
+      $("bloques").replaceChildren(...r.docs.map((d) => {
+        const l = el("div", undefined, "carte rang");
+        l.append(el("span", d.data().pseudo), bouton("Débloquer", essayer(() => F.deleteDoc(F.doc(db, "blocs", moi, "liste", d.id))), "clair"));
+        return l;
+      }));
+    }, signaler));
+    ecouterStatuts(moi);
+    // Ménage : mes statuts de plus de 24 h sont effacés
+    F.getDocs(F.query(F.collection(db, "profils", moi, "statuts"), F.where("date", "<", new Date(Date.now() - JOUR))))
+      .then((r) => r.docs.forEach((d) => F.deleteDoc(F.doc(db, "profils", moi, "statuts", d.id)))).catch(() => {});
+  }
+
+  // ===== Profil =====
+  function ouvrir() {
+    $("monCode").textContent = profil.code;
+    $("monCodeProfil").textContent = profil.code;
+    $("monPseudo").value = profil.pseudo;
+    $("maBio").value = profil.bio || "";
+    peindreMoi();
+    etat(""); afficher("statuts"); dessinerAmis(); dessinerFil(); suivre();
+    outilsCloche.then((c) => { if (moi) cloche = c.demarrer(F, db, moi, { couples: true, cercle: true }); }).catch(() => {});
+  }
+  $("inscription").onsubmit = essayer(async (e) => {
+    e.preventDefault();
+    const pseudo = $("pseudo").value.trim();
+    if (!pseudo || !$("adulte").checked) return;
+    const lettres = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => lettres[n % 32]).join("");
+    const nouveau = { pseudo, photo: "", code, adulte: true };
+    const lot = F.writeBatch(db);
+    lot.set(F.doc(db, "profils", moi), nouveau);
+    lot.set(F.doc(db, "codes", code), { uid: moi });
+    await lot.commit();
+    profil = nouveau; ouvrir();
+  });
+  function peindreMoi() {
+    const rond = avatar(profil); rond.classList.add("geant");
+    if (estImage(profil.photo)) rond.onclick = () => agrandir(profil.photo);
+    $("maTete").replaceChildren(rond, bouton("📷 Changer la photo", () => $("maPhoto").click(), "clair"));
+  }
+  async function enregistrerProfil(changes) {
+    const nouveau = { ...profil, ...changes };
+    await F.setDoc(F.doc(db, "profils", moi), nouveau);
+    profil = nouveau; peindreMoi(); dessinerFil(); etat("Profil enregistré.");
+  }
+  $("maPhoto").onchange = essayer(async () => {
+    const f = $("maPhoto").files[0];
+    if (!f) return;
+    let photo = await reduire(f, 480);
+    if (photo.length > 100000) photo = await reduire(f, 300);
+    $("maPhoto").value = "";
+    await enregistrerProfil({ photo });
+  });
+  $("profil").onsubmit = essayer(async (e) => {
+    e.preventDefault();
+    const pseudo = $("monPseudo").value.trim();
+    if (pseudo) await enregistrerProfil({ pseudo, bio: $("maBio").value.trim() });
+  });
+  $("copierCode").onclick = () => navigator.clipboard.writeText(profil.code).then(() => $("copierCode").textContent = "Copié ✓").catch(() => {});
+  $("quitter").onclick = essayer(async () => {
+    if (!confirm("Supprimer définitivement ton profil Cercle ?")) return;
+    fermerSalle(); cloche = null; (await outilsCloche).arreter(); veilles.forEach((a) => a()); veilles.clear(); nouveaux.clear(); arrets.forEach((a) => a()); ecoutes.forEach((a) => a()); arrets = []; ecoutes.clear();
+    const { effacerCercle } = await import("./effacer.js");
+    await effacerCercle(F, db, moi);
+    location.reload();
+  });
+
+  outilsCloche = import("./cloche.js");
+
+  // ===== Musique =====
+  const lecteur = new Audio();
+  const flottant = bouton("🎵", () => {
+    if (!lecteur.paused) return lecteur.pause();
+    if (!lecteur.src) { const p = window.MusiqueLigne?.memoire(); if (!p) return afficher("musique"); lecteur.src = p.url; }
+    lecteur.play().catch(() => etat("Ce titre ne peut pas être lu."));
+  });
+  flottant.id = "musiqueFlottante";
+  document.body.append(flottant);
+  lecteur.onplay = () => { flottant.textContent = "⏸"; try { localStorage.setItem("musiqueJoue", "1"); } catch {} };
+  lecteur.onpause = () => { flottant.textContent = "🎵"; try { localStorage.removeItem("musiqueJoue"); } catch {} };
+  window.arreterMusique = () => lecteur.pause();
+  document.addEventListener("play", (e) => { if (e.target !== lecteur) lecteur.pause(); }, true);
+  window.MusiqueLigne?.dessiner($("musique"), (p) => { lecteur.src = p.url; lecteur.play().catch(() => etat("Ce titre ne peut pas être lu.")); });
+
+  A.onAuthStateChanged(auth, essayer(async (u) => {
+    fermerSalle(); fermerFiche(); fermerVisionneuse(); veilles.forEach((a) => a()); veilles.clear(); nouveaux.clear(); arrets.forEach((a) => a()); ecoutes.forEach((a) => a()); arrets = []; ecoutes.clear(); statuts.clear();
+    outilsCloche.then((c) => { if (!u) c.arreter(); }).catch(() => {});
+    $("fil").replaceChildren(); profil = null;
+    if (!u) { afficher(""); return etat("Connecte-toi d'abord : « Notre couple » puis l'onglet Chat."); }
+    moi = u.uid;
+    const d = await F.getDoc(F.doc(db, "profils", moi));
+    if (d.exists()) { profil = d.data(); ouvrir(); } else { etat(""); afficher("inscription"); }
+  }));
+} catch (e) {
+  etat("Cercle indisponible : vérifie ta connexion Internet puis recharge la page.");
+}
