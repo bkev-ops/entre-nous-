@@ -1,5 +1,6 @@
 // Supprime les données Cercle d'un compte (utilisé aussi à la suppression du compte)
 export async function effacerCercle(F, db, moi) {
+  await F.deleteDoc(F.doc(db, "presenceCercle", moi)).catch(() => {});
   const profil = await F.getDoc(F.doc(db, "profils", moi));
   const statuts = await F.getDocs(F.collection(db, "profils", moi, "statuts"));
   for (const s of statuts.docs) {

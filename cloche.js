@@ -41,7 +41,15 @@ function peindre() {
   liste.replaceChildren(...actives.map((s) => {
     const a = creer("a", s.titre + " : " + s.n + (s.n > 1 ? " nouveaux messages" : " nouveau message"));
     a.href = s.lien;
-    a.onclick = () => { liste.hidden = true; s.ouvrir?.(); };
+    a.onclick = (e) => {
+      liste.hidden = true;
+      try {
+        // Le Cercle vit dans un cadre de la page du couple : on ne recharge rien, la musique continue
+        if (window.parent !== window && s.lien.startsWith("index.html") && window.parent.revenirCouple) { e.preventDefault(); return window.parent.revenirCouple(s.lien.slice("index.html".length)); }
+        if (window.parent === window && s.lien.startsWith("cercle.html") && window.ouvrirCercle) { e.preventDefault(); return window.ouvrirCercle(s.lien.slice("cercle.html".length)); }
+      } catch {}
+      s.ouvrir?.();
+    };
     return a;
   }));
   if (dejaTotal !== null && total > dejaTotal) navigator.vibrate?.(150);
