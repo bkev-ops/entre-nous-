@@ -43,6 +43,8 @@
   .bulle button.cite { display:block; width:100%; text-align:left; margin-bottom:6px; padding:6px 8px; border-left:4px solid #e0709a; border-radius:8px; background:#0000000f; font-weight:400; }
   .cite b, .cite span { display:block; font-size:13px; }
   .bulle.repere { outline:3px solid #e6a400; }
+  .zoneavatar { position:relative; display:inline-block; } .enligne { position:absolute; right:-1px; bottom:-1px; width:13px; height:13px; border-radius:50%; background:#1f9d55; border:2px solid #fff; } .enligne[hidden] { display:none; }
+  #apparaitre { width:auto; min-height:0; margin-right:8px; }
   .entete { flex-wrap:wrap; } .entete #titreSalle { cursor:pointer; padding:8px 0; }
   .entete .avatar { width:36px; height:36px; border:2px solid #fff5; }
   #citation { display:flex; gap:8px; align-items:center; margin:0 8px; padding:6px 10px; background:#f6dde5; border-radius:12px; }
@@ -83,10 +85,10 @@
 </head>
 <body>
 <main>
-  <a class="bouton clair" href="index.html">← Notre couple</a>
+  <a class="bouton clair" id="retourCouple" href="index.html">← Notre couple</a>
   <h1>Cercle</h1>
   <p class="petit"><a href="confidentialite.html">Confidentialité</a></p>
-  <p id="etat" role="status">Connexion... (Internet nécessaire)</p>
+  <p id="etat" role="status">Connexion...</p>
 
   <form id="inscription" hidden class="carte">
     <b>Crée ton profil</b>
@@ -134,6 +136,7 @@
     <form id="profil" class="carte">
       <label for="monPseudo">Nom</label><input id="monPseudo" required maxlength="30">
       <label for="maBio">Actu</label><input id="maBio" maxlength="140" placeholder="Quelques mots sur toi">
+      <label class="rang"><input type="checkbox" id="apparaitre" checked> Montrer à mes amis quand je suis en ligne</label>
       <div class="rang"><button>Enregistrer</button></div>
     </form>
     <div class="carte"><b>Mon code d'invitation</b><div class="rang"><b id="monCodeProfil"></b><button type="button" class="clair" id="copierCode">Copier</button></div></div>
@@ -148,7 +151,7 @@
   <button type="button" data-page="moi">Moi</button>
 </nav>
 <div id="salle" hidden>
-  <div class="entete"><button type="button" class="clair" id="sortir" aria-label="Retour">←</button><span id="avatarSalle"></span><b id="titreSalle"></b><span id="outilsSalle"></span></div>
+  <div class="entete"><button type="button" class="clair" id="sortir" aria-label="Retour">←</button><span id="avatarSalle"></span><b id="titreSalle"></b><small id="etatSalle" style="color:#1f9d55"></small><span id="outilsSalle"></span></div>
   <div id="fils"></div>
   <div id="citation" hidden><span id="citationTexte"></span><button type="button" class="clair" id="annulerCitation" aria-label="Annuler la réponse">✕</button></div>
   <form id="barre">

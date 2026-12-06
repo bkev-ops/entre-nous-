@@ -258,7 +258,10 @@ try {
       const u = autre(r), p = personnes.get(u) || {}, ref = F.doc(db, "relations", paire(moi, u));
       const c = el("div", undefined, "carte"), tete = el("div", undefined, "rang"), rang = el("div", undefined, "rang");
       const voir = bouton("", () => ouvrirFiche(u), "qui");
-      voir.append(avatar(p), el("b", nom(u)));
+      const zoneAvatar = el("span", undefined, "zoneavatar");
+      const point = pastille(u); point.dataset.presence = u;
+      zoneAvatar.append(avatar(p), point);
+      voir.append(zoneAvatar, el("b", nom(u)));
       tete.append(voir);
       if (r.etat === "ami") rang.append(bouton(nouveaux.has(u) ? "💬 Discuter • nouveau" : "💬 Discuter", () => ouvrirDiscussion(u)), bouton("Retirer", essayer(async () => { if (confirm("Retirer cet ami ?")) await F.deleteDoc(ref); }), "clair"));
       else if (r.de === moi) rang.append(el("span", "Demande envoyée"), bouton("Annuler", essayer(() => F.deleteDoc(ref)), "clair"));
@@ -402,6 +405,7 @@ try {
     $("titreSalle").textContent = infos.titre;
     $("titreSalle").onclick = () => infos.autre ? ouvrirFiche(infos.autre) : ficheGroupe(infos.groupe);
     $("avatarSalle").replaceChildren(avatar(infos.autre ? personnes.get(infos.autre) || {} : { pseudo: infos.titre }));
+    peindrePresence();
     $("outilsSalle").replaceChildren(...infos.outils);
     $("salle").hidden = false;
     const connus = new Map();
@@ -574,7 +578,7 @@ try {
       const amis = relations.filter((x) => x.etat === "ami").map(autre);
       for (const [u, arret] of ecoutes) if (u !== moi && !amis.includes(u)) { arret(); ecoutes.delete(u); statuts.delete(u); }
       amis.filter((u) => !ecoutes.has(u)).forEach(ecouterStatuts);
-      veiller(amis);
+      veiller(amis); suivrePresence(amis);
       if (salle?.autre && !amis.includes(salle.autre)) fermerSalle();
       dessinerAmis(); dessinerFil(); dessinerGroupes();
       suivreLien();
@@ -600,7 +604,7 @@ try {
     $("monPseudo").value = profil.pseudo;
     $("maBio").value = profil.bio || "";
     peindreMoi();
-    etat(""); afficher("statuts"); dessinerAmis(); dessinerFil(); suivre();
+    etat(""); afficher("statuts"); dessinerAmis(); dessinerFil(); suivre(); signalerPresence();
     outilsCloche.then((c) => { if (moi) cloche = c.demarrer(F, db, moi, { couples: true, cercle: true }); }).catch(() => {});
   }
   $("inscription").onsubmit = essayer(async (e) => {
@@ -651,21 +655,80 @@ try {
   outilsCloche = import("./cloche.js");
 
   // ===== Musique =====
-  const lecteur = new Audio();
-  const flottant = bouton("🎵", () => {
-    if (!lecteur.paused) return lecteur.pause();
-    if (!lecteur.src) { const p = window.MusiqueLigne?.memoire(); if (!p) return afficher("musique"); lecteur.src = p.url; }
-    lecteur.play().catch(() => etat("Ce titre ne peut pas être lu."));
-  });
+  // Dans le cadre de la page du couple, c'est la page principale qui joue : rien ne s'arrête en changeant d'espace
+  const hote = (() => { try { return window.parent !== window ? window.parent.musiqueHote || null : null; } catch { return null; } })();
+  const lecteur = hote ? null : new Audio();
+  const enCours = () => hote ? hote.enCours() : !lecteur.paused;
+  const flottant = bouton("🎵", () => afficher("musique"));
   flottant.id = "musiqueFlottante";
   document.body.append(flottant);
-  lecteur.onplay = () => { flottant.textContent = "⏸"; try { localStorage.setItem("musiqueJoue", "1"); } catch {} };
-  lecteur.onpause = () => { flottant.textContent = "🎵"; try { localStorage.removeItem("musiqueJoue"); } catch {} };
-  window.arreterMusique = () => lecteur.pause();
-  document.addEventListener("play", (e) => { if (e.target !== lecteur) lecteur.pause(); }, true);
-  window.MusiqueLigne?.dessiner($("musique"), (p) => { lecteur.src = p.url; lecteur.play().catch(() => etat("Ce titre ne peut pas être lu.")); });
+  const majMusique = () => {
+    const j = enCours();
+    flottant.textContent = j ? "⏸" : "🎵";
+    flottant.classList.toggle("joue", j);
+    document.querySelectorAll(".bascule-musique").forEach((b) => b.textContent = j ? "⏸ Pause" : "▶ Jouer");
+  };
+  const lancer = (p) => {
+    if (hote) return hote.jouer(p);
+    lecteur.src = p.url; lecteur.play().catch(() => etat("Ce titre ne peut pas être lu."));
+  };
+  const basculer = () => {
+    if (hote) return hote.basculer();
+    if (!lecteur.paused) return lecteur.pause();
+    if (!lecteur.src) { const p = window.MusiqueLigne?.memoire(); if (!p) return; lecteur.src = p.url; }
+    lecteur.play().catch(() => etat("Ce titre ne peut pas être lu."));
+  };
+  if (hote) {
+    hote.surChangement = majMusique;
+    window.arreterMusique = () => hote.arreter();
+    document.addEventListener("play", () => hote.arreter(), true);
+  } else {
+    lecteur.onplay = () => { majMusique(); try { localStorage.setItem("musiqueJoue", "1"); } catch {} };
+    lecteur.onpause = () => { majMusique(); try { localStorage.removeItem("musiqueJoue"); } catch {} };
+    window.arreterMusique = () => lecteur.pause();
+    document.addEventListener("play", (e) => { if (e.target !== lecteur) lecteur.pause(); }, true);
+  }
+  const carteLecture = el("div", undefined, "carte");
+  carteLecture.append(el("b", "En ce moment"), el("p", hote?.titre() ? "🎵 " + hote.titre() : "Choisis un titre ci-dessous.", "petit"), bouton("▶ Jouer", basculer, "large bascule-musique"));
+  $("musique").append(carteLecture);
+  window.MusiqueLigne?.dessiner($("musique"), lancer);
+  majMusique();
+  $("retourCouple").onclick = (e) => { if (hote) { e.preventDefault(); window.parent.fermerCercle(); } };
+
+  // ===== Présence : qui est en ligne =====
+  const MINUTE = 60000, enLigne = new Map(), ecoutesPresence = new Map();
+  const apparait = () => { try { return localStorage.getItem("apparaitEnLigne") !== "0"; } catch { return true; } };
+  const estEnLigne = (u) => u === moi ? apparait() : Date.now() - (enLigne.get(u) || 0) < 2.5 * MINUTE;
+  const pastille = (u) => { const p = el("span", "", "enligne"); p.setAttribute("aria-label", "en ligne"); p.hidden = !estEnLigne(u); return p; };
+  const signalerPresence = () => {
+    if (!moi || document.hidden || !apparait()) return;
+    F.setDoc(F.doc(db, "presenceCercle", moi), { date: F.serverTimestamp() }).catch(() => {});
+  };
+  const effacerPresence = () => { if (moi) F.deleteDoc(F.doc(db, "presenceCercle", moi)).catch(() => {}); };
+  function suivrePresence(amis) {
+    for (const [u, arret] of ecoutesPresence) if (!amis.includes(u)) { arret(); ecoutesPresence.delete(u); enLigne.delete(u); }
+    amis.filter((u) => !ecoutesPresence.has(u)).forEach((u) => ecoutesPresence.set(u, F.onSnapshot(F.doc(db, "presenceCercle", u), (d) => {
+      if (d.exists()) enLigne.set(u, d.data({ serverTimestamps: "estimate" }).date?.toDate().getTime() || Date.now()); else enLigne.delete(u);
+      peindrePresence();
+    }, () => {})));
+  }
+  function peindrePresence() {
+    document.querySelectorAll("[data-presence]").forEach((e) => { e.hidden = !estEnLigne(e.dataset.presence); });
+    const t = $("etatSalle");
+    if (t) t.textContent = salle?.autre && estEnLigne(salle.autre) ? "● en ligne" : "";
+  }
+  setInterval(() => { signalerPresence(); peindrePresence(); }, 45000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) signalerPresence(); });
+  addEventListener("pagehide", () => {});
+  const caseEnLigne = $("apparaitre");
+  caseEnLigne.checked = apparait();
+  caseEnLigne.onchange = () => {
+    try { localStorage.setItem("apparaitEnLigne", caseEnLigne.checked ? "1" : "0"); } catch {}
+    if (caseEnLigne.checked) signalerPresence(); else effacerPresence();
+  };
 
   A.onAuthStateChanged(auth, essayer(async (u) => {
+    ecoutesPresence.forEach((a) => a()); ecoutesPresence.clear(); enLigne.clear();
     fermerSalle(); fermerFiche(); fermerVisionneuse(); veilles.forEach((a) => a()); veilles.clear(); nouveaux.clear(); arrets.forEach((a) => a()); ecoutes.forEach((a) => a()); arrets = []; ecoutes.clear(); statuts.clear();
     outilsCloche.then((c) => { if (!u) c.arreter(); }).catch(() => {});
     $("fil").replaceChildren(); profil = null;
