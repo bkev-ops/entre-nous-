@@ -80,14 +80,22 @@ try {
   const personnes = new Map(), ecoutes = new Map(), statuts = new Map();
   let arrets = [];
 
-  const signaler = (e) => etat(e.code === "permission-denied" ? "Accès refusé : vérifie que les nouvelles règles sont publiées." : "Erreur : " + (e.message || e.code));
+  const horsLigne = (e) => e?.code === "unavailable" || /offline|network/i.test(e?.message || "");
+  const signaler = (e) => etat(e.code === "permission-denied" ? "Accès refusé : vérifie que les nouvelles règles sont publiées." : horsLigne(e) ? "Pas de connexion pour le moment : tes données gardées sur le téléphone restent visibles." : "Erreur : " + (e.message || e.code));
+  // Hors connexion, on relit la copie gardée sur le téléphone
+  const lireDoc = async (ref) => {
+    try { return await F.getDoc(ref); }
+    catch (e) { try { const c = await F.getDocFromCache(ref); if (c.exists()) return c; } catch {} throw e; }
+  };
   const essayer = (f) => async (...a) => { try { await f(...a); } catch (e) { signaler(e); } };
   const paire = (a, b) => a < b ? a + "_" + b : b + "_" + a;
   const autre = (r) => r.membres.find((u) => u !== moi);
   const nom = (u) => personnes.get(u)?.pseudo || "Membre";
   async function connaitre(u) {
-    const d = await F.getDoc(F.doc(db, "profils", u));
-    personnes.set(u, d.exists() ? d.data() : { pseudo: "Compte supprimé" });
+    try {
+      const d = await lireDoc(F.doc(db, "profils", u));
+      personnes.set(u, d.exists() ? d.data() : { pseudo: "Compte supprimé" });
+    } catch (e) { if (!horsLigne(e)) throw e; if (!personnes.has(u)) personnes.set(u, { pseudo: "Membre" }); }
   }
 
   function afficher(page) {
@@ -372,7 +380,7 @@ try {
       b.append(c);
     }
     if (m.genre === "image" && estImage(m.media)) { const i = el("img"); i.src = m.media; i.alt = "Photo"; i.onclick = () => agrandir(m.media); b.append(i); }
-    else if (m.genre === "audio" && estAudio(m.media)) { const a = el("audio"); a.src = m.media; a.controls = true; b.append(a); }
+    else if (m.genre === "audio" && estAudio(m.media)) { const a = el("audio"); a.src = m.media; a.controls = true; b.append(a, window.vitesseVocale(a)); }
     else if (m.genre === "sondage") b.append(sondage(infos, id, m));
     else b.append(el("div", m.texte));
     if (m.expire) b.dataset.expire = m.expire;
@@ -472,12 +480,29 @@ try {
     ouvrirSalle({ titre: nom(u), autre: u, chemin: ["discussions", paire(moi, u), "messages"], outils: [] });
   }
 
+  // Prévient les téléphones des autres (même application fermée) : seulement « nouveau message », jamais le contenu
+  let urlNotif = null; const dernierAvis = new Map();
+  async function notifierCercle(destinataires) {
+    try {
+      if (urlNotif === null) urlNotif = (await F.getDoc(F.doc(db, "config", "notifications"))).data()?.url || "";
+      if (!urlNotif) return;
+      const jeton = await auth.currentUser.getIdToken();
+      for (const u of destinataires.filter((x) => x !== moi).slice(0, 10)) {
+        if (Date.now() - (dernierAvis.get(u) || 0) < 20000) continue;
+        dernierAvis.set(u, Date.now());
+        const d = await F.getDoc(F.doc(db, "pushCercle", u)).catch(() => null);
+        if (!d?.exists()) continue;
+        fetch(urlNotif, { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + jeton, "Content-Type": "application/json" }, body: JSON.stringify({ abonnement: JSON.parse(d.data().abo), type: "message" }) }).catch(() => {});
+      }
+    } catch { urlNotif = null; }
+  }
   async function envoyerSalle(donnees) {
     if (!salle) return false;
     const reponse = donnees.genre !== "jeu" && citation;
     if (reponse) citer(null);
     try {
       await F.addDoc(F.collection(db, ...salle.chemin), { uid: moi, texte: "", date: F.serverTimestamp(), ...donnees, ...(reponse ? { reponse } : {}), ...(salle.ephemere?.() && donnees.genre !== "jeu" ? { expire: Date.now() + 24 * 3600000 } : {}) });
+      if (donnees.genre !== "jeu") notifierCercle(salle.autre ? [salle.autre] : salle.membres || []);
       return true;
     } catch { alert("Message non envoyé."); return false; }
   }
@@ -569,7 +594,7 @@ try {
     const lignes = groupes.map((g) => {
       const ref = F.doc(db, "groupes", g.id), c = el("div", undefined, "carte"), rang = el("div", undefined, "rang");
       c.append(el("b", g.nom), el("div", g.membres.map((u) => u === moi ? "Moi" : nom(u)).join(", "), "petit"));
-      rang.append(bouton("Ouvrir", () => ouvrirSalle({ titre: g.nom, groupe: g.id, chemin: ["groupes", g.id, "messages"], outils: outilsGroupe(g) })));
+      rang.append(bouton("Ouvrir", () => ouvrirSalle({ titre: g.nom, groupe: g.id, membres: g.membres, chemin: ["groupes", g.id, "messages"], outils: outilsGroupe(g) })));
       if (g.createur === moi) {
         const choix = el("select"); choix.setAttribute("aria-label", "Ajouter un ami");
         const amis = relations.filter((r) => r.etat === "ami").map(autre).filter((u) => !g.membres.includes(u));
@@ -603,7 +628,7 @@ try {
     const cible = decodeURIComponent(id);
     if (genre === "ami" && relations.some((r) => r.etat === "ami" && autre(r) === cible)) { history.replaceState(null, "", location.pathname); fermerFiche(); fermerVisionneuse(); ouvrirDiscussion(cible); }
     const g = genre === "groupe" && groupes.find((x) => x.id === cible);
-    if (g) { history.replaceState(null, "", location.pathname); fermerFiche(); fermerVisionneuse(); ouvrirSalle({ titre: g.nom, groupe: g.id, chemin: ["groupes", g.id, "messages"], outils: outilsGroupe(g) }); }
+    if (g) { history.replaceState(null, "", location.pathname); fermerFiche(); fermerVisionneuse(); ouvrirSalle({ titre: g.nom, groupe: g.id, membres: g.membres, chemin: ["groupes", g.id, "messages"], outils: outilsGroupe(g) }); }
   }
   addEventListener("hashchange", suivreLien);
 
@@ -779,8 +804,16 @@ try {
     $("fil").replaceChildren(); profil = null;
     if (!u) { afficher(""); return etat("Connecte-toi d'abord : « Notre couple » puis l'onglet Chat."); }
     moi = u.uid;
-    const d = await F.getDoc(F.doc(db, "profils", moi));
-    if (d.exists()) { profil = d.data(); ouvrir(); } else { etat(""); afficher("inscription"); }
+    let d = null;
+    try { d = await lireDoc(F.doc(db, "profils", moi)); }
+    catch (e) {
+      if (!horsLigne(e)) throw e;
+      // Pas de réseau : on ouvre avec le profil gardé sur le téléphone
+      let copie = null; try { copie = JSON.parse(localStorage.getItem("profilCercle_" + moi)); } catch {}
+      if (!copie) { etat("Pas de connexion : le Cercle s'ouvrira dès que le réseau reviendra."); addEventListener("online", () => location.reload(), { once: true }); return; }
+      profil = copie; etat(""); ouvrir(); return;
+    }
+    if (d.exists()) { profil = d.data(); try { localStorage.setItem("profilCercle_" + moi, JSON.stringify(profil)); } catch {} ouvrir(); } else { etat(""); afficher("inscription"); }
   }));
 } catch (e) {
   etat("Cercle indisponible : vérifie ta connexion Internet puis recharge la page.");

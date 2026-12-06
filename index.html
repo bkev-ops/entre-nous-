@@ -59,8 +59,19 @@
   .entete .qui { flex:1; min-width:0; line-height:1.3; }
   .entete small { display:block; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .rond { width:40px; height:40px; flex:none; border-radius:50%; background:#fff; color:#5b1648; display:grid; place-items:center; font-weight:700; }
-  #panneau { background:var(--doux); padding:4px 12px 12px; max-height:50%; overflow:auto; }
-  #panneau .choix button { background:var(--a); color:#fff; }
+  #panneau { background:var(--doux); padding:10px 14px 14px; max-height:55%; overflow:auto; }
+  #panneau .carte-code { display:flex; align-items:center; gap:8px; padding:10px 12px; border-radius:18px; background:color-mix(in srgb, var(--fond) 70%, transparent); }
+  #panneau .texte-code { flex:1; min-width:0; } #panneau .texte-code small { display:block; opacity:.75; font-size:12px; }
+  #panneau .texte-code b { display:block; font:700 20px/1.3 ui-monospace, monospace; letter-spacing:.14em; }
+  #panneau .carte-code button { flex:none; min-height:40px; padding:0 14px; border-radius:20px; background:var(--a); color:#fff; font-size:14px; }
+  #panneau .titre-section { margin:14px 2px 6px; font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; opacity:.7; }
+  #rapides { display:flex; gap:8px; overflow-x:auto; padding-bottom:2px; scrollbar-width:none; }
+  #rapides button { flex:none; min-height:38px; padding:0 16px; border-radius:19px; background:color-mix(in srgb, var(--a) 18%, var(--fond)); color:inherit; font-size:14px; }
+  .grille-actions { display:grid; grid-template-columns:repeat(auto-fit, minmax(92px, 1fr)); gap:8px; }
+  .grille-actions button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-height:68px; padding:8px 4px; border-radius:18px; background:color-mix(in srgb, var(--a) 18%, var(--fond)); color:inherit; font-size:13px; line-height:1.2; }
+  .grille-actions button span { font-size:22px; }
+  .liste-actions { display:flex; flex-direction:column; gap:6px; margin-top:12px; }
+  .liste-actions button { min-height:44px; border-radius:14px; background:none; border:1px solid color-mix(in srgb, currentColor 22%, transparent); color:inherit; font-size:14px; text-align:left; padding:0 14px; }
   #messages { flex:1; overflow-y:auto; padding:10px 12px; display:flex; flex-direction:column; gap:4px; }
   #messages > :first-child { margin-top:auto; }
   .jourSep { align-self:center; font-size:12px; background:var(--doux); border-radius:10px; padding:2px 12px; margin:8px 0 4px; }
@@ -196,6 +207,7 @@
     <button class="large clair" type="button" id="manques">Tu me manques 🥺</button>
     <p class="petit" id="penseEtat" role="status"></p>
     <div class="carte" id="rappelAbo" hidden></div>
+    <div class="carte" id="raccourcis"></div>
     <div class="carte" id="defiJour"></div>
     <div class="carte" id="souvenirs" hidden></div>
     <div class="carte" id="reboursAccueil" hidden></div>
@@ -240,16 +252,25 @@
         <button type="button" id="menuChat" aria-label="Options du chat" aria-expanded="false">⋮</button>
       </div>
       <div id="panneau" hidden>
-        <p>Code à donner uniquement à ton amour : <b id="monCode"></b></p>
-        <div class="choix" id="rapides"></div>
-        <div class="choix">
-          <button type="button" id="dessiner">Dessiner un mot</button>
-          <button type="button" id="choisirFond">Fond du chat</button>
-          <button type="button" id="retirerFond">Retirer le fond</button>
-          <input id="fondChat" type="file" accept="image/*" hidden>
-          <button type="button" id="plusAnciens" hidden>Voir les messages plus anciens</button>
-          <button type="button" id="inviterWa">📲 Inviter par WhatsApp</button>
-          <button type="button" id="alertes">Activer les alertes</button>
+        <div class="carte-code">
+          <div class="texte-code"><small>Ton code, à donner seulement à ton amour</small><b id="monCode"></b></div>
+          <button type="button" id="copierCode" aria-label="Copier le code">Copier</button>
+          <button type="button" id="inviterWa" aria-label="Inviter par WhatsApp">📲</button>
+        </div>
+        <p class="titre-section">Messages rapides</p>
+        <div id="rapides"></div>
+        <p class="titre-section">Personnaliser</p>
+        <div class="grille-actions">
+          <button type="button" id="dessiner"><span>🎨</span>Dessiner</button>
+          <button type="button" id="choisirFond"><span>🖼️</span>Fond du chat</button>
+          <button type="button" id="retirerFond"><span>🧹</span>Retirer le fond</button>
+          <button type="button" id="plusAnciens" hidden><span>🕰️</span>Messages anciens</button>
+        </div>
+        <input id="fondChat" type="file" accept="image/*" hidden>
+        <div class="liste-actions">
+          <button type="button" id="alertes">🔔 Activer les alertes</button>
+          <button type="button" id="testerAlertes" hidden>🧪 Tester les alertes</button>
+          <p class="petit" id="aideAlertes" hidden>Pour recevoir les messages application fermée : dans les réglages du téléphone, ouvre Applications, ton navigateur (ou Entre Nous), Batterie, puis choisis « Sans restriction ». Garde aussi les notifications autorisées.</p>
           <button type="button" id="deconnexion" hidden>Me déconnecter</button>
         </div>
       </div>
@@ -319,6 +340,7 @@
       <p class="petit">Ce code cache l'écran, mais ne chiffre pas les données.</p>
     </form>
     <div class="carte"><b>Économie de données</b><p class="petit">Moins de messages chargés, photos plus petites, moins de mises à jour en arrière-plan. Utile quand le forfait est limité.</p><button class="large clair" type="button" id="eco">Économie de données : non</button></div>
+    <div class="carte"><b>Rappel du soir</b><p class="petit">Un petit rappel pour ton défi du jour, à l'heure choisie. Il apparaît quand l'application est ouverte ou installée et active en arrière-plan.</p><select id="rappelHeure" aria-label="Heure du rappel"><option value="">Pas de rappel</option><option value="18">18 h</option><option value="19">19 h</option><option value="20">20 h</option><option value="21">21 h</option><option value="22">22 h</option></select></div>
     <div class="carte"><b>Sauvegarde</b><p class="petit">Télécharge toute votre discussion dans un fichier texte (les photos et vocaux sont signalés mais pas inclus).</p><button class="large clair" type="button" id="exporter">📥 Exporter notre discussion</button><p class="petit" id="etatExport" role="status"></p></div>
     <div class="carte"><b>Ma photo de profil</b><input id="maPhoto" type="file" accept="image/*" aria-label="Ma photo de profil" style="padding-top:12px; margin-top:10px"></div>
     <p><a href="confidentialite.html" style="color:inherit">Politique de confidentialité</a></p>
@@ -355,7 +377,7 @@ try {
   if (ref && /^[A-Za-z0-9]{20,40}$/.test(ref)) { localStorage.setItem("parrain", ref); history.replaceState(null, "", location.pathname + location.hash); }
 } catch {}
 // Chaque espace a ses propres données. Le premier garde les anciennes clés.
-const communes = ["musiqueCachee", "enLigne", "musiqueJoue", "theme", "pin", "pinEspaces", "pinEssais", "pinEspacesEssais", "espaces", "eco"];
+const communes = ["musiqueCachee", "enLigne", "musiqueJoue", "theme", "pin", "pinEspaces", "pinEssais", "pinEspacesEssais", "espaces", "eco", "favoris", "rappelHeure"];
 function brut(cle, defaut) {
   try { return JSON.parse(localStorage.getItem(cle)) ?? defaut; } catch { return defaut; }
 }
@@ -859,7 +881,9 @@ outil("musique", "Application", "🎵 Musique", (s) => {
 });
 
 window.etude?.({ outil, outils, el, bouton, champ, formulaire, lire, sauver });
-window.plus?.({ el, bouton, lire, sauver });
+outil("photojour", "Nous deux", "📷 Photo du jour à deux", (s) => window.dessinerPhotoJour ? window.dessinerPhotoJour(s) : s.append(el("p", "Chargement...")));
+outil("stats", "Nous deux", "📊 Nos statistiques", (s) => window.dessinerStats ? window.dessinerStats(s) : s.append(el("p", "Chargement...")));
+outil("distance", "Nous deux", "🌍 Longue distance", (s) => window.dessinerDistance ? window.dessinerDistance(s) : s.append(el("p", "Chargement...")));
 const menuPlus = el("section"); menuPlus.id = "plus"; menuPlus.hidden = true;
 menuPlus.append(el("h1", "Plus"), bouton("🌍 Espace Cercle : amis et statuts", () => window.ouvrirCercle(), "large"));
 ["Nous deux", "Surprises", "Idées", "Organisation", "Étude", "Bien-être", "Application"].forEach((g) => {
@@ -868,11 +892,9 @@ menuPlus.append(el("h1", "Plus"), bouton("🌍 Espace Cercle : amis et statuts",
   menuPlus.append(el("h2", g), zone);
 });
 document.querySelector("main").append(menuPlus);
+window.plus?.({ el, bouton, lire, sauver, outils });
 
 // ===== Onglet Jeux =====
-outil("photojour", "Nous deux", "📷 Photo du jour à deux", (s) => window.dessinerPhotoJour ? window.dessinerPhotoJour(s) : s.append(el("p", "Chargement...")));
-outil("stats", "Nous deux", "📊 Nos statistiques", (s) => window.dessinerStats ? window.dessinerStats(s) : s.append(el("p", "Chargement...")));
-outil("distance", "Nous deux", "🌍 Longue distance", (s) => window.dessinerDistance ? window.dessinerDistance(s) : s.append(el("p", "Chargement...")));
 outil("aov", "Jeux", "Action ou Vérité", (s) => {
   if (window.dessinerAov) window.dessinerAov(s);
   else s.append(el("p", "Chargement..."));
@@ -1093,7 +1115,7 @@ try {
       i.onkeydown = (e) => { if (e.key === "Enter") i.onclick(); };
       bulle.append(i);
     } else if (m.genre === "audio" && m.media?.startsWith("data:audio/")) {
-      const a = creer("audio"); a.src = m.media; a.controls = true; bulle.append(a);
+      const a = creer("audio"); a.src = m.media; a.controls = true; bulle.append(a, window.vitesseVocale(a));
     }
     const texte = creer("div", "", "texte");
     if (!m.genre) bulle.append(texte);
@@ -1233,6 +1255,7 @@ try {
     window.open("https://wa.me/?text=" + encodeURIComponent(texte), "_blank", "noopener");
   }
   el$("inviterWa").onclick = el$("inviterAccueil").onclick = inviterWa;
+  el$("copierCode").onclick = () => navigator.clipboard.writeText(el$("monCode").textContent).then(() => { el$("copierCode").textContent = "Copié ✓"; setTimeout(() => el$("copierCode").textContent = "Copier", 1800); }).catch(() => {});
 
   const jourDe = (d) => d.toLocaleDateString("fr-CA");
   let serie = 0;
@@ -1477,6 +1500,26 @@ try {
     let fermee = false;
     try { fermee = await activerPush(); } catch {}
     etat(fermee ? "Alertes activées, même application fermée." : "Alertes activées tant que l'application reste ouverte.");
+    montrerAlertes();
+  };
+  // Le bouton « Tester » n'apparaît que si ce téléphone est bien enregistré
+  async function montrerAlertes() {
+    try {
+      const abo = "Notification" in window && Notification.permission === "granted" ? await (await navigator.serviceWorker.ready).pushManager.getSubscription() : null;
+      el$("alertes").textContent = abo ? "✅ Alertes activées sur ce téléphone" : "🔔 Activer les alertes";
+      el$("testerAlertes").hidden = el$("aideAlertes").hidden = !abo;
+    } catch {}
+  }
+  montrerAlertes();
+  el$("testerAlertes").onclick = async () => {
+    try {
+      const url = await adresseNotif();
+      if (!url) return etat("Le serveur de notifications n'est pas configuré (page admin).");
+      const abo = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+      if (!abo) return etat("Active d'abord les alertes.");
+      const r = await fetch(url, { method: "POST", headers: { Authorization: "Bearer " + await auth.currentUser.getIdToken(), "Content-Type": "application/json" }, body: JSON.stringify({ abonnement: JSON.parse(JSON.stringify(abo)), type: "test" }) });
+      etat(r.ok ? "Test envoyé : une notification doit apparaître dans quelques secondes." : "Le serveur a refusé le test (code " + r.status + "). Vérifie la page admin.");
+    } catch { etat("Test impossible : vérifie ta connexion."); }
   };
   async function alerter(n) {
     if (!("Notification" in window) || Notification.permission !== "granted") return;
@@ -1494,7 +1537,7 @@ try {
   const versB64 = (o) => btoa(String.fromCharCode(...new Uint8Array(o))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const deB64 = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
   async function activerPush() {
-    if (!code || !("PushManager" in window) || window.Notification?.permission !== "granted") return false;
+    if (!("PushManager" in window) || window.Notification?.permission !== "granted") return false;
     const url = await adresseNotif();
     if (!url) return false;
     const { cle } = await (await fetch(url)).json();
@@ -1502,7 +1545,10 @@ try {
     let abonnement = await service.pushManager.getSubscription();
     if (abonnement && versB64(abonnement.options.applicationServerKey) !== cle) { await abonnement.unsubscribe(); abonnement = null; }
     abonnement ||= await service.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deB64(cle) });
-    await F.setDoc(refPush(auth.currentUser.uid), { abo: JSON.stringify(abonnement), date: F.serverTimestamp() });
+    const abo = JSON.stringify(abonnement);
+    if (code) await F.setDoc(refPush(auth.currentUser.uid), { abo, date: F.serverTimestamp() });
+    // Le même téléphone reçoit aussi les messages du Cercle (amis et groupes)
+    await F.setDoc(F.doc(db, "pushCercle", auth.currentUser.uid), { abo, date: F.serverTimestamp() });
     return true;
   }
   // N'envoie que le type : ni le texte, ni le nom, ni l'espace
@@ -1520,6 +1566,7 @@ try {
   async function couperPush() {
     try {
       if (code) await F.deleteDoc(refPush(auth.currentUser.uid));
+      await F.deleteDoc(F.doc(db, "pushCercle", auth.currentUser.uid)).catch(() => {});
       const service = await navigator.serviceWorker?.getRegistration();
       await (await service?.pushManager?.getSubscription())?.unsubscribe();
     } catch {}
@@ -2628,6 +2675,7 @@ try {
     zone.replaceChildren(message); zone.hidden = false; zone.onclick = () => { zone.hidden = true; surClic?.(); };
     clearTimeout(finToast); finToast = setTimeout(() => { zone.hidden = true; }, 5000);
   }
+  window.toastApp = toast;
   function annonce(texte, choix) {
     const zone = el$("invitation"), message = creer("div", texte), boutons = creer("div", undefined, "choix");
     choix.forEach(([nom, faire]) => {
@@ -2813,7 +2861,7 @@ try {
     el$("etatNouvelEmail").textContent = "";
     finAppel(); zoneAppel.hidden = true; arretAppels?.(); arretAppels = null;
     suivreAbo(utilisateur);
-    if (utilisateur) enregistrerParrain(utilisateur);
+    if (utilisateur) { enregistrerParrain(utilisateur); activerPush().catch(() => {}); }
     outilsCloche.then((c) => {
       if (!utilisateur) return c.arreter();
       c.demarrer(F, db, utilisateur.uid, { couples: true, saufCouple: localStorage.getItem(prefixeDe(actif.id) + "couple_" + utilisateur.uid), cercle: true });
