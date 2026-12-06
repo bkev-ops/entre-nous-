@@ -57,11 +57,22 @@ button.clair{background:#f4dbe4;color:#5b1648}
 <p class="petit">Un parrainage est à récompenser quand l'ami parrainé a un abonnement payé actif.</p>
 <div id="listeParrains"></div>
 </div>
+<form id="promo" class="carte">
+<h2>Codes promo</h2>
+<p class="petit">La personne saisit le code dans « Mon abonnement » et reçoit les jours offerts, une seule fois par compte.</p>
+<label for="codePromo">Code (lettres et chiffres, ex. BIENVENUE)</label><input id="codePromo" maxlength="20" autocapitalize="characters" autocomplete="off">
+<label for="joursPromo">Jours offerts</label><input id="joursPromo" type="number" min="1" max="365" value="7">
+<label for="finPromo">Valable jusqu'au</label><input id="finPromo" type="date">
+<button>Créer le code</button>
+<p id="resultatPromo" role="status"></p>
+<div id="listePromos"></div>
+</form>
 <form id="numeros" class="carte">
 <h2>Mes numéros de paiement</h2>
 <p>Ils seront visibles par tous les utilisateurs connectés.</p>
 <label for="orange">Numéro Orange Money (et nom du titulaire)</label><input id="orange" maxlength="80">
 <label for="moov">Numéro Moov Money (et nom du titulaire)</label><input id="moov" maxlength="80">
+<label for="offres">Offres affichées dans l'appli (ex. Couple : 1 500 FCFA pour 2 · 3 mois : 2 500 FCFA)</label><input id="offres" maxlength="400">
 <label for="contact">Où t'envoyer la référence (ex. WhatsApp +226…)</label><input id="contact" maxlength="80">
 <button>Enregistrer</button>
 <p id="resultatNumeros" role="status"></p>
@@ -128,9 +139,9 @@ try {
     }
     $("etat").textContent = "Connecté en administrateur : " + moi.email;
     $("panneau").hidden = false;
-    chargerListes();
+    chargerListes(); chargerPromos();
     const c = await F.getDoc(F.doc(db, "config", "paiement"));
-    if (c.exists()) ["orange", "moov", "contact"].forEach((n) => $(n).value = c.data()[n] || "");
+    if (c.exists()) ["orange", "moov", "contact", "offres"].forEach((n) => $(n).value = c.data()[n] || "");
     const r = await F.getDoc(F.doc(db, "config", "relais")).catch(echec("resultatRelais"));
     if (r?.exists?.()) champsRelais.forEach((n) => $(n).value = r.data()[n] || "");
     const n = await F.getDoc(F.doc(db, "config", "notifications")).catch(echec("resultatNotif"));
@@ -209,6 +220,20 @@ try {
     } catch (e) { lignes("listeAbonnes", [ligne("Impossible de charger : " + (e.code || e.message) + ". Publie les nouvelles règles Firestore.")]); }
   }
   $("actualiser").onclick = chargerListes;
+  async function chargerPromos() {
+    try {
+      const r = await F.getDocs(F.collection(db, "promos"));
+      lignes("listePromos", r.docs.map((d) => ligne(d.id + " : " + d.data().jours + " jours, jusqu'au " + quand(d.data().fin.toDate()), bouton("Supprimer", () => F.deleteDoc(d.ref).then(chargerPromos).catch(echec("resultatPromo"))))));
+    } catch (e) { echec("resultatPromo")(e); }
+  }
+  $("promo").onsubmit = async (e) => {
+    e.preventDefault();
+    const c = $("codePromo").value.trim().toUpperCase(), j = Math.round(Number($("joursPromo").value)), f = $("finPromo").value;
+    if (!/^[A-Z0-9]{3,20}$/.test(c)) return $("resultatPromo").textContent = "Le code : 3 à 20 lettres ou chiffres, sans espace.";
+    if (!(j >= 1 && j <= 365) || !f) return $("resultatPromo").textContent = "Choisis le nombre de jours et la date limite.";
+    try { await F.setDoc(F.doc(db, "promos", c), { jours: j, fin: F.Timestamp.fromDate(new Date(f + "T23:59:59")) }); $("resultatPromo").textContent = "✅ Code " + c + " créé."; $("codePromo").value = ""; chargerPromos(); }
+    catch (err) { echec("resultatPromo")(err); }
+  };
   $("voir").onclick = () => {
     const u = lireCode();
     if (u) F.getDoc(refAbo(u)).then((d) => $("resultat").textContent = d.exists() ? "Fin de l'abonnement : " + quand(d.data().fin.toDate()) : "Aucun abonnement payé pour ce code.").catch(echec("resultat"));
@@ -284,7 +309,7 @@ try {
   };
   $("numeros").onsubmit = (e) => {
     e.preventDefault();
-    F.setDoc(F.doc(db, "config", "paiement"), { orange: $("orange").value.trim(), moov: $("moov").value.trim(), contact: $("contact").value.trim() })
+    F.setDoc(F.doc(db, "config", "paiement"), { orange: $("orange").value.trim(), moov: $("moov").value.trim(), contact: $("contact").value.trim(), offres: $("offres").value.trim() })
       .then(() => $("resultatNumeros").textContent = "✅ Enregistré").catch(echec("resultatNumeros"));
   };
 } catch (e) {

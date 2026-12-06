@@ -318,6 +318,8 @@
       <button class="large clair" type="button" id="retirer">Retirer le code</button>
       <p class="petit">Ce code cache l'écran, mais ne chiffre pas les données.</p>
     </form>
+    <div class="carte"><b>Économie de données</b><p class="petit">Moins de messages chargés, photos plus petites, moins de mises à jour en arrière-plan. Utile quand le forfait est limité.</p><button class="large clair" type="button" id="eco">Économie de données : non</button></div>
+    <div class="carte"><b>Sauvegarde</b><p class="petit">Télécharge toute votre discussion dans un fichier texte (les photos et vocaux sont signalés mais pas inclus).</p><button class="large clair" type="button" id="exporter">📥 Exporter notre discussion</button><p class="petit" id="etatExport" role="status"></p></div>
     <div class="carte"><b>Ma photo de profil</b><input id="maPhoto" type="file" accept="image/*" aria-label="Ma photo de profil" style="padding-top:12px; margin-top:10px"></div>
     <p><a href="confidentialite.html" style="color:inherit">Politique de confidentialité</a></p>
     <button class="large clair" id="modifier">Modifier nos informations</button>
@@ -353,7 +355,7 @@ try {
   if (ref && /^[A-Za-z0-9]{20,40}$/.test(ref)) { localStorage.setItem("parrain", ref); history.replaceState(null, "", location.pathname + location.hash); }
 } catch {}
 // Chaque espace a ses propres données. Le premier garde les anciennes clés.
-const communes = ["musiqueCachee", "enLigne", "musiqueJoue", "theme", "pin", "pinEspaces", "pinEssais", "pinEspacesEssais", "espaces"];
+const communes = ["musiqueCachee", "enLigne", "musiqueJoue", "theme", "pin", "pinEspaces", "pinEssais", "pinEspacesEssais", "espaces", "eco"];
 function brut(cle, defaut) {
   try { return JSON.parse(localStorage.getItem(cle)) ?? defaut; } catch { return defaut; }
 }
@@ -744,6 +746,7 @@ function arreterMusique() {
   ambiance?.(); ambiance = null; lecteurMusique.pause(); majMusique();
 }
 window.arreterMusique = arreterMusique;
+window.enMusiqueMaintenant = () => enMusique();
 // Écoute à deux : mélodie, titre en ligne (Audius, radio) ou YouTube, avec le même point de départ
 const urlAudius = /^https:\/\/api\.audius\.co\/v1\/tracks\/[A-Za-z0-9]+\/stream\?app_name=EntreNous$/;
 window.jouerEnsemble = (v) => {
@@ -859,7 +862,7 @@ window.etude?.({ outil, outils, el, bouton, champ, formulaire, lire, sauver });
 window.plus?.({ el, bouton, lire, sauver });
 const menuPlus = el("section"); menuPlus.id = "plus"; menuPlus.hidden = true;
 menuPlus.append(el("h1", "Plus"), bouton("🌍 Espace Cercle : amis et statuts", () => window.ouvrirCercle(), "large"));
-["Surprises", "Idées", "Organisation", "Étude", "Bien-être", "Application"].forEach((g) => {
+["Nous deux", "Surprises", "Idées", "Organisation", "Étude", "Bien-être", "Application"].forEach((g) => {
   const zone = el("div", undefined, "choix");
   zone.append(...outils.filter((o) => o.groupe === g && o.id !== "roue").map((o) => bouton(o.nom, () => o.ouvrir())));
   menuPlus.append(el("h2", g), zone);
@@ -867,6 +870,9 @@ menuPlus.append(el("h1", "Plus"), bouton("🌍 Espace Cercle : amis et statuts",
 document.querySelector("main").append(menuPlus);
 
 // ===== Onglet Jeux =====
+outil("photojour", "Nous deux", "📷 Photo du jour à deux", (s) => window.dessinerPhotoJour ? window.dessinerPhotoJour(s) : s.append(el("p", "Chargement...")));
+outil("stats", "Nous deux", "📊 Nos statistiques", (s) => window.dessinerStats ? window.dessinerStats(s) : s.append(el("p", "Chargement...")));
+outil("distance", "Nous deux", "🌍 Longue distance", (s) => window.dessinerDistance ? window.dessinerDistance(s) : s.append(el("p", "Chargement...")));
 outil("aov", "Jeux", "Action ou Vérité", (s) => {
   if (window.dessinerAov) window.dessinerAov(s);
   else s.append(el("p", "Chargement..."));
@@ -987,9 +993,15 @@ $("versEspaces").onclick = ouvrirEspaces;
 $("versEspaces").hidden = espaces.length < 2;
 menuPlus.querySelector("h1").after(bouton("💞 Mes espaces", ouvrirEspaces, "large"), bouton("👤 Mon profil", () => window.ouvrirMonProfil ? window.ouvrirMonProfil() : alert("Chargement..."), "large clair"), bouton("⭐ Mon abonnement", () => outils.find((o) => o.id === "abonnement").ouvrir(), "large"));
 
-console.log("outils", outils.length);
-
 navigator.serviceWorker?.register("sw.js").catch(() => {});
+// Une nouvelle version prend le relais : on propose de recharger
+if (navigator.serviceWorker?.controller) {
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = "✨ Nouvelle version : touche pour recharger";
+    b.style.cssText = "position:fixed;left:12px;right:12px;top:12px;z-index:9;padding:14px;border:0;border-radius:14px;background:#5b1648;color:#fff;font:600 15px system-ui";
+    b.onclick = () => location.reload(); document.body.append(b);
+  }, { once: true });
+}
 theme(lire("theme", "rose"));
 majRetrouvailles(); majListes(); majPin();
 $("verrou").hidden = !lire("pin", null);
@@ -1010,7 +1022,11 @@ try {
     messagingSenderId: "78256236423",
     appId: "1:78256236423:web:96d9c16284e98ec7705522"
   });
-  const auth = A.getAuth(app), db = F.getFirestore(app);
+  const auth = A.getAuth(app);
+  // Les messages déjà reçus restent lisibles sans Internet (comme sur WhatsApp), et ceux qu'on écrit partent au retour du réseau
+  let db;
+  try { db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); }
+  catch { db = F.getFirestore(app); }
   let code = null, arreter = null;
 
   const erreurs = {
@@ -1020,7 +1036,16 @@ try {
     "auth/weak-password": "Mot de passe trop court.",
     "auth/operation-not-allowed": "Active « E-mail/Mot de passe » dans Firebase Authentication.",
     "auth/network-request-failed": "Pas de connexion Internet.",
-    "permission-denied": "Accès refusé : vérifie le code et les règles Firestore."
+    "permission-denied": "Accès refusé : vérifie le code et les règles Firestore.",
+    "unavailable": "Pas de connexion pour le moment. Tes messages partiront dès que le réseau revient.",
+    "deadline-exceeded": "La connexion est trop lente. Réessaie dans un instant.",
+    "resource-exhausted": "Trop de demandes pour aujourd'hui. Réessaie plus tard.",
+    "unauthenticated": "Reconnecte-toi dans l'onglet Chat.",
+    "auth/too-many-requests": "Trop d'essais. Attends quelques minutes puis réessaie.",
+    "auth/user-disabled": "Ce compte est désactivé.",
+    "auth/user-not-found": "E-mail ou mot de passe incorrect.",
+    "auth/wrong-password": "E-mail ou mot de passe incorrect.",
+    "auth/requires-recent-login": "Pour des raisons de sécurité, reconnecte-toi puis recommence."
   };
   const signaler = (e) => etat(erreurs[e.code] || "Erreur : " + (e.code || e.message));
   const voir = (id) => ["compte", "liaison", "conversation"].forEach((x) => el$(x).hidden = x !== id);
@@ -1185,7 +1210,8 @@ try {
     ecouterMessages(c);
   }
   // Les 200 derniers messages, et un bouton pour en charger 200 de plus
-  let limiteMsg = 200;
+  const eco = () => brut("eco", false) === true;
+  let limiteMsg = eco() ? 50 : 200;
   function ecouterMessages(c) {
     arreter?.();
     const requete = F.query(F.collection(db, "couples", c, "messages"), F.orderBy("date"), F.limitToLast(limiteMsg));
@@ -1197,7 +1223,7 @@ try {
       el$("plusAnciens").hidden = r.docs.length < limiteMsg;
     }, signaler);
   }
-  el$("plusAnciens").onclick = () => { limiteMsg += 200; el$("panneau").hidden = true; ecouterMessages(code); };
+  el$("plusAnciens").onclick = () => { limiteMsg += eco() ? 50 : 200; el$("panneau").hidden = true; ecouterMessages(code); };
 
   // ===== Inviter, série et récap =====
   const lienSite = () => location.origin + location.pathname.replace(/[^/]*$/, "") + "bienvenue.html";
@@ -1276,6 +1302,27 @@ try {
   document.addEventListener("visibilitychange", () => majNonLus());
 
   // Utilisé par le champ, les messages rapides et « Je pense à toi »
+  const majEco = () => { el$("eco").textContent = "Économie de données : " + (eco() ? "oui" : "non"); };
+  el$("eco").onclick = () => { sauver("eco", !eco()); majEco(); alert(eco() ? "Activé. Les prochaines photos seront plus petites ; recharge l'application pour alléger le chargement." : "Désactivé."); };
+  majEco();
+  el$("exporter").onclick = async () => {
+    const info = el$("etatExport");
+    if (!code) return info.textContent = "Connecte d'abord le chat (onglet Chat).";
+    info.textContent = "Préparation…";
+    try {
+      const r = await F.getDocs(F.query(F.collection(db, "couples", code, "messages"), F.orderBy("date")));
+      const moi = auth.currentUser.uid, lui = actif.surnom || nomPartenaire || "Mon amour", moiNom = lire("profil", null)?.moi || "Moi";
+      const lignes = r.docs.map((d) => d.data({ serverTimestamps: "estimate" })).map((m) => {
+        const quand = m.date?.toDate ? m.date.toDate().toLocaleString("fr-FR") : "";
+        const contenu = m.genre === "image" ? "[photo]" : m.genre === "audio" ? "[vocal]" : m.genre === "video" ? "[vidéo]" : m.texte || "";
+        return "[" + quand + "] " + (m.uid === moi ? moiNom : lui) + " : " + contenu;
+      });
+      const blob = new Blob(["Entre Nous : notre discussion\n\n" + lignes.join("\n") + "\n"], { type: "text/plain;charset=utf-8" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "entre-nous-discussion.txt";
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      info.textContent = "✅ " + lignes.length + " message(s) exportés.";
+    } catch (e) { info.textContent = "Export impossible : vérifie ta connexion."; }
+  };
   window.envoyer = (texte, silencieux) => {
     if (!code) return false;
     const message = { uid: auth.currentUser.uid, texte, date: F.serverTimestamp() };
@@ -1843,6 +1890,7 @@ try {
       const img = new Image();
       img.onload = () => {
         const c = document.createElement("canvas");
+        if (eco() && !carre) max = Math.min(max, 480);
         if (carre) {
           const cote = Math.min(img.width, img.height);
           c.width = c.height = max;
@@ -1853,7 +1901,7 @@ try {
           c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
         }
         URL.revokeObjectURL(img.src);
-        ok(c.toDataURL("image/jpeg", 0.65));
+        ok(c.toDataURL("image/jpeg", eco() ? 0.5 : 0.65));
       };
       img.onerror = () => { alert("Cette photo ne peut pas être lue."); non(); };
       img.src = URL.createObjectURL(fichier);
@@ -1978,7 +2026,7 @@ try {
       majPresence();
     }, signaler);
     signalerPresence();
-    minuterie = setInterval(() => { if (!document.hidden) signalerPresence(); majPresence(); }, 30000);
+    minuterie = setInterval(() => { if (!document.hidden) signalerPresence(); majPresence(); }, eco() ? 120000 : 30000);
   }
   document.addEventListener("visibilitychange", () => signalerPresence());
   el$("texte").addEventListener("input", () => {
@@ -2217,10 +2265,10 @@ try {
   // ===== Abonnement =====
   // Le téléphone affiche le blocage ; ce sont les règles Firestore qui le font respecter
   const essaiDuree = 7 * 86400000;
-  const abo = { fin: null, debut: null, erreur: false, paiement: null };
+  const abo = { fin: null, debut: null, bonus: 0, erreur: false, paiement: null };
   let arretsAbo = [], expiration = null;
   const millis = (t) => t?.toDate ? t.toDate().getTime() : 0;
-  const finAcces = () => Math.max(abo.fin || 0, abo.debut ? abo.debut + essaiDuree : 0);
+  const finAcces = () => Math.max(abo.fin || 0, abo.bonus || 0, abo.debut ? abo.debut + essaiDuree : 0);
   const aboConnu = () => abo.fin !== null && abo.debut !== null;
   const abonneMoi = () => aboConnu() && Date.now() < finAcces();
   const quand = (ms) => new Date(ms).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
@@ -2240,11 +2288,12 @@ try {
   }
   function suivreAbo(utilisateur) {
     arretsAbo.forEach((a) => a()); arretsAbo = []; clearTimeout(expiration);
-    abo.fin = abo.debut = null; abo.erreur = false; abo.paiement = null;
+    abo.fin = abo.debut = null; abo.bonus = 0; abo.erreur = false; abo.paiement = null;
     if (!utilisateur) return;
     const suivre = (ref, lireDoc) => arretsAbo.push(F.onSnapshot(ref, (d) => { lireDoc(d.exists() ? d.data({ serverTimestamps: "estimate" }) : null); majAbo(); }, () => { abo.erreur = true; majAbo(); }));
     suivre(F.doc(db, "abonnements", utilisateur.uid), (d) => abo.fin = millis(d?.fin));
     suivre(F.doc(db, "essais", utilisateur.uid), (d) => abo.debut = millis(d?.debut));
+    suivre(F.doc(db, "bonus", utilisateur.uid), (d) => abo.bonus = millis(d?.fin));
     suivre(F.doc(db, "config", "paiement"), (d) => abo.paiement = d);
   }
 
@@ -2257,7 +2306,7 @@ try {
     if (!aboConnu()) return ajouter(s, "p", "Vérification de ton abonnement…", "carte");
 
     const statut = ajouter(s, "div", undefined, "carte");
-    if (abonneMoi()) ajouter(statut, "p", (abo.fin >= finAcces() ? "✅ Abonnement actif" : "🎁 Essai gratuit actif") + " jusqu'au " + quand(finAcces()));
+    if (abonneMoi()) ajouter(statut, "p", (abo.fin >= finAcces() ? "✅ Abonnement actif" : abo.bonus >= finAcces() ? "🏷️ Offre promo active" : "🎁 Essai gratuit actif") + " jusqu'au " + quand(finAcces()));
     else {
       ajouter(statut, "p", "🔒 Les jeux et les appels sont réservés aux abonnés. Le chat et ton espace couple restent gratuits.");
       if (!abo.debut) action(statut, "Essayer 7 jours gratuitement", () => F.setDoc(F.doc(db, "essais", moi.uid), { debut: F.serverTimestamp() }).catch(signaler));
@@ -2274,6 +2323,7 @@ try {
       ajouter(payer, "p", "2. Envoie au responsable ton code d'abonné et la référence de la transaction" + (p.contact ? " : " + p.contact : "."));
       ajouter(payer, "p", "3. Il active ton abonnement après vérification (ce n'est pas instantané).");
     } else ajouter(payer, "p", "Les numéros de paiement ne sont pas encore indiqués. Contacte la personne qui t'a invité.");
+    if (p?.offres) ajouter(payer, "p", "💡 Offres : " + p.offres);
     ajouter(payer, "p", "Mon code d'abonné :");
     ajouter(payer, "p", moi.uid, "code");
     const copier = action(payer, "Copier mon code", () => navigator.clipboard.writeText(moi.uid).then(() => copier.textContent = "Code copié ✓").catch(() => copier.textContent = "Reste appuyé sur le code pour le copier"));
@@ -2282,6 +2332,23 @@ try {
     const offrir = ajouter(s, "div", undefined, "carte");
     ajouter(offrir, "h2", "🎁 Offrir un abonnement");
     ajouter(offrir, "p", "Demande à la personne son code d'abonné, paie 1 000 FCFA, puis envoie au responsable SON code avec ta référence de transaction.");
+    const promo = ajouter(s, "div", undefined, "carte");
+    ajouter(promo, "h2", "🏷️ J'ai un code promo");
+    const champPromo = ajouter(promo, "input"); champPromo.placeholder = "Mon code"; champPromo.autocapitalize = "characters"; champPromo.maxLength = 20; champPromo.setAttribute("aria-label", "Code promo");
+    const infoPromo = ajouter(promo, "p", "", "petit");
+    action(promo, "Utiliser ce code", async () => {
+      const c = champPromo.value.trim().toUpperCase();
+      if (!/^[A-Z0-9]{3,20}$/.test(c)) return infoPromo.textContent = "Écris le code, lettres et chiffres seulement.";
+      try {
+        const deja = await F.getDoc(F.doc(db, "bonus", moi.uid));
+        if (deja.exists()) return infoPromo.textContent = "Tu as déjà utilisé un code promo.";
+        const pr = await F.getDoc(F.doc(db, "promos", c));
+        if (!pr.exists() || millis(pr.data().fin) < Date.now()) throw new Error("inconnu");
+        const jours = pr.data().jours;
+        await F.setDoc(F.doc(db, "bonus", moi.uid), { code: c, fin: F.Timestamp.fromDate(new Date(Date.now() + jours * 86400000)) });
+        infoPromo.textContent = "✅ " + jours + " jours offerts !";
+      } catch { infoPromo.textContent = "Ce code n'existe pas, a expiré, ou tu as déjà utilisé un code."; }
+    }, "large clair");
     blocParrain(s, moi);
     ajouter(s, "p", "Pas de renouvellement automatique. En cas d'erreur de paiement ou pour une demande de remboursement, contacte le responsable.", "petit");
   }
@@ -2333,7 +2400,7 @@ try {
   // ===== Souvenirs : « il y a un an » =====
   async function majSouvenirs() {
     const z = el$("souvenirs");
-    if (!z || !code) return;
+    if (!z || !code || eco()) return;
     const salon = code, trouves = [];
     for (const [n, libelle] of [[365, "il y a 1 an"], [182, "il y a 6 mois"], [91, "il y a 3 mois"], [30, "il y a 1 mois"], [7, "il y a une semaine"]]) {
       const debut = new Date(); debut.setHours(0, 0, 0, 0); debut.setDate(debut.getDate() - n);
@@ -2554,6 +2621,13 @@ try {
       setTimeout(() => c.remove(), 6000);
     }
   }
+  // Message court qui s'efface tout seul ; un appui dessus fait l'action
+  let finToast = null;
+  function toast(texte, surClic) {
+    const zone = el$("invitation"), message = creer("div", texte);
+    zone.replaceChildren(message); zone.hidden = false; zone.onclick = () => { zone.hidden = true; surClic?.(); };
+    clearTimeout(finToast); finToast = setTimeout(() => { zone.hidden = true; }, 5000);
+  }
   function annonce(texte, choix) {
     const zone = el$("invitation"), message = creer("div", texte), boutons = creer("div", undefined, "choix");
     choix.forEach(([nom, faire]) => {
@@ -2579,16 +2653,20 @@ try {
       suivre("manques", () => {
         pluie();
         navigator.vibrate?.([300, 150, 300, 150, 600]);
-        annonce("🥺 Tu manques à " + quiMEcrit(), [["❤️ Répondre", () => afficher("chat")], ["Fermer", () => {}]]);
+        toast("🥺 Tu manques à " + quiMEcrit() + " (touche pour répondre)", () => afficher("chat"));
       }),
       suivre("etude", (v) => {
         if (!v.joue || appel || enregistreur) return;
-        annonce("📚 " + quiMEcrit() + " veut étudier avec toi (" + (Number(v.min) || 25) + " min)", [["Rejoindre", () => window.rejoindreEtude(v)], ["Plus tard", () => {}]]);
+        toast("📚 " + quiMEcrit() + " étudie avec toi (" + (Number(v.min) || 25) + " min)");
+        window.rejoindreEtude(v);
       }),
       suivre("ecoute", (v) => {
         if (!v.joue) { window.arreterMusique(); el$("invitation").hidden = true; return; }
         if (appel || enregistreur) return;
-        annonce("🎵 " + quiMEcrit() + " veut écouter de la musique avec toi", [["Écouter", () => window.jouerEnsemble(v)], ["Plus tard", () => {}]]);
+        toast("🎵 Musique avec " + quiMEcrit());
+        window.jouerEnsemble(v);
+        // Le navigateur peut refuser un son sans appui : on propose alors un seul bouton
+        setTimeout(() => { if (!window.musiqueEtat().ligne && !window.musiqueEtat().yt && !window.enMusiqueMaintenant?.()) annonce("🎵 " + quiMEcrit() + " écoute de la musique avec toi", [["▶ Écouter", () => window.jouerEnsemble(v)], ["Plus tard", () => {}]]); }, 1500);
       })
     ];
   }
@@ -2602,6 +2680,109 @@ try {
     el$("manques").disabled = true;
     setTimeout(() => el$("manques").disabled = false, 10000);
   };
+  // ===== Photo du jour à deux : on voit la sienne quand on a posté la sienne =====
+  const jourLocal = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  let arretsPhoto = [];
+  window.dessinerPhotoJour = (s) => {
+    arretsPhoto.forEach((a) => a()); arretsPhoto = [];
+    if (!code || !auth.currentUser) return s.append(creer("p", "Connecte d'abord le chat (onglet Chat).", "carte"));
+    const salon = code, moi = auth.currentUser.uid, autre = membresDuo.find((u) => u !== moi);
+    if (!autre) return s.append(creer("p", "En attente de ton amour dans cet espace.", "carte"));
+    const aujourdhui = jourLocal(), hier = jourLocal(new Date(Date.now() - 86400000));
+    const zone = creer("div"), choisir = creer("input"); choisir.type = "file"; choisir.accept = "image/*"; choisir.setAttribute("aria-label", "Ma photo du jour");
+    const etatP = creer("p", "", "petit");
+    const donnees = {};
+    const peindre = () => {
+      zone.replaceChildren();
+      for (const [jour, titre] of [[aujourdhui, "Aujourd'hui"], [hier, "Hier"]]) {
+        const a = donnees[jour + moi], b = donnees[jour + autre];
+        if (!a && !b && jour === hier) continue;
+        const c = creer("div", undefined, "carte"); c.append(creer("b", titre));
+        const ligne = creer("div", undefined, "choix");
+        const vignette = (x, nom) => { const f = creer("figure"); if (x && estImage(x.image)) { const i = creer("img"); i.src = x.image; i.alt = "Photo de " + nom; i.style.cssText = "width:100%;border-radius:14px"; f.append(i); } else f.append(creer("p", "🕐 pas encore", "petit")); f.append(creer("figcaption", nom)); f.style.cssText = "flex:1;margin:0;min-width:120px"; return f; };
+        ligne.append(vignette(a, "Moi"), a || jour === hier ? vignette(b, actif.surnom || nomPartenaire || "Ton amour") : vignette(null, "Ton amour (visible quand tu as posté la tienne)"));
+        c.append(ligne); zone.append(c);
+      }
+    };
+    for (const jour of [aujourdhui, hier]) for (const u of [moi, autre]) {
+      arretsPhoto.push(F.onSnapshot(F.doc(db, "couples", salon, "partage", "pj_" + jour + "_" + u), (d) => { try { donnees[jour + u] = d.exists() ? JSON.parse(d.data().v) : null; } catch { donnees[jour + u] = null; } peindre(); }, () => {}));
+    }
+    choisir.onchange = async () => {
+      const f = choisir.files[0]; if (!f) return;
+      etatP.textContent = "Envoi…";
+      try { const image = await reduire(f, 600); await publier("pj_" + aujourdhui + "_" + moi, { image }); etatP.textContent = "✅ Photo envoyée."; notifier("message"); } catch { etatP.textContent = "Photo non envoyée."; }
+      choisir.value = "";
+    };
+    const envoi = creer("div", undefined, "carte"); envoi.append(creer("b", "Ma photo du jour"), creer("p", "Montre ce que tu vois ou fais aujourd'hui. Tu verras la sienne dès que tu as envoyé la tienne.", "petit"), choisir, etatP);
+    s.append(envoi, zone); peindre();
+  };
+
+  // ===== Statistiques de couple =====
+  window.dessinerStats = async (s) => {
+    if (!code || !auth.currentUser) return s.append(creer("p", "Connecte d'abord le chat (onglet Chat).", "carte"));
+    const salon = code, moi = auth.currentUser.uid, zone = creer("div", undefined, "carte"); zone.append(creer("p", "Calcul en cours…")); s.append(zone);
+    try {
+      const r = await F.getDocs(F.query(F.collection(db, "couples", salon, "messages"), F.orderBy("date"), F.limitToLast(3000)));
+      if (code !== salon) return;
+      const ms = r.docs.map((d) => d.data({ serverTimestamps: "estimate" })).filter((m) => m.date?.toDate);
+      if (!ms.length) return zone.replaceChildren(creer("p", "Pas encore de messages."));
+      const lui = actif.surnom || nomPartenaire || "Ton amour", nomMoi = lire("profil", null)?.moi || "Moi";
+      const par = { moi: ms.filter((m) => m.uid === moi), lui: ms.filter((m) => m.uid !== moi) };
+      const vide = new Set("avec dans pour que qui est une des les pas mais plus tout tous elle nous vous ils sont aux sur par cette comme fait être avoir mon ton son mes tes ses oui non bien très aussi même quand donc alors ça cela j'ai t'es c'est n'est ne te me se de du le la un en et à au ce on je tu il y a si".split(" "));
+      const mots = (l) => { const c = {}; l.forEach((m) => (m.texte || "").toLowerCase().replace(/[^a-zàâäçéèêëîïôöùûüÿœ' -]/g, " ").split(/[\s']+/).forEach((w) => { if (w.length >= 4 && !vide.has(w)) c[w] = (c[w] || 0) + 1; })); return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w, n]) => w + " (" + n + ")").join(", ") || "—"; };
+      const compte = (cle) => { const c = {}; ms.forEach((m) => { const k = cle(m.date.toDate()); c[k] = (c[k] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1])[0]; };
+      const jours = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+      const ligne = (t, v) => { const p = creer("p"); p.append(creer("b", t + " "), v); return p; };
+      const jourFort = compte((d) => d.getDay()), heureFort = compte((d) => d.getHours());
+      zone.replaceChildren(creer("h2", "Votre histoire en chiffres"),
+        ligne("Messages :", ms.length + " (" + nomMoi + " " + par.moi.length + " · " + lui + " " + par.lui.length + ")"),
+        ligne("📷 Photos :", String(ms.filter((m) => m.genre === "image").length)), ligne("🎤 Vocaux :", String(ms.filter((m) => m.genre === "audio").length)),
+        ligne("Mots préférés de " + nomMoi + " :", mots(par.moi)), ligne("Mots préférés de " + lui + " :", mots(par.lui)),
+        ligne("Jour le plus bavard :", jours[jourFort[0]] + " (" + jourFort[1] + " messages)"), ligne("Heure la plus bavarde :", heureFort[0] + " h (" + heureFort[1] + " messages)"),
+        ligne("Premier message chargé :", ms[0].date.toDate().toLocaleDateString("fr-FR")),
+        creer("p", ms.length >= 3000 ? "Calculé sur vos 3 000 derniers messages." : "Calculé sur tous vos messages.", "petit"));
+    } catch (e) { zone.replaceChildren(creer("p", "Impossible de calculer pour l'instant.")); }
+  };
+
+  // ===== Longue distance : l'heure chez l'autre et le prochain rendez-vous =====
+  let arretsDistance = [];
+  window.dessinerDistance = (s) => {
+    arretsDistance.forEach((a) => a()); arretsDistance = [];
+    if (!code || !auth.currentUser) return s.append(creer("p", "Connecte d'abord le chat (onglet Chat).", "carte"));
+    const salon = code, moi = auth.currentUser.uid, autre = membresDuo.find((u) => u !== moi);
+    if (!autre) return s.append(creer("p", "En attente de ton amour dans cet espace.", "carte"));
+    const monFuseau = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    publier("fuseau_" + moi, monFuseau);
+    let sonFuseau = null, prochain = null;
+    const horloge = creer("div", undefined, "carte"), rdv = creer("div", undefined, "carte");
+    const heureDe = (tz) => { try { return new Intl.DateTimeFormat("fr-FR", { timeZone: tz, hour: "2-digit", minute: "2-digit", weekday: "long" }).format(new Date()); } catch { return "—"; } };
+    const decalage = (tz) => { try { const f = (z) => new Date(new Date().toLocaleString("en-US", { timeZone: z })).getTime(); return Math.round((f(tz) - f(monFuseau)) / 3600000 * 2) / 2; } catch { return 0; } };
+    const peindreHorloge = () => {
+      const lui = actif.surnom || nomPartenaire || "Ton amour", d = sonFuseau ? decalage(sonFuseau) : null;
+      horloge.replaceChildren(creer("b", "🕐 Quelle heure est-il ?"), creer("p", "Chez moi : " + heureDe(monFuseau)),
+        creer("p", sonFuseau ? "Chez " + lui + " : " + heureDe(sonFuseau) : "L'heure de " + lui + " apparaîtra dès qu'il/elle ouvre cette page."),
+        creer("p", d === null ? "" : d === 0 ? "Vous êtes dans le même fuseau horaire." : "Décalage : " + (d > 0 ? "+" : "") + d + " h", "petit"));
+    };
+    const peindreRdv = () => {
+      rdv.replaceChildren(creer("b", "📅 Prochain rendez-vous (appel ou retrouvailles)"));
+      if (prochain?.t) {
+        const reste = new Date(prochain.t).getTime() - Date.now();
+        rdv.append(creer("p", (prochain.note ? prochain.note + " : " : "") + new Date(prochain.t).toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })),
+          creer("p", reste > 0 ? "Dans " + (reste > 86400000 ? Math.floor(reste / 86400000) + " j " : "") + Math.floor(reste % 86400000 / 3600000) + " h " + Math.floor(reste % 3600000 / 60000) + " min" : "C'est l'heure ! 💞", "serif"));
+      }
+      const note = creer("input"); note.placeholder = "Quoi ? (ex. Appel vidéo)"; note.maxLength = 40; note.setAttribute("aria-label", "Quoi");
+      const quand = creer("input"); quand.type = "datetime-local"; quand.setAttribute("aria-label", "Quand (à ton heure)");
+      const b = creer("button", "Fixer le rendez-vous", "large"); b.type = "button";
+      b.onclick = () => { if (!quand.value) return; publier("prochain", { t: new Date(quand.value).toISOString(), note: note.value.trim().slice(0, 40) }); notifier("message"); };
+      rdv.append(creer("small", "Choisis l'heure sur TON téléphone : elle s'affiche à la bonne heure chez l'autre."), note, quand, b);
+    };
+    arretsDistance.push(F.onSnapshot(F.doc(db, "couples", salon, "partage", "fuseau_" + autre), (d) => { try { sonFuseau = d.exists() ? JSON.parse(d.data().v) : null; } catch { sonFuseau = null; } peindreHorloge(); }, () => {}));
+    arretsDistance.push(F.onSnapshot(F.doc(db, "couples", salon, "partage", "prochain"), (d) => { try { prochain = d.exists() ? JSON.parse(d.data().v) : null; } catch { prochain = null; } peindreRdv(); }, () => {}));
+    const tic = setInterval(() => { if (el$("distance").hidden) return clearInterval(tic); peindreHorloge(); if (prochain?.t) { const i = rdv.querySelector(".serif"); if (i) peindreRdv(); } }, 30000);
+    arretsDistance.push(() => clearInterval(tic));
+    peindreHorloge(); peindreRdv(); s.append(horloge, rdv);
+  };
+
   window.etudePublier = (v) => { if (code) publier("etude", v); else return false; };
   window.dessinerEcoute = (s) => {
     const carte = creer("div", undefined, "carte"), info = creer("p", "", "petit");

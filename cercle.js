@@ -72,7 +72,10 @@ try {
     messagingSenderId: "78256236423",
     appId: "1:78256236423:web:96d9c16284e98ec7705522"
   });
-  const auth = A.getAuth(app), db = F.getFirestore(app);
+  const auth = A.getAuth(app);
+  let db;
+  try { db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); }
+  catch { db = F.getFirestore(app); }
   let moi = null, profil = null, relations = [], bloques = [];
   const personnes = new Map(), ecoutes = new Map(), statuts = new Map();
   let arrets = [];
@@ -100,12 +103,12 @@ try {
   const fondDe = (x) => FONDS[x.fond] || FONDS[0];
   const lireVus = () => { try { return new Set(JSON.parse(localStorage.getItem("stvus_" + moi)) || []); } catch { return new Set(); } };
   const noterStatutVu = (id) => { try { const v = lireVus(); v.add(id); localStorage.setItem("stvus_" + moi, JSON.stringify([...v].slice(-300))); } catch {} };
-  const vivants = (u) => (statuts.get(u) || []).filter((s) => Date.now() - s.date.toDate().getTime() < JOUR).sort((a, b) => a.date.toDate() - b.date.toDate());
+  const vivants = (u) => (statuts.get(u) || []).filter((s) => Date.now() - s.date.toDate().getTime() < (s.duree || 24) * 3600000).sort((a, b) => a.date.toDate() - b.date.toDate());
   const heure = (d) => d.toDate().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
   const ficheDe = (u) => u === moi ? profil : personnes.get(u) || {};
 
   function ecouterStatuts(u) {
-    const requete = F.query(F.collection(db, "profils", u, "statuts"), F.where("date", ">", new Date(Date.now() - JOUR + 600000)));
+    const requete = F.query(F.collection(db, "profils", u, "statuts"), F.where("date", ">", new Date(Date.now() - 7 * JOUR + 600000)));
     ecoutes.set(u, F.onSnapshot(requete, (r) => {
       statuts.set(u, r.docs.map((d) => ({ id: d.id, uid: u, ...d.data({ serverTimestamps: "estimate" }) })));
       dessinerFil();
@@ -247,25 +250,30 @@ try {
     envoi.disabled = true;
     try {
       const image = f ? await reduire(f, 800) : "";
-      await F.addDoc(F.collection(db, "profils", moi, "statuts"), { texte, image, fond: fondChoisi, date: F.serverTimestamp(), ...(sonStatut ? { audio: sonStatut } : {}) });
+      await F.addDoc(F.collection(db, "profils", moi, "statuts"), { texte, image, fond: fondChoisi, duree: Number($("dureeStatut").value) || 24, date: F.serverTimestamp(), ...(sonStatut ? { audio: sonStatut } : {}) });
       e.target.reset(); oublierSon(); e.target.hidden = true; etat("Statut publié.");
     } finally { envoi.disabled = false; }
   });
 
   // ===== Amis =====
+  const epingles = () => { try { return JSON.parse(localStorage.getItem("epingles_" + moi)) || []; } catch { return []; } };
+  const epingler = (u) => { const l = epingles(); try { localStorage.setItem("epingles_" + moi, JSON.stringify(l.includes(u) ? l.filter((x) => x !== u) : [...l, u])); } catch {} dessinerAmis(); };
   function dessinerAmis() {
-    const lignes = relations.map((r) => {
+    const pin = epingles();
+    const classes = relations.slice().sort((a, b) => (pin.includes(autre(b)) ? 1 : 0) - (pin.includes(autre(a)) ? 1 : 0));
+    const lignes = classes.map((r) => {
       const u = autre(r), p = personnes.get(u) || {}, ref = F.doc(db, "relations", paire(moi, u));
       const c = el("div", undefined, "carte"), tete = el("div", undefined, "rang"), rang = el("div", undefined, "rang");
       const voir = bouton("", () => ouvrirFiche(u), "qui");
       const zoneAvatar = el("span", undefined, "zoneavatar");
       const point = pastille(u); point.dataset.presence = u;
       zoneAvatar.append(avatar(p), point);
-      voir.append(zoneAvatar, el("b", nom(u)));
+      voir.append(zoneAvatar, el("b", (pin.includes(u) ? "📌 " : "") + nom(u)));
       tete.append(voir);
       if (r.etat === "ami") rang.append(bouton(nouveaux.has(u) ? "💬 Discuter • nouveau" : "💬 Discuter", () => ouvrirDiscussion(u)), bouton("Retirer", essayer(async () => { if (confirm("Retirer cet ami ?")) await F.deleteDoc(ref); }), "clair"));
       else if (r.de === moi) rang.append(el("span", "Demande envoyée"), bouton("Annuler", essayer(() => F.deleteDoc(ref)), "clair"));
       else rang.append(bouton("Accepter", essayer(() => F.updateDoc(ref, { etat: "ami" }))), bouton("Refuser", essayer(() => F.deleteDoc(ref)), "clair"));
+      if (r.etat === "ami") rang.append(bouton(pin.includes(u) ? "Désépingler" : "📌 Épingler", () => epingler(u), "clair"));
       rang.append(bouton("Bloquer", () => bloquer(u), "clair"), bouton("Signaler", () => signalerPersonne(u, "profil"), "clair"));
       c.append(tete, rang);
       return c;
@@ -324,7 +332,7 @@ try {
     if (c) $("saisie").focus();
   }
   $("annulerCitation").onclick = () => citer(null);
-  const apercu = (m) => (m.genre === "image" ? "📷 Photo" : m.genre === "audio" ? "🎤 Vocal" : m.texte).slice(0, 100);
+  const apercu = (m) => (m.genre === "image" ? "📷 Photo" : m.genre === "audio" ? "🎤 Vocal" : m.genre === "sondage" ? "📊 Sondage" : m.texte).slice(0, 100);
   const fermerActions = () => { $("actions").hidden = true; $("actions").replaceChildren(); };
   function agrandir(src) {
     const z = $("loupe"), i = el("img"); i.src = src; i.alt = "Photo en grand";
@@ -365,8 +373,11 @@ try {
     }
     if (m.genre === "image" && estImage(m.media)) { const i = el("img"); i.src = m.media; i.alt = "Photo"; i.onclick = () => agrandir(m.media); b.append(i); }
     else if (m.genre === "audio" && estAudio(m.media)) { const a = el("audio"); a.src = m.media; a.controls = true; b.append(a); }
+    else if (m.genre === "sondage") b.append(sondage(infos, id, m));
     else b.append(el("div", m.texte));
+    if (m.expire) b.dataset.expire = m.expire;
     const pied = el("small", m.date.toDate().toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }));
+    if (m.expire) pied.append(" ⏳");
     if (m.genre !== "jeu") pied.append(bouton("⋯", () => ouvrirActions(infos, id, m), "menu"));
     b.append(pied, el("div", undefined, "reactions"));
     if (m.genre !== "jeu") {
@@ -387,6 +398,27 @@ try {
     }
     return b;
   }
+  // Sondage de groupe : la question et les choix sont dans le message, chaque vote est un petit document
+  let arretsVotes = [];
+  function sondage(infos, id, m) {
+    let p;
+    try { p = JSON.parse(m.texte); } catch { return el("div", "Sondage illisible"); }
+    if (!p || typeof p.q !== "string" || !Array.isArray(p.o)) return el("div", "Sondage illisible");
+    const zone = el("div", undefined, "sondage");
+    zone.append(el("b", "📊 " + p.q));
+    const lignes = p.o.slice(0, 5).map((t, i) => { const b = bouton("", () => F.setDoc(F.doc(db, ...infos.chemin, id, "votes", moi), { c: i }).catch(() => alert("Vote non enregistré.")), "choix-sondage"); zone.append(b); return b; });
+    const total = el("small", ""); zone.append(total);
+    arretsVotes.push(F.onSnapshot(F.collection(db, ...infos.chemin, id, "votes"), (r) => {
+      const votes = r.docs.map((d) => ({ u: d.id, c: d.data().c })).filter((v) => Number.isInteger(v.c) && v.c >= 0 && v.c < lignes.length);
+      lignes.forEach((b, i) => {
+        const n = votes.filter((v) => v.c === i).length, pc = votes.length ? Math.round(100 * n / votes.length) : 0, moiIci = votes.some((v) => v.u === moi && v.c === i);
+        b.textContent = (moiIci ? "✔ " : "") + String(p.o[i]) + " · " + n + (votes.length ? " (" + pc + " %)" : "");
+        b.style.background = "linear-gradient(90deg,#e8b4c8 " + pc + "%,#f6dde5 " + pc + "%)";
+      });
+      total.textContent = votes.length + " vote(s)";
+    }, () => {}));
+    return zone;
+  }
   function peindreReactions(infos, noeud, reactions) {
     const choix = Object.values(reactions).filter((x) => REACTIONS.includes(x));
     const zone = noeud.querySelector(".reactions");
@@ -395,7 +427,7 @@ try {
   }
 
   function fermerSalle() {
-    arretSalle?.(); arretSalle = null; salle = null;
+    arretSalle?.(); arretSalle = null; salle = null; arretsVotes.forEach((a) => a()); arretsVotes = [];
     annulerVocal(); citer(null); fermerActions();
     $("salle").hidden = true; $("fils").replaceChildren(); $("saisie").value = "";
   }
@@ -406,14 +438,20 @@ try {
     $("titreSalle").onclick = () => infos.autre ? ouvrirFiche(infos.autre) : ficheGroupe(infos.groupe);
     $("avatarSalle").replaceChildren(avatar(infos.autre ? personnes.get(infos.autre) || {} : { pseudo: infos.titre }));
     peindrePresence();
-    $("outilsSalle").replaceChildren(...infos.outils);
+    const cleEph = "eph_" + (infos.autre || "g_" + infos.groupe);
+    const ephOn = () => { try { return localStorage.getItem(cleEph) === "1"; } catch { return false; } };
+    const eph = bouton(ephOn() ? "⏳ Éphémère : oui" : "⏳ Éphémère : non", () => { try { localStorage.setItem(cleEph, ephOn() ? "0" : "1"); } catch {} eph.textContent = ephOn() ? "⏳ Éphémère : oui" : "⏳ Éphémère : non"; if (ephOn()) alert("Tes prochains messages disparaîtront après 24 h."); }, "clair");
+    infos.ephemere = ephOn;
+    $("outilsSalle").replaceChildren(...infos.outils, eph);
     $("salle").hidden = false;
     const connus = new Map();
     arretSalle = F.onSnapshot(F.query(F.collection(db, ...infos.chemin), F.orderBy("date"), F.limitToLast(50)), essayer(async (r) => {
       await Promise.all(r.docs.map((d) => d.data().uid === moi || personnes.has(d.data().uid) ? 0 : connaitre(d.data().uid)));
       if (salle !== infos) return;
       // On garde les bulles existantes pour ne pas couper un vocal
-      const noeuds = r.docs.map((d) => {
+      const fini = (d) => d.data().expire && d.data().expire < Date.now();
+      r.docs.filter((d) => fini(d) && d.data().uid === moi).forEach((d) => F.deleteDoc(d.ref).catch(() => {}));
+      const noeuds = r.docs.filter((d) => !fini(d)).map((d) => {
         const m = d.data({ serverTimestamps: "estimate" });
         if (!connus.has(d.id)) connus.set(d.id, bulle(infos, d.id, m));
         infos.reactions.set(d.id, m.reactions || {});
@@ -439,7 +477,7 @@ try {
     const reponse = donnees.genre !== "jeu" && citation;
     if (reponse) citer(null);
     try {
-      await F.addDoc(F.collection(db, ...salle.chemin), { uid: moi, texte: "", date: F.serverTimestamp(), ...donnees, ...(reponse ? { reponse } : {}) });
+      await F.addDoc(F.collection(db, ...salle.chemin), { uid: moi, texte: "", date: F.serverTimestamp(), ...donnees, ...(reponse ? { reponse } : {}), ...(salle.ephemere?.() && donnees.genre !== "jeu" ? { expire: Date.now() + 24 * 3600000 } : {}) });
       return true;
     } catch { alert("Message non envoyé."); return false; }
   }
@@ -455,7 +493,7 @@ try {
   $("fichierSalle").onchange = essayer(async () => {
     const f = $("fichierSalle").files[0], ici = salle;
     if (!f) return;
-    const media = await reduire(f, 800);
+    const media = await reduire(f, (() => { try { return JSON.parse(localStorage.getItem("eco")) === true; } catch { return false; } })() ? 480 : 800);
     $("fichierSalle").value = "";
     if (salle === ici) await envoyerSalle({ genre: "image", media });
   });
@@ -515,10 +553,17 @@ try {
   };
   const hasard = (t) => t[Math.floor(Math.random() * t.length)];
   function outilsGroupe(g) {
-    return Object.keys(jeux).map((type) => bouton(type, () => {
+    const sondageBouton = bouton("📊 Sondage", () => {
+      const q = prompt("Ta question ?")?.trim().slice(0, 120);
+      if (!q) return;
+      const o = (prompt("Les choix, séparés par « / » (2 à 5). Exemple : Pizza / Riz / Poulet") || "").split("/").map((x) => x.trim().slice(0, 40)).filter(Boolean).slice(0, 5);
+      if (o.length < 2) return alert("Il faut au moins 2 choix.");
+      envoyerSalle({ genre: "sondage", texte: JSON.stringify({ q, o }) });
+    }, "clair");
+    return [sondageBouton, ...Object.keys(jeux).map((type) => bouton(type, () => {
       const cible = hasard(g.membres);
       envoyerSalle({ genre: "jeu", texte: "🎲 " + type + " pour " + (cible === moi ? profil.pseudo : nom(cible)) + " : " + hasard(jeux[type]) });
-    }, "clair"));
+    }, "clair"))];
   }
   function dessinerGroupes() {
     const lignes = groupes.map((g) => {
@@ -594,7 +639,7 @@ try {
     ecouterStatuts(moi);
     // Ménage : mes statuts de plus de 24 h sont effacés
     F.getDocs(F.query(F.collection(db, "profils", moi, "statuts"), F.where("date", "<", new Date(Date.now() - JOUR))))
-      .then((r) => r.docs.forEach((d) => F.deleteDoc(F.doc(db, "profils", moi, "statuts", d.id)))).catch(() => {});
+      .then((r) => r.docs.filter((d) => Date.now() - d.data().date.toDate().getTime() > (d.data().duree || 24) * 3600000).forEach((d) => F.deleteDoc(F.doc(db, "profils", moi, "statuts", d.id)))).catch(() => {});
   }
 
   // ===== Profil =====
