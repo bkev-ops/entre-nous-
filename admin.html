@@ -40,12 +40,23 @@ button.clair{background:#f4dbe4;color:#5b1648}
 <label for="code">Code d'abonné (de la personne qui en profite)</label><input id="code" required autocomplete="off">
 <label for="mois">Durée</label>
 <select id="mois"><option value="1">30 jours (1 000 FCFA)</option><option value="2">60 jours (2 000 FCFA)</option><option value="3">90 jours (3 000 FCFA)</option><option value="6">180 jours (6 000 FCFA)</option><option value="12">360 jours (12 000 FCFA)</option></select>
+<label for="nomAbonne">Nom pour te souvenir (facultatif)</label><input id="nomAbonne" maxlength="40" autocomplete="off">
 <label for="ref">Référence de la transaction mobile money</label><input id="ref" autocomplete="off">
 <button>Activer</button>
 <button type="button" id="voir" class="clair">Voir la date de fin</button>
 <button type="button" id="retirer" class="clair">Retirer l'abonnement</button>
 <p id="resultat" role="status"></p>
 </form>
+<div class="carte" id="abonnes">
+<h2>Mes abonnés</h2>
+<button type="button" id="actualiser" class="clair">Actualiser la liste</button>
+<div id="listeAbonnes"></div>
+</div>
+<div class="carte" id="parrains">
+<h2>Parrainages à récompenser</h2>
+<p class="petit">Un parrainage est à récompenser quand l'ami parrainé a un abonnement payé actif.</p>
+<div id="listeParrains"></div>
+</div>
 <form id="numeros" class="carte">
 <h2>Mes numéros de paiement</h2>
 <p>Ils seront visibles par tous les utilisateurs connectés.</p>
@@ -117,6 +128,7 @@ try {
     }
     $("etat").textContent = "Connecté en administrateur : " + moi.email;
     $("panneau").hidden = false;
+    chargerListes();
     const c = await F.getDoc(F.doc(db, "config", "paiement"));
     if (c.exists()) ["orange", "moov", "contact"].forEach((n) => $(n).value = c.data()[n] || "");
     const r = await F.getDoc(F.doc(db, "config", "relais")).catch(echec("resultatRelais"));
@@ -127,7 +139,7 @@ try {
 
   $("activer").onsubmit = async (e) => {
     e.preventDefault();
-    const u = lireCode(), mois = Number($("mois").value);
+    const u = lireCode(), mois = Number($("mois").value), nomAbonne = $("nomAbonne").value.trim().slice(0, 40);
     const ref = $("ref").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (!u) return;
     if (ref.length < 4) return $("resultat").textContent = "Écris la référence de la transaction (4 caractères au moins).";
@@ -142,14 +154,61 @@ try {
         const depart = Math.max(Date.now(), actuel.exists() ? actuel.data().fin.toDate().getTime() : 0);
         const nouvelle = new Date(depart + mois * 30 * 86400000);
         t.set(paiement, { uid: u, mois, date: F.serverTimestamp() });
-        t.set(refAbo(u), { fin: F.Timestamp.fromDate(nouvelle) });
+        t.set(refAbo(u), { fin: F.Timestamp.fromDate(nouvelle), ...(nomAbonne ? { nom: nomAbonne } : actuel.exists() && actuel.data().nom ? { nom: actuel.data().nom } : {}) });
         return nouvelle;
       });
       if (!fin) return $("resultat").textContent = "⚠️ Cette référence a déjà été utilisée.";
       $("resultat").textContent = "✅ Abonnement actif jusqu'au " + quand(fin);
-      $("ref").value = "";
+      $("ref").value = ""; chargerListes();
     } catch (err) { echec("resultat")(err); }
   };
+  const lignes = (zone, liste) => $(zone).replaceChildren(...liste);
+  const ligne = (texte, ...boutons) => {
+    const d = document.createElement("div"); d.style.cssText = "border-top:1px solid #0002;padding:8px 0;overflow-wrap:anywhere";
+    const t = document.createElement("div"); t.textContent = texte; d.append(t, ...boutons); return d;
+  };
+  const bouton = (texte, faire) => { const b = document.createElement("button"); b.type = "button"; b.className = "clair"; b.textContent = texte; b.onclick = () => faire(b); return b; };
+  const prolonger = async (u, jours, nom) => {
+    await F.runTransaction(db, async (t) => {
+      const a = await t.get(refAbo(u)), depart = Math.max(Date.now(), a.exists() ? a.data().fin.toDate().getTime() : 0);
+      t.set(refAbo(u), { fin: F.Timestamp.fromDate(new Date(depart + jours * 86400000)), ...(a.exists() && a.data().nom ? { nom: a.data().nom } : nom ? { nom } : {}) });
+    });
+  };
+  async function chargerListes() {
+    try {
+      const r = await F.getDocs(F.collection(db, "abonnements"));
+      const abo = new Map(r.docs.map((d) => [d.id, d.data()]));
+      const liste = [...abo.entries()].sort((a, b) => a[1].fin.toMillis() - b[1].fin.toMillis());
+      lignes("listeAbonnes", liste.length ? liste.map(([u, d]) => {
+        const reste = Math.ceil((d.fin.toMillis() - Date.now()) / 86400000);
+        const l = ligne((d.nom ? d.nom + " · " : "") + u.slice(0, 8) + "… · " + (reste > 0 ? reste + " j restants (jusqu'au " + quand(d.fin.toDate()) + ")" : "terminé le " + quand(d.fin.toDate())),
+          bouton("+30 jours", (b) => prolonger(u, 30, d.nom).then(() => { b.textContent = "✓ ajouté"; chargerListes(); }).catch(echec("resultat"))),
+          bouton("Copier le code", (b) => navigator.clipboard.writeText(u).then(() => b.textContent = "Copié ✓").catch(() => {})));
+        if (reste <= 3) l.style.background = reste > 0 ? "#fff3cd55" : "#f8d7da55";
+        return l;
+      }) : [ligne("Aucun abonné pour l'instant.")]);
+      const p = await F.getDocs(F.collection(db, "parrainages"));
+      const aRecompenser = p.docs.filter((d) => !d.data().offert);
+      lignes("listeParrains", aRecompenser.length ? aRecompenser.map((d) => {
+        const f = abo.get(d.id), actif = f && f.fin.toMillis() > Date.now(), pa = abo.get(d.data().parrain);
+        const l = ligne("Ami " + d.id.slice(0, 8) + "… parrainé par " + (pa?.nom || d.data().parrain.slice(0, 8) + "…") + " · " + (actif ? "✅ abonné" : "pas encore abonné"));
+        if (actif) l.append(bouton("Offrir 7 jours au parrain", async (b) => {
+          try {
+            await F.runTransaction(db, async (t) => {
+              const ref = F.doc(db, "parrainages", d.id), cur = await t.get(ref);
+              if (cur.data().offert) return;
+              const a = await t.get(refAbo(d.data().parrain)), depart = Math.max(Date.now(), a.exists() ? a.data().fin.toDate().getTime() : 0);
+              t.set(refAbo(d.data().parrain), { fin: F.Timestamp.fromDate(new Date(depart + 7 * 86400000)), ...(a.exists() && a.data().nom ? { nom: a.data().nom } : {}) });
+              t.update(ref, { offert: true });
+            });
+            b.textContent = "✓ offert"; chargerListes();
+          } catch (e) { echec("resultat")(e); }
+        }));
+        return l;
+      }) : [ligne("Aucun parrainage en attente.")]);
+    } catch (e) { lignes("listeAbonnes", [ligne("Impossible de charger : " + (e.code || e.message) + ". Publie les nouvelles règles Firestore.")]); }
+  }
+  $("actualiser").onclick = chargerListes;
   $("voir").onclick = () => {
     const u = lireCode();
     if (u) F.getDoc(refAbo(u)).then((d) => $("resultat").textContent = d.exists() ? "Fin de l'abonnement : " + quand(d.data().fin.toDate()) : "Aucun abonnement payé pour ce code.").catch(echec("resultat"));
