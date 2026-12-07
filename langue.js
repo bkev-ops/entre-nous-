@@ -80,7 +80,7 @@
       "Films et séries à voir": "Movies and shows to watch", "Lieux à visiter": "Places to visit", "Nos chansons": "Our songs", "On fait quoi ce soir ?": "What shall we do tonight?",
       "Nous deux": "Us two", "Surprises": "Surprises", "Idées": "Ideas", "Organisation": "Organization", "Étude": "Study", "Bien-être": "Well-being", "Application": "App",
       "🔎 Chercher dans Plus": "🔎 Search in More", "Jeux": "Games", "Abo": "Sub",
-      "💞 Mes espaces": "💞 My spaces", "👤 Mon profil": "👤 My profile", "⭐ Mon abonnement": "⭐ My subscription", "🌍 Espace Cercle : amis et statuts": "🌍 Circle: friends and statuses", "Plus": "More", "Langue": "Language", "🌐 Langue": "🌐 Language"
+      "💞 Mes espaces": "💞 My spaces", "👤 Mon profil": "👤 My profile", "⭐ Mon abonnement": "⭐ My subscription", "🌍 Espace Cercle : amis et statuts": "🌍 Circle: friends and statuses", "Plus": "More", "À venir": "Coming up", "⭐ Ajouter des raccourcis": "⭐ Add shortcuts", "Modifier": "Edit", "Langue": "Language", "🌐 Langue": "🌐 Language"
     }
   };
   const motifs = {

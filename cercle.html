@@ -36,6 +36,13 @@
   .bulle button { min-height:28px; padding:0 8px; background:none; color:inherit; }
   #barre { display:flex; flex-wrap:wrap; gap:6px; padding:8px; }
   #barre input[type=text] { flex:1; min-width:0; margin:0; }
+  #barreVocalSalle { flex:1; min-width:0; display:flex; align-items:center; gap:8px; background:#f6dde5; border-radius:25px; padding:0 6px 0 14px; min-height:44px; }
+  #barreVocalSalle[hidden] { display:none; }
+  #barreVocalSalle .rec { width:12px; height:12px; border-radius:50%; background:#c92a2a; animation:clignote 1s infinite; flex:none; }
+  #barreVocalSalle.pause .rec { animation:none; opacity:.4; }
+  #barreVocalSalle .aide { flex:1; font-size:13px; opacity:.7; }
+  #barreVocalSalle button { width:38px; min-height:38px; padding:0; }
+  @keyframes clignote { 50% { opacity:.2; } }
   nav button { font-size:13px; }
   #fils { gap:8px; } .bulle { position:relative; touch-action:pan-y; }
   .bulle.avecReaction { margin-bottom:12px; }
@@ -169,9 +176,10 @@
   <div id="fils"></div>
   <div id="citation" hidden><span id="citationTexte"></span><button type="button" class="clair" id="annulerCitation" aria-label="Annuler la réponse">✕</button></div>
   <form id="barre">
+    <div id="barreVocalSalle" hidden><span class="rec" aria-hidden="true"></span><b id="chronoSalle">0:00</b><span class="aide">Enregistrement...</span><button type="button" class="clair" id="pauseVocalSalle" aria-label="Pause">⏸</button><button type="button" class="clair" id="annulerVocalSalle" aria-label="Annuler le vocal">🗑</button></div>
     <input type="text" id="saisie" maxlength="500" placeholder="Message" aria-label="Message" autocomplete="off">
     <button type="button" class="clair" id="photoSalle" aria-label="Envoyer une photo">📷</button>
-    <button type="button" class="clair" id="annulerVocalSalle" aria-label="Annuler le vocal" hidden>🗑</button><button type="button" class="clair" id="vocalSalle" aria-label="Message vocal">🎤</button>
+    <button type="button" class="clair" id="vocalSalle" aria-label="Message vocal">🎤</button>
     <button aria-label="Envoyer">➤</button>
     <input type="file" id="fichierSalle" accept="image/*" hidden>
   </form>

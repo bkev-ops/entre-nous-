@@ -21,9 +21,10 @@ function avatar(p) {
 const estAudio = (x) => typeof x === "string" && /^data:audio\/[a-z0-9]+;base64,[A-Za-z0-9+/=]+$/.test(x);
 
 // Premier appui : enregistre. Second appui : arrête et rend le son.
-function micro(bouton, recevoir, erreur, poubelle) {
+function micro(bouton, recevoir, erreur, o = {}) {
   let appareil = null, occupe = false, chrono = null;
   const repos = bouton.textContent;
+  const temps = (d) => Math.floor(d / 60) + ":" + String(d % 60).padStart(2, "0");
   bouton.onclick = async () => {
     if (appareil) return appareil.stop();
     if (occupe) return;
@@ -32,26 +33,46 @@ function micro(bouton, recevoir, erreur, poubelle) {
       window.arreterMusique?.();
       const flux = await navigator.mediaDevices.getUserMedia({ audio: true });
       const morceaux = [], rec = new MediaRecorder(flux, { audioBitsPerSecond: 24000 });
-      const limite = setTimeout(() => rec.state === "recording" && rec.stop(), 60000);
+      let debut = Date.now(), cumul = 0, enPause = false;
+      const secondes = () => Math.round((cumul + (enPause ? 0 : Date.now() - debut)) / 1000);
+      const limite = setTimeout(() => rec.state !== "inactive" && rec.stop(), 120000);
+      const fin = () => {
+        clearInterval(chrono); bouton.textContent = repos; bouton.style.background = ""; bouton.style.color = "";
+        if (o.barre) { o.barre.hidden = true; o.barre.classList.remove("pause"); (o.masquer || []).forEach((x) => x.hidden = false); }
+      };
       rec.ondataavailable = (e) => morceaux.push(e.data);
       rec.onstop = () => {
-        clearTimeout(limite); clearInterval(chrono); flux.getTracks().forEach((t) => t.stop());
-        appareil = null; bouton.textContent = repos; bouton.style.background = ""; bouton.style.color = ""; if (poubelle) poubelle.hidden = true;
+        clearTimeout(limite); flux.getTracks().forEach((t) => t.stop());
+        const duree = secondes(); appareil = null; fin();
+        if (rec.annule || duree < 1) return;
         const lecteur = new FileReader();
-        lecteur.onload = () => { if (!rec.annule) recevoir(lecteur.result); };
+        lecteur.onload = () => recevoir(lecteur.result);
         lecteur.readAsDataURL(new Blob(morceaux, { type: rec.mimeType.split(";")[0] || "audio/webm" }));
       };
       rec.start(); appareil = rec;
-      // Chrono et bouton rouge pendant l'enregistrement, comme sur WhatsApp
-      const debut = Date.now();
-      const maj = () => { const d = Math.round((Date.now() - debut) / 1000); bouton.textContent = "⏹ " + Math.floor(d / 60) + ":" + String(d % 60).padStart(2, "0"); };
-      maj(); chrono = setInterval(maj, 500);
-      bouton.style.background = "#c92a2a"; bouton.style.color = "#fff";
-      if (poubelle) { poubelle.hidden = false; poubelle.onclick = () => { rec.annule = true; rec.stop(); }; }
+      if (o.barre) {
+        // Barre d'enregistrement comme sur WhatsApp : point rouge, durée, pause, poubelle ; ➤ envoie
+        o.barre.hidden = false; (o.masquer || []).forEach((x) => x.hidden = true);
+        const maj = () => o.chrono.textContent = temps(secondes());
+        maj(); chrono = setInterval(maj, 400);
+        o.pause.textContent = "⏸";
+        o.pause.onclick = () => {
+          if (rec.state === "recording") { cumul += Date.now() - debut; enPause = true; rec.pause(); o.barre.classList.add("pause"); o.pause.textContent = "▶"; }
+          else if (rec.state === "paused") { debut = Date.now(); enPause = false; rec.resume(); o.barre.classList.remove("pause"); o.pause.textContent = "⏸"; }
+        };
+        o.poubelle.onclick = () => { rec.annule = true; rec.stop(); };
+      } else {
+        const maj = () => bouton.textContent = "⏹ " + temps(secondes());
+        maj(); chrono = setInterval(maj, 500);
+        bouton.style.background = "#c92a2a"; bouton.style.color = "#fff";
+      }
     } catch { erreur("Autorise le micro pour enregistrer."); }
     occupe = false;
   };
-  return () => { if (appareil) { appareil.annule = true; appareil.stop(); } };
+  const annuler = () => { if (appareil) { appareil.annule = true; appareil.stop(); } };
+  annuler.actif = () => !!appareil;
+  annuler.envoyer = () => appareil?.stop();
+  return annuler;
 }
 
 function reduire(fichier, max) {
@@ -105,6 +126,7 @@ try {
   }
 
   function afficher(page) {
+    if (page && page !== "inscription") try { localStorage.setItem("cerclePage", page); } catch {}
     ["inscription", "statuts", "amis", "groupes", "musique", "moi"].forEach((x) => $(x).hidden = x !== page);
     $("menu").hidden = page === "inscription" || !profil;
     document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("actif", b.dataset.page === page));
@@ -447,6 +469,7 @@ try {
   }
   function ouvrirSalle(infos) {
     fermerSalle(); salle = infos;
+    try { localStorage.setItem("salleCercle", infos.autre ? "ami=" + infos.autre : "groupe=" + infos.groupe); } catch {}
     infos.reactions = new Map();
     $("titreSalle").textContent = infos.titre;
     $("titreSalle").onclick = () => infos.autre ? ouvrirFiche(infos.autre) : ficheGroupe(infos.groupe);
@@ -516,12 +539,13 @@ try {
   }
   $("barre").onsubmit = (e) => {
     e.preventDefault();
+    if (annulerVocal.actif()) return annulerVocal.envoyer();
     const texte = $("saisie").value.trim();
     if (!texte) return;
     $("saisie").value = "";
     envoyerSalle({ texte }).then((ok) => { if (!ok) $("saisie").value = texte; });
   };
-  $("sortir").onclick = fermerSalle;
+  $("sortir").onclick = () => { try { localStorage.removeItem("salleCercle"); } catch {} fermerSalle(); };
   $("photoSalle").onclick = () => $("fichierSalle").click();
   $("fichierSalle").onchange = essayer(async () => {
     const f = $("fichierSalle").files[0], ici = salle;
@@ -530,7 +554,7 @@ try {
     $("fichierSalle").value = "";
     if (salle === ici) await envoyerSalle({ genre: "image", media });
   });
-  const annulerVocal = micro($("vocalSalle"), (media) => { if (media.length <= 700000) envoyerSalle({ genre: "audio", media }); }, (t) => alert(t), $("annulerVocalSalle"));
+  const annulerVocal = micro($("vocalSalle"), (media) => { if (media.length <= 700000) envoyerSalle({ genre: "audio", media }); }, (t) => alert(t), { barre: $("barreVocalSalle"), chrono: $("chronoSalle"), pause: $("pauseVocalSalle"), poubelle: $("annulerVocalSalle"), masquer: [$("saisie"), $("photoSalle"), $("vocalSalle")] });
 
   // ===== Fiches profil =====
   function fermerFiche() { $("fiche").hidden = true; $("fiche").replaceChildren(); }
@@ -709,7 +733,13 @@ try {
     $("monPseudo").value = profil.pseudo;
     $("maBio").value = profil.bio || "";
     peindreMoi();
-    etat(""); afficher("statuts"); dessinerAmis(); dessinerFil(); suivre(); signalerPresence();
+    etat("");
+    // On revient à la page et à la discussion où on était
+    let avant = "statuts", salleAvant = "";
+    try { avant = localStorage.getItem("cerclePage") || "statuts"; salleAvant = localStorage.getItem("salleCercle") || ""; } catch {}
+    if (!["statuts", "amis", "groupes", "musique", "moi"].includes(avant)) avant = "statuts";
+    if (!location.hash && /^(ami|groupe)=.+$/.test(salleAvant)) history.replaceState(null, "", "#" + salleAvant);
+    afficher(avant); dessinerAmis(); dessinerFil(); suivre(); signalerPresence();
     outilsCloche.then((c) => { if (moi) cloche = c.demarrer(F, db, moi, { couples: true, cercle: true }); }).catch(() => {});
   }
   $("inscription").onsubmit = essayer(async (e) => {

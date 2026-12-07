@@ -1,6 +1,6 @@
 // Défi du jour et prochain compte à rebours sur l'accueil
 window.plus = (D) => {
-  const { el, bouton, lire, sauver } = D;
+  const { el, bouton, lire, sauver, outils } = D;
   const jour = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   const ecart = (t) => Math.round((new Date(t + "T00:00") - new Date(jour() + "T00:00")) / 86400000);
 
@@ -50,4 +50,107 @@ window.plus = (D) => {
     if (proches.length) zoneRebours.replaceChildren(el("b", "⏳ " + proches[0].n), el("p", proches[0].e === 0 ? "C'est aujourd'hui ! 🎉" : proches[0].e === 1 ? "Demain !" : "J-" + proches[0].e));
   }
 
+
+  // ===== Recherche dans le menu Plus =====
+  const plus = document.getElementById("plus");
+  if (plus) {
+    const chercher = el("input"); chercher.type = "search"; chercher.placeholder = "🔎 Chercher un outil"; chercher.setAttribute("aria-label", "Chercher un outil");
+    chercher.style.cssText = "width:100%;box-sizing:border-box;margin:14px 0 4px;padding:12px 16px;border-radius:24px;border:1px solid #c9a9b6;font:inherit";
+    plus.querySelector("details.rubrique")?.before(chercher);
+    chercher.oninput = () => {
+      const q = chercher.value.trim().toLowerCase();
+      plus.querySelectorAll("details.rubrique").forEach((d) => {
+        let vus = 0;
+        d.querySelectorAll(".liste-outils button").forEach((b) => { const ok = !q || b.textContent.toLowerCase().includes(q); b.hidden = !ok; if (ok) vus++; });
+        d.hidden = !vus; if (q) d.open = vus > 0;
+      });
+    };
+  }
+
+  // ===== Mes raccourcis sur l'accueil =====
+  const zoneFav = document.getElementById("raccourcis");
+  if (zoneFav) {
+    let modifier = false;
+    const choisissables = () => outils.filter((o) => o.id !== "roue");
+    const peindreFav = () => {
+      const ids = lire("favoris", []);
+      const choisis = ids.map((id) => outils.find((o) => o.id === id)).filter(Boolean);
+      const titre = el("b", "⭐ Mes raccourcis");
+      if (!modifier) {
+        const grille = el("div", undefined, "choix");
+        grille.append(...choisis.map((o) => bouton(o.nom, () => o.ouvrir())));
+        zoneFav.classList.toggle("vide", !choisis.length);
+        zoneFav.replaceChildren(...(choisis.length ? [titre, grille] : []), bouton(choisis.length ? "Modifier" : "⭐ Ajouter des raccourcis", () => { modifier = true; peindreFav(); }, "clair"));
+        return;
+      }
+      zoneFav.classList.remove("vide");
+      const liste = el("div");
+      choisissables().forEach((o) => {
+        const actif = ids.includes(o.id);
+        liste.append(bouton((actif ? "✔ " : "⬜ ") + o.nom, () => {
+          const n = lire("favoris", []);
+          const suite = n.includes(o.id) ? n.filter((x) => x !== o.id) : [...n, o.id].slice(-6);
+          sauver("favoris", suite); peindreFav();
+        }, actif ? "" : "clair"));
+      });
+      zoneFav.replaceChildren(titre, el("p", "Touche pour ajouter ou retirer (6 au maximum).", "petit"), liste, bouton("Terminer", () => { modifier = false; peindreFav(); }));
+      liste.querySelectorAll("button").forEach((b) => b.style.cssText = "display:block;width:100%;margin-top:6px;text-align:left");
+    };
+    peindreFav();
+  }
+
+  // ===== Rappel du soir =====
+  const selection = document.getElementById("rappelHeure");
+  if (selection) {
+    selection.value = lire("rappelHeure", "") || "";
+    selection.onchange = () => {
+      sauver("rappelHeure", selection.value);
+      if (selection.value && "Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
+    };
+  }
+  const verifierRappel = async () => {
+    const h = Number(lire("rappelHeure", "")) || 0;
+    if (!h) return;
+    const maintenant = new Date(), aujourdhui = jour();
+    if (maintenant.getHours() < h || maintenant.getHours() >= h + 3 || lire("defisFaits", []).includes(aujourdhui)) return;
+    let dernier = null; try { dernier = localStorage.getItem("rappelFait"); } catch {}
+    if (dernier === aujourdhui) return;
+    try { localStorage.setItem("rappelFait", aujourdhui); } catch {}
+    window.toastApp?.("🎯 N'oublie pas votre défi du jour !", () => window.afficher?.("accueil"));
+    try {
+      if ("Notification" in window && Notification.permission === "granted") {
+        const r = await navigator.serviceWorker?.getRegistration();
+        r?.showNotification("Entre Nous 💞", { body: "Il est l'heure de votre défi du jour 🎯", tag: "rappel", icon: "icone-192.png" });
+      }
+    } catch {}
+  };
+  setInterval(verifierRappel, 60000); setTimeout(verifierRappel, 4000);
+
+  // ===== Petit tour au premier lancement =====
+  try {
+    const dejaUtilise = Object.keys(localStorage).some((k) => k.includes("couple_")) || localStorage.getItem("tourVu");
+    if (!dejaUtilise) {
+      const pages = [
+        ["💞", "Bienvenue dans Entre Nous", "Un espace privé, rien que pour vous deux : chat, appels, jeux, souvenirs."],
+        ["🔑", "Crée ton code", "Dans l'onglet Chat, crée votre code puis envoie-le à ton amour avec le bouton WhatsApp. Il le saisit, et c'est parti."],
+        ["✨", "Tout est dans « Plus »", "Jeux, étude, photo du jour, défi du jour, musique à deux, le Cercle pour les amis… Tu as 7 jours d'essai de tout."]
+      ];
+      let i = 0;
+      const voile = el("div"); voile.id = "tour"; voile.setAttribute("role", "dialog"); voile.setAttribute("aria-label", "Découvrir l'application");
+      voile.style.cssText = "position:fixed;inset:0;z-index:20;background:linear-gradient(160deg,#b4235a,#4a123b);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;text-align:center";
+      const finir = () => { try { localStorage.setItem("tourVu", "1"); } catch {} voile.remove(); };
+      const peindreTour = () => {
+        const [icone, titre, texte] = pages[i];
+        const g = el("div", icone); g.style.fontSize = "72px";
+        const t = el("h1", titre); t.style.cssText = "font:700 28px Georgia,serif;margin:16px 0 8px";
+        const p = el("p", texte); p.style.cssText = "max-width:320px;font-size:17px;line-height:1.5;margin:0 0 28px";
+        const points = el("div", pages.map((_, k) => (k === i ? "●" : "○")).join(" ")); points.style.cssText = "letter-spacing:6px;margin-bottom:24px";
+        const suite = bouton(i < pages.length - 1 ? "Suivant" : "C'est parti !", () => { if (i < pages.length - 1) { i++; peindreTour(); } else finir(); });
+        suite.style.cssText = "background:#fff;color:#8a1a47;min-width:220px";
+        const passer = bouton("Passer", finir, "clair"); passer.style.cssText = "background:none;color:#fff;margin-top:8px;text-decoration:underline";
+        voile.replaceChildren(g, t, p, points, suite, passer);
+      };
+      peindreTour(); document.body.append(voile);
+    }
+  } catch {}
 };

@@ -97,6 +97,26 @@
   #barreVocal canvas { flex:1; min-width:0; height:30px; }
   #barreVocal button { width:38px; height:38px; font-size:16px; }
   @keyframes clignote { 50% { opacity:.2; } }
+  .carte.vide { background:none; box-shadow:none; padding:0 !important; margin-top:10px !important; }
+  .carte.vide button { width:100%; }
+  .duo { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:16px; }
+  .duo .large { margin-top:0; padding:0 8px; font-size:14px; }
+  #avenir p { margin:8px 0 0; } #avenir p:empty { display:none; } #avenir input { margin-top:10px; }
+  .grille-bas { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:16px; }
+  .grille-bas button { min-height:56px; padding:8px 10px; font-size:13px; line-height:1.25; border-radius:18px; }
+  #accueil .carte { padding:16px; margin-top:12px; }
+  .rapide { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; }
+  .rapide button { min-height:62px; padding:8px 6px; font-size:13px; line-height:1.25; border-radius:18px; }
+  details.rubrique { background:#fff; border-radius:18px; margin-top:10px; box-shadow:0 8px 24px -20px var(--b); overflow:hidden; }
+  .rubrique summary { display:flex; align-items:center; gap:12px; padding:0 16px; min-height:54px; font-weight:600; cursor:pointer; list-style:none; }
+  .rubrique summary::-webkit-details-marker { display:none; }
+  .rubrique summary .ico { font-size:20px; }
+  .rubrique summary small { margin-left:auto; opacity:.55; font-weight:500; }
+  .rubrique summary::after { content:"›"; font-size:22px; opacity:.45; transition:transform .2s; }
+  .rubrique[open] summary::after { transform:rotate(90deg); }
+  .liste-outils { display:flex; flex-direction:column; padding:0 8px 8px; }
+  .liste-outils button { background:none; color:var(--texte); text-align:left; border-radius:12px; padding:0 12px; border-top:1px solid #0000000d; font-weight:500; border-radius:0; }
+  [data-theme=sombre] details.rubrique { background:#251a21; }
   .points { display:flex; gap:5px; padding:12px 16px; width:fit-content; }
   .points span { width:8px; height:8px; border-radius:50%; background:currentColor; opacity:.35; animation:saute 1.2s infinite; }
   .points span:nth-child(2) { animation-delay:.2s; } .points span:nth-child(3) { animation-delay:.4s; }
@@ -217,21 +237,21 @@
       <div>jours ensemble</div>
     </div>
     <div class="carte" id="serie" hidden></div>
-    <button class="large" type="button" id="pense">Je pense à toi ❤</button>
-    <button class="large clair" type="button" id="manques">Tu me manques 🥺</button>
+    <div class="duo"><button class="large" type="button" id="pense">Je pense à toi ❤</button>
+    <button class="large clair" type="button" id="manques">Tu me manques 🥺</button></div>
     <p class="petit" id="penseEtat" role="status"></p>
     <div class="carte" id="rappelAbo" hidden></div>
     <div class="carte" id="raccourcis"></div>
     <div class="carte" id="defiJour"></div>
     <div class="carte" id="souvenirs" hidden></div>
     <div class="carte" id="reboursAccueil" hidden></div>
-    <div class="carte" id="prochain"></div>
-    <div class="carte" id="mensiversaire"></div>
-    <div class="carte"><b>Nos retrouvailles</b><p id="decompte"></p><input id="retrouvailles" type="date" aria-label="Date des retrouvailles"></div>
-    <button class="large clair" type="button" id="recap">📤 Partager notre récap</button>
-    <button class="large clair" type="button" id="inviterAccueil">📲 Inviter mon amour sur WhatsApp</button>
-    <button class="large clair" type="button" id="installer" hidden>⬇️ Installer l'application</button>
-    <button class="large clair" type="button" id="duoJour">💬 Question du jour à deux</button>
+    <div class="carte" id="avenir"><b>À venir</b><p id="prochain"></p><p id="mensiversaire"></p><p id="decompte"></p><input id="retrouvailles" type="date" aria-label="Date des retrouvailles"></div>
+    <div class="grille-bas">
+      <button class="clair" type="button" id="duoJour">💬 Question du jour à deux</button>
+      <button class="clair" type="button" id="recap">📤 Partager notre récap</button>
+      <button class="clair" type="button" id="inviterAccueil">📲 Inviter mon amour sur WhatsApp</button>
+      <button class="clair" type="button" id="installer" hidden>⬇️ Installer l'application</button>
+    </div>
   </section>
 
   <section id="chat" hidden>
@@ -440,7 +460,11 @@ for (const [id, [nom, trace]] of Object.entries(pages)) {
   b.append(nom);
   $("menu").append(b);
 }
+// On se souvient de la page ouverte : en relançant l'application, on y revient
+let memoriserPage = false;
+const pageAvant = (() => { try { return localStorage.getItem("dernierePage") || ""; } catch { return ""; } })();
 function afficher(page) {
+  if (memoriserPage) try { localStorage.setItem("dernierePage", page); } catch {}
   document.querySelectorAll("section").forEach((s) => s.hidden = s.id !== page);
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("actif", b.dataset.page === page));
   $("menu").hidden = page === "profil";
@@ -853,6 +877,7 @@ let cadreCercle = null;
 function retirerCercle() {
   if (!cadreCercle) return;
   cadreCercle.remove(); cadreCercle = null; window.musiqueHote.surChangement = null;
+  try { localStorage.removeItem("cercleOuvert"); } catch {}
   document.body.style.overflow = ""; majMusique();
 }
 window.ouvrirCercle = (hash = "") => {
@@ -862,6 +887,7 @@ window.ouvrirCercle = (hash = "") => {
   cadreCercle.src = "cercle.html" + hash;
   document.body.append(cadreCercle); document.body.style.overflow = "hidden";
   history.pushState({ cercle: 1 }, "");
+  try { localStorage.setItem("cercleOuvert", "1"); } catch {}
 };
 window.fermerCercle = () => { if (history.state?.cercle) history.back(); else retirerCercle(); };
 window.revenirCouple = (hash = "") => { retirerCercle(); if (hash) location.hash = hash; };
@@ -906,10 +932,17 @@ outil("stats", "Nous deux", "📊 Nos statistiques", (s) => window.dessinerStats
 outil("distance", "Nous deux", "🌍 Longue distance", (s) => window.dessinerDistance ? window.dessinerDistance(s) : s.append(el("p", "Chargement...")));
 const menuPlus = el("section"); menuPlus.id = "plus"; menuPlus.hidden = true;
 menuPlus.append(el("h1", "Plus"), bouton("🌍 Espace Cercle : amis et statuts", () => window.ouvrirCercle(), "large"));
+const iconesRubriques = { "Nous deux": "💞", "Surprises": "🎁", "Idées": "💡", "Organisation": "🗂️", "Étude": "📚", "Bien-être": "🧘", "Application": "⚙️" };
 ["Nous deux", "Surprises", "Idées", "Organisation", "Étude", "Bien-être", "Application"].forEach((g) => {
-  const zone = el("div", undefined, "choix");
-  zone.append(...outils.filter((o) => o.groupe === g && o.id !== "roue").map((o) => bouton(o.nom, () => o.ouvrir())));
-  menuPlus.append(el("h2", g), zone);
+  const outilsDe = outils.filter((o) => o.groupe === g && o.id !== "roue");
+  const rubrique = el("details", undefined, "rubrique"), titre = el("summary");
+  titre.append(el("span", iconesRubriques[g], "ico"), el("span", g), el("small", String(outilsDe.length)));
+  const zone = el("div", undefined, "liste-outils");
+  zone.append(...outilsDe.map((o) => bouton(o.nom, () => o.ouvrir())));
+  rubrique.append(titre, zone);
+  // Une seule rubrique ouverte à la fois : le menu reste court
+  rubrique.addEventListener("toggle", () => { if (rubrique.open) menuPlus.querySelectorAll("details.rubrique[open]").forEach((d) => { if (d !== rubrique) d.open = false; }); });
+  menuPlus.append(rubrique);
 });
 document.querySelector("main").append(menuPlus);
 window.plus?.({ el, bouton, lire, sauver, outils });
@@ -1033,7 +1066,8 @@ $("nouvelEspace").onclick = () => {
 $("retourEspace").onclick = () => afficher(profil ? "accueil" : "profil");
 $("versEspaces").onclick = ouvrirEspaces;
 $("versEspaces").hidden = espaces.length < 2;
-menuPlus.querySelector("h1").after(bouton("💞 Mes espaces", ouvrirEspaces, "large"), bouton("👤 Mon profil", () => window.ouvrirMonProfil ? window.ouvrirMonProfil() : alert("Chargement..."), "large clair"), bouton("⭐ Mon abonnement", () => outils.find((o) => o.id === "abonnement").ouvrir(), "large"));
+menuPlus.children[1].after(Object.assign(el("div", undefined, "rapide"), {}));
+menuPlus.querySelector(".rapide").append(bouton("💞 Mes espaces", ouvrirEspaces, "clair"), bouton("👤 Mon profil", () => window.ouvrirMonProfil ? window.ouvrirMonProfil() : alert("Chargement..."), "clair"), bouton("⭐ Mon abonnement", () => outils.find((o) => o.id === "abonnement").ouvrir(), "clair"));
 
 navigator.serviceWorker?.register("sw.js").catch(() => {});
 // Une nouvelle version prend le relais : on propose de recharger
@@ -1047,7 +1081,17 @@ if (navigator.serviceWorker?.controller) {
 theme(lire("theme", "rose"));
 majRetrouvailles(); majListes(); majPin();
 $("verrou").hidden = !lire("pin", null);
-if (profil) { majAccueil(); majMensiversaire(); afficher("accueil"); } else afficher("profil");
+if (profil) {
+  majAccueil(); majMensiversaire(); afficher("accueil");
+  // Retour à la page où on était (une page du menu ou un outil), jamais à un écran qui demande des données
+  try {
+    const outilAvant = outils.find((o) => o.id === pageAvant && !["abonnement", "roue"].includes(o.id));
+    if (outilAvant) outilAvant.ouvrir();
+    else if (pageAvant && pageAvant !== "profil" && document.querySelector('nav button[data-page="' + pageAvant + '"]')) afficher(pageAvant);
+  } catch {}
+  if (localStorage.getItem("cercleOuvert") === "1") window.ouvrirCercle();
+} else afficher("profil");
+memoriserPage = true;
 </script>
 <script type="module">
 const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
