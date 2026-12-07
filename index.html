@@ -1111,7 +1111,7 @@ try {
   const auth = A.getAuth(app);
   // Les messages déjà reçus restent lisibles sans Internet (comme sur WhatsApp), et ceux qu'on écrit partent au retour du réseau
   let db;
-  try { db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); }
+  try { db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }), experimentalAutoDetectLongPolling: true }); }
   catch { db = F.getFirestore(app); }
   let code = null, arreter = null;
 
@@ -1413,11 +1413,17 @@ try {
       info.textContent = "✅ " + lignes.length + " message(s) exportés.";
     } catch (e) { info.textContent = "Export impossible : vérifie ta connexion."; }
   };
+  // Dit clairement quand un message n'est pas parti (réseau lent ou refus du serveur)
+  function suivreEnvoi(promesse) {
+    const lent = setTimeout(() => etat("⏳ Connexion lente : ton message partira dès que le réseau revient."), 8000);
+    promesse.then(() => { clearTimeout(lent); if (el$("etatEntete").textContent.startsWith("⏳")) majPresence(); })
+      .catch((e) => { clearTimeout(lent); signaler(e); alert("Message non envoyé" + (e?.code ? " (" + e.code + ")" : "") + "."); });
+  }
   window.envoyer = (texte, silencieux) => {
     if (!code) return false;
     const message = { uid: auth.currentUser.uid, texte, date: F.serverTimestamp() };
     if (reponse) message.reponse = reponse;
-    F.addDoc(F.collection(db, "couples", code, "messages"), message).catch(signaler);
+    suivreEnvoi(F.addDoc(F.collection(db, "couples", code, "messages"), message));
     if (silencieux !== true) notifier("message");
     annulerReponse(); descendre();
     return true;
@@ -1508,7 +1514,7 @@ try {
   function envoyerMedia(genre, media) {
     if (!code) return;
     if (media.length > 700000) return etat("Fichier trop lourd.");
-    F.addDoc(F.collection(db, "couples", code, "messages"), { uid: auth.currentUser.uid, texte: "", genre, media, date: F.serverTimestamp() }).catch(signaler);
+    suivreEnvoi(F.addDoc(F.collection(db, "couples", code, "messages"), { uid: auth.currentUser.uid, texte: "", genre, media, date: F.serverTimestamp() }));
     notifier("message");
   }
   el$("envoyerPhoto").onclick = () => el$("photoChat").click();

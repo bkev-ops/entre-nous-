@@ -101,7 +101,7 @@ try {
   });
   const auth = A.getAuth(app);
   let db;
-  try { db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); }
+  try { db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }), experimentalAutoDetectLongPolling: true }); }
   catch { db = F.getFirestore(app); }
   let moi = null, profil = null, relations = [], bloques = [];
   const personnes = new Map(), ecoutes = new Map(), statuts = new Map();
@@ -532,10 +532,14 @@ try {
     const reponse = donnees.genre !== "jeu" && citation;
     if (reponse) citer(null);
     try {
-      await F.addDoc(F.collection(db, ...salle.chemin), { uid: moi, texte: "", date: F.serverTimestamp(), ...donnees, ...(reponse ? { reponse } : {}), ...(salle.ephemere?.() && donnees.genre !== "jeu" ? { expire: Date.now() + 24 * 3600000 } : {}) });
+      // Si le serveur ne répond pas vite (réseau faible), on prévient au lieu de laisser croire que c'est perdu
+      let lent = setTimeout(() => etat("⏳ Connexion lente : ton message partira dès que le réseau revient."), 8000);
+      const envoi = F.addDoc(F.collection(db, ...salle.chemin), { uid: moi, texte: "", date: F.serverTimestamp(), ...donnees, ...(reponse ? { reponse } : {}), ...(salle.ephemere?.() && donnees.genre !== "jeu" ? { expire: Date.now() + 24 * 3600000 } : {}) });
+      envoi.finally(() => { clearTimeout(lent); }).then(() => etat("")).catch(() => {});
+      await Promise.race([envoi, new Promise((ok) => setTimeout(ok, 12000))]);
       if (donnees.genre !== "jeu") notifierCercle(salle.autre ? [salle.autre] : salle.membres || []);
       return true;
-    } catch { alert("Message non envoyé."); return false; }
+    } catch (e) { alert("Message non envoyé" + (e?.code ? " (" + e.code + ")" : "") + ". Vérifie ta connexion puis réessaie."); return false; }
   }
   $("barre").onsubmit = (e) => {
     e.preventDefault();
