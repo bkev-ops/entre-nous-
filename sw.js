@@ -1,4 +1,4 @@
-const CACHE = "entre-nous-v2";
+const CACHE = "entre-nous-v3";
 const FICHIERS = ["./", "index.html", "cercle.html", "bienvenue.html", "cercle.js", "commun.js","cartes.js","etude.js","plus.js", "langue.js", "cloche.js", "effacer.js", "confidentialite.html", "manifest.json", "icone-192.png"];
 
 self.addEventListener("install", (e) => {

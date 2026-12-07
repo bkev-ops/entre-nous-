@@ -1,5 +1,5 @@
 // Défi du jour et prochain compte à rebours sur l'accueil
-window.plus = (D) => {
+window.initialiserPlus = (D) => {
   const { el, bouton, lire, sauver, outils } = D;
   const jour = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   const ecart = (t) => Math.round((new Date(t + "T00:00") - new Date(jour() + "T00:00")) / 86400000);

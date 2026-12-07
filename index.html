@@ -243,7 +243,7 @@
     <div class="carte" id="rappelAbo" hidden></div>
     <div class="carte" id="raccourcis"></div>
     <div class="carte" id="defiJour"></div>
-    <div class="carte" id="souvenirs" hidden></div>
+    <div class="carte" id="souvenirAccueil" hidden></div>
     <div class="carte" id="reboursAccueil" hidden></div>
     <div class="carte" id="avenir"><b>À venir</b><p id="prochain"></p><p id="mensiversaire"></p><p id="decompte"></p><input id="retrouvailles" type="date" aria-label="Date des retrouvailles"></div>
     <div class="grille-bas">
@@ -945,7 +945,7 @@ const iconesRubriques = { "Nous deux": "💞", "Surprises": "🎁", "Idées": "�
   menuPlus.append(rubrique);
 });
 document.querySelector("main").append(menuPlus);
-window.plus?.({ el, bouton, lire, sauver, outils });
+window.initialiserPlus?.({ el, bouton, lire, sauver, outils });
 
 // ===== Onglet Jeux =====
 outil("aov", "Jeux", "Action ou Vérité", (s) => {
@@ -2563,7 +2563,7 @@ try {
 
   // ===== Souvenirs : « il y a un an » =====
   async function majSouvenirs() {
-    const z = el$("souvenirs");
+    const z = el$("souvenirAccueil");
     if (!z || !code || eco()) return;
     const salon = code, trouves = [];
     for (const [n, libelle] of [[365, "il y a 1 an"], [182, "il y a 6 mois"], [91, "il y a 3 mois"], [30, "il y a 1 mois"], [7, "il y a une semaine"]]) {
