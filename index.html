@@ -503,7 +503,7 @@ function majMensiversaire() {
   $("mensiversaire").textContent = reste === 0 ? "C'est votre mensiversaire aujourd'hui !" : "Prochain mensiversaire dans " + reste + " jour(s)";
 }
 $("pense").onclick = () => {
-  $("penseEtat").textContent = envoyer("Je pense à toi ❤") ? "Envoyé dans le chat." : "Connecte d'abord le chat (onglet Chat).";
+  $("penseEtat").textContent = window.envoyer?.("Je pense à toi ❤") ? "Envoyé dans le chat." : "Connecte d'abord le chat (onglet Chat).";
 };
 
 function majRetrouvailles() {
@@ -515,11 +515,11 @@ function majRetrouvailles() {
 $("retrouvailles").onchange = () => { sauver("retrouvailles", { d: $("retrouvailles").value }); majRetrouvailles(); };
 
 function envoyer() { return false; }
-$("rapides").replaceChildren(...["Je t'aime", "Tu me manques", "Bonne nuit"].map((t) => bouton(t, () => envoyer(t))));
+$("rapides").replaceChildren(...["Je t'aime", "Tu me manques", "Bonne nuit"].map((t) => bouton(t, () => window.envoyer?.(t))));
 $("envoi").onsubmit = (e) => {
   e.preventDefault();
   const t = $("texte").value.trim();
-  if (t && envoyer(t)) $("texte").value = "";
+  if (t && window.envoyer?.(t)) $("texte").value = "";
 };
 
 // Liste générique avec suppression
@@ -1427,6 +1427,23 @@ try {
     if (silencieux !== true) notifier("message");
     annulerReponse(); descendre();
     return true;
+  };
+  // Le formulaire du chat appelle directement l'envoi Firebase, sans dépendre
+  // de la fonction de secours déclarée dans le script principal.
+  el$("envoi").onsubmit = (e) => {
+    e.preventDefault();
+    const champ = el$("texte");
+    const texte = champ.value.trim();
+    if (!texte) return;
+    if (!auth.currentUser || !code) {
+      etat("Connecte-toi et ouvre votre conversation avant d'envoyer un message.");
+      return;
+    }
+    if (window.envoyer(texte)) {
+      champ.value = "";
+      basculer();
+      champ.focus();
+    }
   };
 
   const basculer = () => {
