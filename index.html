@@ -198,7 +198,7 @@
     <button class="clair" type="button" id="versEspaces" hidden>Mes espaces</button>
     <form id="formulaire" class="carte">
       <label for="moi">Ton prénom</label><input id="moi" required maxlength="30">
-      <label for="amour">Le prénom de ton amour</label><input id="amour" required maxlength="30">
+      <label for="amour">Le prénom de ta moitié</label><input id="amour" required maxlength="30">
       <label for="debut">Ensemble depuis le</label><input id="debut" type="date" required>
       <label for="anniv">Son anniversaire</label><input id="anniv" type="date" required>
       <button class="large">Enregistrer</button>
@@ -249,7 +249,7 @@
     <div class="grille-bas">
       <button class="clair" type="button" id="duoJour">💬 Question du jour à deux</button>
       <button class="clair" type="button" id="recap">📤 Partager notre récap</button>
-      <button class="clair" type="button" id="inviterAccueil">📲 Inviter mon amour sur WhatsApp</button>
+      <button class="clair" type="button" id="inviterAccueil">📲 Inviter ma moitié sur WhatsApp</button>
       <button class="clair" type="button" id="installer" hidden>⬇️ Installer l'application</button>
     </div>
   </section>
@@ -271,7 +271,7 @@
       <div class="carte"><b>Tu commences ?</b><button class="large" type="button" id="creer">Créer notre code</button></div>
       <form id="rejoindre" class="carte">
         <label for="codeCouple" style="margin-top:0">Tu as reçu un code ?</label><input id="codeCouple" required maxlength="10" autocapitalize="characters">
-        <button class="large">Rejoindre mon amour</button>
+        <button class="large">Rejoindre ma moitié</button>
       </form>
     </div>
 
@@ -279,7 +279,7 @@
       <div class="entete">
         <button type="button" id="quitter" aria-label="Retour à l'accueil">←</button>
         <span class="rond" id="initiale" aria-hidden="true">♥</span>
-        <div class="qui"><b id="nomChat">Mon amour</b><small id="etatEntete" role="status"></small></div>
+        <div class="qui"><b id="nomChat">Ta moitié</b><small id="etatEntete" role="status"></small></div>
         <button type="button" id="appelVocal" aria-label="Appel vocal">📞</button>
         <button type="button" id="appelVideo" aria-label="Appel vidéo">🎥</button>
         <button type="button" id="chercher" aria-label="Rechercher">🔍</button>
@@ -287,7 +287,7 @@
       </div>
       <div id="panneau" hidden>
         <div class="carte-code">
-          <div class="texte-code"><small>Ton code, à donner seulement à ton amour</small><b id="monCode"></b></div>
+          <div class="texte-code"><small>Ton code, à donner seulement à ta moitié</small><b id="monCode"></b></div>
           <button type="button" id="copierCode" aria-label="Copier le code">Copier</button>
           <button type="button" id="inviterWa" aria-label="Inviter par WhatsApp">📲</button>
         </div>
@@ -390,7 +390,7 @@
     </form>
     <form class="carte" id="supprimerCompte">
       <b>Supprimer mon compte</b>
-      <p class="petit">Efface ton compte, ton profil Cercle, tes messages, tes photos de l'album à deux, ton nom et ta photo, ainsi que les données de ce téléphone. Cela concerne tous les espaces ouverts sur ce téléphone. Les listes communes et les scores restent pour les partenaires. C'est définitif.</p>
+      <p class="petit">Efface ton compte, ton profil Cercle, tes messages, tes photos de l'album à deux, ton nom et ta photo, ainsi que les données de ce téléphone. Cela concerne tous les espaces ouverts sur ce téléphone. Les listes communes et les scores restent pour vous deux. C'est définitif.</p>
       <label for="mdpSuppr">Ton mot de passe</label><input id="mdpSuppr" type="password" required autocomplete="current-password">
       <button class="large">Supprimer définitivement</button>
       <p class="petit" id="etatSuppr" role="status">Connecte d'abord le chat.</p>
@@ -438,8 +438,13 @@
 const $ = (id) => document.getElementById(id);
 // Lien de parrainage : on garde le code de la personne qui t'a invité
 try {
-  const ref = new URLSearchParams(location.search).get("ref");
-  if (ref && /^[A-Za-z0-9]{20,40}$/.test(ref)) { localStorage.setItem("parrain", ref); history.replaceState(null, "", location.pathname + location.hash); }
+  const q = new URLSearchParams(location.search);
+  const ref = q.get("ref"), invitation = q.get("code");
+  let nettoyer = false;
+  if (ref && /^[A-Za-z0-9]{20,40}$/.test(ref)) { localStorage.setItem("parrain", ref); q.delete("ref"); nettoyer = true; }
+  // Lien d'invitation du couple : on garde le code pour connecter automatiquement après la création du compte
+  if (invitation && /^[A-Za-z2-9]{10}$/.test(invitation)) { localStorage.setItem("codeInvitation", invitation.toUpperCase()); q.delete("code"); nettoyer = true; }
+  if (nettoyer) history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
 } catch {}
 // Chaque espace a ses propres données. Le premier garde les anciennes clés.
 const communes = ["musiqueCachee", "enLigne", "musiqueJoue", "theme", "pin", "pinEspaces", "pinEssais", "pinEspacesEssais", "espaces", "eco", "favoris", "rappelHeure"];
@@ -597,7 +602,7 @@ function theme(nom) {
   $("themes").replaceChildren(...[["rose", "Rose"], ["nuit", "Nuit"], ["ocean", "Océan"], ["foret", "Forêt"], ["soleil", "Soleil"], ["lavande", "Lavande"], ["sombre", "Sombre"]].map(([id, texte]) =>
     bouton(texte, () => { sauver("theme", id); theme(id); }, id === nom ? "actif" : "")));
   if (!$("themeCouple")) {
-    const b = bouton("💞 Appliquer ce thème à nous deux", () => b.textContent = window.themePublier?.(document.documentElement.dataset.theme) ? "✓ Envoyé à ton amour" : "Connecte d'abord le chat", "clair");
+    const b = bouton("💞 Appliquer ce thème à nous deux", () => b.textContent = window.themePublier?.(document.documentElement.dataset.theme) ? "✓ Envoyé à ta moitié" : "Connecte d'abord le chat", "clair");
     b.id = "themeCouple"; $("themes").after(b);
   }
 }
@@ -731,7 +736,7 @@ function jeu(id, groupe, nom, cartes) {
 }
 
 jeu("verite", "Jeux", "Vérité", ["Quel est ton plus grand rêve ?", "Qu'as-tu pensé de moi la première fois ?", "De quoi as-tu le plus peur pour nous ?", "Quel moment avec moi voudrais-tu revivre ?", "Qu'est-ce que tu n'oses pas encore me demander ?", "Quand t'es-tu senti le plus fier de moi ?", "Quelle habitude chez moi te fait sourire ?", "Quel souvenir d'enfance veux-tu me raconter ?", "De quoi as-tu besoin en ce moment ?"]);
-jeu("action", "Jeux", "Action", ["Fais un compliment sincère", "Imite ta moitié pendant 30 secondes", "Chante le refrain de votre chanson", "Fais un câlin de 20 secondes", "Raconte votre rencontre comme un film", "Dessine ton amour en une minute", "Envoie un vocal qui dit pourquoi tu l'aimes", "Prends une photo de ce qui te fait penser à l'autre", "Faites une danse de 1 minute"]);
+jeu("action", "Jeux", "Action", ["Fais un compliment sincère", "Imite ta moitié pendant 30 secondes", "Chante le refrain de votre chanson", "Fais un câlin de 20 secondes", "Raconte votre rencontre comme un film", "Dessine ta moitié en une minute", "Envoie un vocal qui dit pourquoi tu l'aimes", "Prends une photo de ce qui te fait penser à l'autre", "Faites une danse de 1 minute"]);
 jeu("prefere", "Jeux", "Tu préfères ?", ["La mer ou la montagne ?", "Une soirée à la maison ou une sortie ?", "Un cadeau surprise ou un moment à deux ?", "Cuisiner ensemble ou commander ?", "Appeler ou envoyer un message ?", "Voyager loin une fois ou près souvent ?", "Le matin ou le soir ?", "Pluie ou grand soleil ?", "Un film drôle ou romantique ?"]);
 jeu("defi", "Jeux", "Défi couple", ["Une heure sans téléphone, à deux", "Préparez un repas ensemble", "Écrivez chacun trois qualités de l'autre", "Faites une promenade sans destination", "Apprenez un mot nouveau ensemble", "Écrivez-vous une lettre à ouvrir dans un mois", "Rejouez votre premier rendez-vous", "Dites-vous un merci avant de dormir"]);
 jeu("roue", "Idées", "On fait quoi ce soir ?", ["Soirée film", "Promenade", "Jeu de cartes", "Cuisine à deux", "Danse dans le salon", "Regarder les étoiles", "Revoir vos photos"]);
@@ -943,7 +948,7 @@ outil("musique", "Application", "🎵 Musique", (s) => {
     const piste = { nom: f.name, fichier: f };
     coffre((m) => m.put(piste, "piste")).then(() => { window.MusiqueLigne?.oublier(); poserPiste(piste); refaire(); }).catch(() => alert("Impossible de garder ce morceau sur le téléphone."));
   };
-  carte.append(el("p", "Choisis une chanson dans ton téléphone. Elle reste ici, elle n'est pas envoyée à ton amour.", "petit"), choisir);
+  carte.append(el("p", "Choisis une chanson dans ton téléphone. Elle reste ici, elle n'est pas envoyée à ta moitié.", "petit"), choisir);
   if (nomPiste) carte.append(bouton("Revenir à la mélodie douce", () => coffre((m) => m.delete("piste")).then(() => { window.MusiqueLigne?.oublier(); poserPiste(null); refaire(); }), "large clair"));
   window.MusiqueLigne?.dessiner(s, (p) => { poserEnLigne(p); jouerMusique(); });
   if (window.dessinerEcoute) window.dessinerEcoute(s);
@@ -1288,7 +1293,7 @@ try {
   // Le prénom choisi par le partenaire passe avant celui saisi sur ce téléphone
   let nomPartenaire = "";
   function majNom() {
-    const nom = actif.surnom || nomPartenaire || lire("profil", null)?.amour || "Mon amour";
+    const nom = actif.surnom || nomPartenaire || lire("profil", null)?.amour || "Ta moitié";
     el$("nomChat").textContent = nom;
     el$("initiale").textContent = nom.charAt(0).toUpperCase();
   }
@@ -1352,7 +1357,8 @@ try {
   const lienSite = () => location.origin + location.pathname.replace(/[^/]*$/, "") + "bienvenue.html";
   function inviterWa() {
     if (!code) return afficher("chat");
-    const texte = "Rejoins-moi sur Entre Nous 💕 notre petit espace privé à deux.\n1. Ouvre " + lienSite() + "\n2. Crée ton compte, puis entre mon code : " + code;
+    const lienDirect = location.origin + location.pathname.replace(/[^/]*$/, "") + "?code=" + code;
+    const texte = "Rejoins-moi sur Entre Nous 💕 notre petit espace privé à deux.\nOuvre ce lien et crée ton compte : tu seras connecté(e) à moi tout de suite 👇\n" + lienDirect + "\n(Au cas où, mon code : " + code + ")";
     window.open("https://wa.me/?text=" + encodeURIComponent(texte), "_blank", "noopener");
   }
   el$("inviterWa").onclick = el$("inviterAccueil").onclick = inviterWa;
@@ -1418,7 +1424,7 @@ try {
     if (!nouveaux.length || auChat()) return;
     navigator.vibrate?.(150);
     if (document.hidden) return alerter(Math.max(1, nonLus()));
-    avis.textContent = "💬 " + (actif.surnom || nomPartenaire || "Ton amour") + " : " + resume(nouveaux.at(-1).data());
+    avis.textContent = "💬 " + (actif.surnom || nomPartenaire || "Ta moitié") + " : " + resume(nouveaux.at(-1).data());
     avis.hidden = false;
     clearTimeout(finAvis); finAvis = setTimeout(() => avis.hidden = true, 5000);
   }
@@ -1435,7 +1441,7 @@ try {
     info.textContent = "Préparation…";
     try {
       const r = await F.getDocs(F.query(F.collection(db, "couples", code, "messages"), F.orderBy("date")));
-      const moi = auth.currentUser.uid, lui = actif.surnom || nomPartenaire || "Mon amour", moiNom = lire("profil", null)?.moi || "Moi";
+      const moi = auth.currentUser.uid, lui = actif.surnom || nomPartenaire || "Ta moitié", moiNom = lire("profil", null)?.moi || "Moi";
       const lignes = r.docs.map((d) => d.data({ serverTimestamps: "estimate" })).map((m) => {
         const quand = m.date?.toDate ? m.date.toDate().toLocaleString("fr-FR") : "";
         const contenu = m.genre === "image" ? "[photo]" : m.genre === "audio" ? "[vocal]" : m.genre === "video" ? "[vidéo]" : m.texte || "";
@@ -1477,7 +1483,7 @@ try {
   };
 
   // ===== Partage entre les deux téléphones =====
-  // Les idées de cadeaux et « Ce que mon amour aime » restent privés
+  // Les idées de cadeaux et « Ce que ma moitié aime » restent privés
   const partagees = ["dates", "envies", "gratitude", "promesses", "courses", "taches", "notes", "films", "lieux", "chansons", "lettres", "quiz", "epargne", "gages", "retrouvailles"];
   const sauverLocal = window.sauver;
   let arretPartage = null;
@@ -1756,7 +1762,7 @@ try {
     suiviDuo = F.onSnapshot(refDuo(id), (doc) => {
       if (code !== salon) return;
       const j = etatDuo(id, doc), moi = auth.currentUser.uid, autre = Object.keys(j.rep).find((u) => u !== moi);
-      const ami = actif.surnom || nomPartenaire || "ton amour";
+      const ami = actif.surnom || nomPartenaire || "ta moitié";
       const carte = lesCartes(id)[j.i % lesCartes(id).length];
       const saisie = zone.querySelector("textarea");
       const brouillon = saisie && tourAffiche === j.tour ? saisie.value : "";
@@ -1821,7 +1827,7 @@ try {
   });
 
   // ===== Action ou Vérité =====
-  const cartesAov = {"doux": {"verite": ["Qu'as-tu pensé de moi la première fois ?", "Quel est ton plus beau souvenir avec moi ?", "Quel moment avec moi voudrais-tu revivre ?", "Qu'est-ce qui t'a fait tomber amoureux de moi ?", "Quelle habitude chez moi te fait sourire ?", "Quelle habitude chez moi t'agace un peu ?", "Quel est ton plus grand rêve ?", "De quoi as-tu le plus peur pour nous ?", "Quand t'es-tu senti le plus fier de moi ?", "Qu'est-ce que tu n'oses pas me demander ?", "Quel compliment aimerais-tu entendre plus souvent ?", "As-tu déjà été jaloux sans me le dire ? Quand ?", "Quel est ton plus gros mensonge, même petit, envers moi ?", "Quelle chanson te fait penser à nous ?", "Où nous vois-tu dans cinq ans ?", "Combien d'enfants imagines-tu, si tu en veux ?", "Qu'est-ce que tu préfères dans mon physique ?", "Qu'est-ce que tu préfères dans mon caractère ?", "Quel cadeau t'a le plus touché ?", "Quelle a été notre dispute la plus bête ?", "Qu'aimerais-tu que je comprenne mieux chez toi ?", "Quel est ton souvenir d'enfance préféré ?", "Quelle est ta plus grosse honte racontable ?", "Qui dans ta famille me ressemble le plus ?", "Quel talent caché as-tu ?", "Qu'est-ce qui te rassure quand tu vas mal ?", "As-tu déjà fait semblant d'aimer un de mes plats ?", "Quel surnom préfères-tu que je te donne ?", "Qu'est-ce que tu as appris grâce à moi ?", "Quel voyage rêves-tu de faire avec moi ?", "Qu'est-ce qui te manque le plus quand on est loin ?", "Quelle promesse veux-tu qu'on se fasse ?", "Quel a été ton premier coup de cœur dans ta vie ?", "Qu'aimerais-tu changer chez toi ?", "Quelle journée parfaite voudrais-tu passer avec moi ?"], "action": ["Envoie un vocal qui dit trois choses que tu aimes chez moi", "Chante le refrain de notre chanson dans un vocal", "Imite-moi pendant 30 secondes dans un vocal", "Envoie un selfie avec ta plus drôle de grimace", "Écris-moi un poème de quatre lignes", "Envoie une photo de ce que tu vois en ce moment", "Raconte notre rencontre comme un commentateur de match", "Dis « je t'aime » dans trois langues", "Dessine mon portrait avec « Dessiner un mot » et envoie-le", "Fais une déclaration d'amour d'une voix très dramatique", "Raconte une blague : je dois rire", "Envoie la dernière photo drôle de ta galerie", "Parle avec un accent dans un vocal", "Décris-moi en cinq émojis", "Invente un surnom ridicule et utilise-le pendant 10 minutes", "Fais dix pompes ou dix flexions", "Danse 30 secondes sans musique", "Envoie un vocal où tu ris le plus naturellement possible", "Écris les trois prochaines choses qu'on fera ensemble", "Fais-moi un compliment que tu n'as jamais dit", "Choisis notre prochain rendez-vous", "Envoie une photo d'un objet qui te fait penser à moi", "Chuchote-moi un secret mignon dans un vocal", "Raconte ta journée en commençant chaque phrase par « mon amour »", "Imite un animal : je dois deviner", "Chante une berceuse", "Fais-moi une promesse pour cette semaine", "Présente-moi comme si j'étais une célébrité", "Envoie un message d'amour sans utiliser la lettre « a »", "Laisse-moi choisir ta prochaine photo de profil dans l'application"]}, "coquin": {"verite": ["Qu'est-ce qui te fait craquer physiquement chez moi ?", "Quel a été notre baiser le plus intense ?", "À quel moment m'as-tu trouvé le plus attirant ?", "Où aimes-tu le plus qu'on t'embrasse ?", "Quelle tenue de moi te fait le plus d'effet ?", "As-tu déjà rêvé de moi d'une façon osée ?", "Qu'est-ce qui te met tout de suite dans l'ambiance ?", "Quel geste de ma part te donne des frissons ?", "Préfères-tu qu'on te séduise doucement ou directement ?", "Quel parfum ou quelle odeur te fait penser à nos câlins ?", "Quel endroit rêves-tu pour une soirée en amoureux très intime ?", "Qu'est-ce que tu aimerais que j'ose plus souvent ?", "Qu'as-tu pensé la première fois qu'on s'est embrassés ?", "Quelle partie de mon corps regardes-tu en premier ?", "Quel message de moi t'a fait rougir ?", "Quelle ambiance aimes-tu : bougies, musique ou surprise ?", "Y a-t-il une limite que tu veux que je respecte toujours ?", "Qu'est-ce qui te fait te sentir désiré ?"], "action": ["Envoie un vocal avec ta voix la plus séduisante", "Décris comment tu m'embrasserais là, maintenant", "Écris le message le plus charmeur que tu puisses imaginer", "Envoie un clin d'œil ou un bisou en photo", "Dis-moi dans un vocal ce que tu ferais si j'étais près de toi, en restant doux", "Si vous êtes ensemble : un baiser de 15 secondes", "Si vous êtes ensemble : un baiser dans le cou", "Si vous êtes ensemble : un massage des épaules de 3 minutes", "Si vous êtes ensemble : danse collée sur une chanson entière", "Si vous êtes ensemble : retire un vêtement de ton choix, une chaussette compte", "Si vous êtes ensemble : chuchote un compliment osé à son oreille", "Si vous êtes ensemble : embrasse trois endroits choisis par ton partenaire", "Propose une soirée romantique en détail", "Choisis ta plus belle tenue pour notre prochain rendez-vous et décris-la", "Fais deviner une partie du visage que tu préfères avec trois indices", "Si vous êtes ensemble : regardez-vous dans les yeux une minute sans rire, puis un baiser"]}};
+  const cartesAov = {"doux": {"verite": ["Qu'as-tu pensé de moi la première fois ?", "Quel est ton plus beau souvenir avec moi ?", "Quel moment avec moi voudrais-tu revivre ?", "Qu'est-ce qui t'a fait tomber amoureux de moi ?", "Quelle habitude chez moi te fait sourire ?", "Quelle habitude chez moi t'agace un peu ?", "Quel est ton plus grand rêve ?", "De quoi as-tu le plus peur pour nous ?", "Quand t'es-tu senti le plus fier de moi ?", "Qu'est-ce que tu n'oses pas me demander ?", "Quel compliment aimerais-tu entendre plus souvent ?", "As-tu déjà été jaloux sans me le dire ? Quand ?", "Quel est ton plus gros mensonge, même petit, envers moi ?", "Quelle chanson te fait penser à nous ?", "Où nous vois-tu dans cinq ans ?", "Combien d'enfants imagines-tu, si tu en veux ?", "Qu'est-ce que tu préfères dans mon physique ?", "Qu'est-ce que tu préfères dans mon caractère ?", "Quel cadeau t'a le plus touché ?", "Quelle a été notre dispute la plus bête ?", "Qu'aimerais-tu que je comprenne mieux chez toi ?", "Quel est ton souvenir d'enfance préféré ?", "Quelle est ta plus grosse honte racontable ?", "Qui dans ta famille me ressemble le plus ?", "Quel talent caché as-tu ?", "Qu'est-ce qui te rassure quand tu vas mal ?", "As-tu déjà fait semblant d'aimer un de mes plats ?", "Quel surnom préfères-tu que je te donne ?", "Qu'est-ce que tu as appris grâce à moi ?", "Quel voyage rêves-tu de faire avec moi ?", "Qu'est-ce qui te manque le plus quand on est loin ?", "Quelle promesse veux-tu qu'on se fasse ?", "Quel a été ton premier coup de cœur dans ta vie ?", "Qu'aimerais-tu changer chez toi ?", "Quelle journée parfaite voudrais-tu passer avec moi ?"], "action": ["Envoie un vocal qui dit trois choses que tu aimes chez moi", "Chante le refrain de notre chanson dans un vocal", "Imite-moi pendant 30 secondes dans un vocal", "Envoie un selfie avec ta plus drôle de grimace", "Écris-moi un poème de quatre lignes", "Envoie une photo de ce que tu vois en ce moment", "Raconte notre rencontre comme un commentateur de match", "Dis « je t'aime » dans trois langues", "Dessine mon portrait avec « Dessiner un mot » et envoie-le", "Fais une déclaration d'amour d'une voix très dramatique", "Raconte une blague : je dois rire", "Envoie la dernière photo drôle de ta galerie", "Parle avec un accent dans un vocal", "Décris-moi en cinq émojis", "Invente un surnom ridicule et utilise-le pendant 10 minutes", "Fais dix pompes ou dix flexions", "Danse 30 secondes sans musique", "Envoie un vocal où tu ris le plus naturellement possible", "Écris les trois prochaines choses qu'on fera ensemble", "Fais-moi un compliment que tu n'as jamais dit", "Choisis notre prochain rendez-vous", "Envoie une photo d'un objet qui te fait penser à moi", "Chuchote-moi un secret mignon dans un vocal", "Raconte ta journée en commençant chaque phrase par « ma moitié »", "Imite un animal : je dois deviner", "Chante une berceuse", "Fais-moi une promesse pour cette semaine", "Présente-moi comme si j'étais une célébrité", "Envoie un message d'amour sans utiliser la lettre « a »", "Laisse-moi choisir ta prochaine photo de profil dans l'application"]}, "coquin": {"verite": ["Qu'est-ce qui te fait craquer physiquement chez moi ?", "Quel a été notre baiser le plus intense ?", "À quel moment m'as-tu trouvé le plus attirant ?", "Où aimes-tu le plus qu'on t'embrasse ?", "Quelle tenue de moi te fait le plus d'effet ?", "As-tu déjà rêvé de moi d'une façon osée ?", "Qu'est-ce qui te met tout de suite dans l'ambiance ?", "Quel geste de ma part te donne des frissons ?", "Préfères-tu qu'on te séduise doucement ou directement ?", "Quel parfum ou quelle odeur te fait penser à nos câlins ?", "Quel endroit rêves-tu pour une soirée en amoureux très intime ?", "Qu'est-ce que tu aimerais que j'ose plus souvent ?", "Qu'as-tu pensé la première fois qu'on s'est embrassés ?", "Quelle partie de mon corps regardes-tu en premier ?", "Quel message de moi t'a fait rougir ?", "Quelle ambiance aimes-tu : bougies, musique ou surprise ?", "Y a-t-il une limite que tu veux que je respecte toujours ?", "Qu'est-ce qui te fait te sentir désiré ?"], "action": ["Envoie un vocal avec ta voix la plus séduisante", "Décris comment tu m'embrasserais là, maintenant", "Écris le message le plus charmeur que tu puisses imaginer", "Envoie un clin d'œil ou un bisou en photo", "Dis-moi dans un vocal ce que tu ferais si j'étais près de toi, en restant doux", "Si vous êtes ensemble : un baiser de 15 secondes", "Si vous êtes ensemble : un baiser dans le cou", "Si vous êtes ensemble : un massage des épaules de 3 minutes", "Si vous êtes ensemble : danse collée sur une chanson entière", "Si vous êtes ensemble : retire un vêtement de ton choix, une chaussette compte", "Si vous êtes ensemble : chuchote un compliment osé à son oreille", "Si vous êtes ensemble : embrasse trois endroits choisis par ta moitié", "Propose une soirée romantique en détail", "Choisis ta plus belle tenue pour notre prochain rendez-vous et décris-la", "Fais deviner une partie du visage que tu préfères avec trois indices", "Si vous êtes ensemble : regardez-vous dans les yeux une minute sans rire, puis un baiser"]}};
   for (const m of ["doux", "coquin"]) for (const t of ["verite", "action"]) cartesAov[m][t].push(...(window.CARTES_PLUS?.[m]?.[t] || []));
   let suiviAov = null;
   window.dessinerAov = (s) => {
@@ -1842,10 +1848,10 @@ try {
     suiviAov = F.onSnapshot(ref, (d) => {
       if (code !== salon) return;
       const j = lireEtat(d), moi = auth.currentUser.uid, autre = membresDuo.find((u) => u !== moi);
-      const ami = actif.surnom || nomPartenaire || "ton amour";
+      const ami = actif.surnom || nomPartenaire || "ta moitié";
       zone.replaceChildren();
       if (!autre) {
-        ajouter("p", "En attente de ton amour dans cet espace.", "carte");
+        ajouter("p", "En attente de ta moitié dans cet espace.", "carte");
         F.getDoc(F.doc(db, "couples", salon)).then((c) => { membresDuo = c.data()?.membres || []; if (membresDuo.length === 2 && code === salon) window.dessinerAov(vider(s, zone)); }).catch(() => {});
         return;
       }
@@ -1911,7 +1917,7 @@ try {
       const occupe = enregistreur || ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName) || !el$("profil").hidden || !el$("espaces").hidden || !el$("dessin").hidden;
       if (jeu === "aov" && !occupe) return page.ouvrir();
       const zone = el$("invitation"), texte = document.createElement("div"), choix = document.createElement("div");
-      texte.textContent = "🎮 " + (actif.surnom || nomPartenaire || "Ton amour") + " t'attend : " + page.nom;
+      texte.textContent = "🎮 " + (actif.surnom || nomPartenaire || "Ta moitié") + " t'attend : " + page.nom;
       choix.className = "choix";
       [["Rejoindre", () => page.ouvrir()], ["Plus tard", () => {}]].forEach(([nom, faire]) => {
         const b = document.createElement("button"); b.type = "button"; b.textContent = nom;
@@ -1969,7 +1975,7 @@ try {
       const j = doc.exists() ? JSON.parse(doc.data().v) : neuve(id), moi = auth.currentUser?.uid;
       const v = gagnant(j.g, f), plein = j.g.every(Boolean);
       const mien = !j.premier || j.premier === moi ? 1 : 2;
-      info.textContent = (v ? (v === mien ? "Tu as gagné ! 🎉" : "Tu as perdu !") : plein ? "Égalité !" : j.dernier === moi ? "Au tour de ton amour..." : "À toi de jouer") + " Tu joues " + f.signes[mien - 1];
+      info.textContent = (v ? (v === mien ? "Tu as gagné ! 🎉" : "Tu as perdu !") : plein ? "Égalité !" : j.dernier === moi ? "Au tour de ta moitié..." : "À toi de jouer") + " Tu joues " + f.signes[mien - 1];
       grille.replaceChildren(...j.g.map((x, i) => {
         const b = document.createElement("button"); b.type = "button";
         b.textContent = x ? f.signes[x - 1] : "";
@@ -1998,21 +2004,21 @@ try {
     if (!code) return ajouter("p", "Connecte-toi d'abord dans l'onglet Chat pour jouer à deux.", "carte");
     const moi = auth.currentUser.uid;
     const sienScore = Object.entries(points).filter(([u]) => u !== moi).reduce((n, [, v]) => n + v, 0);
-    ajouter("div", "🏆 Toi " + (points[moi] || 0) + " - " + sienScore + " Ton amour", "carte");
+    ajouter("div", "🏆 Toi " + (points[moi] || 0) + " - " + sienScore + " Ta moitié", "carte");
     action("Remettre le score à zéro", () => {
       if (confirm("Remettre le score à zéro pour vous deux ?")) F.setDoc(F.doc(db, "couples", code, "partage", "score_pfc"), { v: JSON.stringify({ points: {}, manches: [] }), par: moi }).catch(signaler);
     }, "supprimer");
     if (resultat?.manche === partie.manche) {
       ajouter("div", "Toi : " + signes[resultat.moi], "carte");
-      ajouter("div", "Ton amour : " + signes[resultat.autre], "carte");
+      ajouter("div", "Ta moitié : " + signes[resultat.autre], "carte");
       ajouter("h2", resultat.verdict);
       if (resultat.gage) ajouter("div", resultat.gage, "carte serif");
       action("Rejouer", () => F.setDoc(refPartie(), { manche: Date.now().toString(36), joue: [] }).catch(signaler), "large");
     } else if (partie.joue.includes(moi)) {
-      ajouter("p", partie.joue.length === 2 ? "Affichage du résultat..." : "Choix envoyé. En attente de ton amour...", "carte");
+      ajouter("p", partie.joue.length === 2 ? "Affichage du résultat..." : "Choix envoyé. En attente de ta moitié...", "carte");
       if (partie.joue.length === 2) action("Actualiser", () => reveler(), "large clair");
     } else {
-      ajouter("p", partie.joue.length ? "Ton amour a joué. À toi !" : "Choisis en secret.", "carte");
+      ajouter("p", partie.joue.length ? "Ta moitié a joué. À toi !" : "Choisis en secret.", "carte");
       Object.entries(signes).forEach(([choix, texte]) => action(texte, () => jouer(choix), "large"));
     }
     if (precedent && resultat?.manche !== partie.manche) ajouter("p", "Manche précédente : " + precedent, "petit");
@@ -2041,7 +2047,7 @@ try {
       const tous = [...gages, ...lire("gages", []).map((x) => x.t).sort()];
       const gage = tous[[...manche].reduce((n, x) => n + x.charCodeAt(0), 0) % tous.length];
       const verdict = mien === sien ? "Égalité !" : bat[mien] === sien ? "Tu as gagné !" : "Tu as perdu !";
-      resultat = { manche, moi: mien, autre: sien, verdict, gage: mien === sien ? "" : (bat[mien] === sien ? "Gage pour ton amour : " : "Ton gage : ") + gage };
+      resultat = { manche, moi: mien, autre: sien, verdict, gage: mien === sien ? "" : (bat[mien] === sien ? "Gage pour ta moitié : " : "Ton gage : ") + gage };
       precedent = verdict + " " + resultat.gage;
       redessiner();
       if (mien !== sien) compter(manche, bat[mien] === sien ? moi : autre).catch(signaler);
@@ -2444,18 +2450,29 @@ try {
     const c = Array.from(crypto.getRandomValues(new Uint8Array(10)), (n) => lettres[n % 32]).join("");
     try { await F.setDoc(F.doc(db, "couples", c), { membres: [auth.currentUser.uid] }); ouvrir(c); } catch (e) { signaler(e); }
   };
-  el$("rejoindre").onsubmit = async (e) => {
-    e.preventDefault();
-    const c = el$("codeCouple").value.trim().toUpperCase();
-    if (!/^[A-Z2-9]{10}$/.test(c)) return etat("Le code contient 10 caractères.");
-    if (espaces.some((x) => x.id !== actif.id && localStorage.getItem(prefixeDe(x.id) + "couple_" + auth.currentUser.uid) === c)) return etat("Ce code est déjà utilisé dans un autre de tes espaces.");
+  // Rejoint l'espace d'un code (saisi à la main, ou venant d'un lien d'invitation si auto est vrai)
+  async function rejoindreAvec(c, auto) {
+    const echec = (message) => {
+      if (auto) { voir("liaison"); el$("codeCouple").value = c; }
+      etat(message);
+    };
+    if (espaces.some((x) => x.id !== actif.id && localStorage.getItem(prefixeDe(x.id) + "couple_" + auth.currentUser.uid) === c)) return echec("Ce code est déjà utilisé dans un autre de tes espaces.");
     try {
       const ref = F.doc(db, "couples", c);
       const doc = await F.getDoc(ref);
-      if (!doc.exists()) return etat("Code introuvable.");
+      if (!doc.exists()) return echec("Code introuvable.");
       if (!doc.data().membres.includes(auth.currentUser.uid)) await F.updateDoc(ref, { membres: F.arrayUnion(auth.currentUser.uid) });
       ouvrir(c);
-    } catch (err) { signaler(err); }
+    } catch (err) {
+      if (auto) echec("Ce lien ne fonctionne plus : l'espace est peut-être déjà complet. Demande un nouveau lien ou entre un autre code.");
+      else signaler(err);
+    }
+  }
+  el$("rejoindre").onsubmit = (e) => {
+    e.preventDefault();
+    const c = el$("codeCouple").value.trim().toUpperCase();
+    if (!/^[A-Z2-9]{10}$/.test(c)) return etat("Le code contient 10 caractères.");
+    rejoindreAvec(c, false);
   };
   el$("deconnexion").onclick = async () => { await Promise.race([couperPush(), new Promise((ok) => setTimeout(ok, 2000))]); finAppel(); signalerPresence(false); await A.signOut(auth); };
 
@@ -2647,7 +2664,7 @@ try {
   infos.setAttribute("role", "status");
   zoneAppel.append(videoAutre, videoMoi, infos, commandes);
   document.body.append(zoneAppel);
-  const nomAppel = () => actif.surnom || nomPartenaire || "Ton amour";
+  const nomAppel = () => actif.surnom || nomPartenaire || "Ta moitié";
   const boutonAppel = (texte, faire, classe) => { const b = creer("button", texte, classe); b.type = "button"; b.onclick = () => faire(b); return b; };
 
   function montrerAppel(texte, boutons) {
@@ -2735,7 +2752,7 @@ try {
       membresDuo = (await F.getDoc(F.doc(db, "couples", salon))).data()?.membres || [];
       const autre = membresDuo.find((u) => u !== moi);
       if (appel !== a) return;
-      if (!autre) return finAppel("Ton amour n'a pas encore rejoint cet espace.");
+      if (!autre) return finAppel("Ta moitié n'a pas encore rejoint cet espace.");
       if (!await appelActif(autre)) return finAppel(nomAppel() + " n'a pas d'abonnement actif. Tu peux lui en offrir un dans Plus → Mon abonnement.");
       if (appel !== a || !await preparer(a)) return;
       await a.pc.setLocalDescription(await a.pc.createOffer());
@@ -2805,7 +2822,7 @@ try {
 
   // ===== « Tu me manques » et musique à deux =====
   let arretsSignaux = [];
-  const quiMEcrit = () => actif.surnom || nomPartenaire || "Ton amour";
+  const quiMEcrit = () => actif.surnom || nomPartenaire || "Ta moitié";
   const recent = (t) => Math.abs(Date.now() - t) < 120000;
 
   function pluie() {
@@ -2898,7 +2915,7 @@ try {
     arretsPhoto.forEach((a) => a()); arretsPhoto = [];
     if (!code || !auth.currentUser) return s.append(creer("p", "Connecte d'abord le chat (onglet Chat).", "carte"));
     const salon = code, moi = auth.currentUser.uid, autre = membresDuo.find((u) => u !== moi);
-    if (!autre) return s.append(creer("p", "En attente de ton amour dans cet espace.", "carte"));
+    if (!autre) return s.append(creer("p", "En attente de ta moitié dans cet espace.", "carte"));
     const aujourdhui = jourLocal(), hier = jourLocal(new Date(Date.now() - 86400000));
     const zone = creer("div"), choisir = creer("input"); choisir.type = "file"; choisir.accept = "image/*"; choisir.setAttribute("aria-label", "Ma photo du jour");
     const etatP = creer("p", "", "petit");
@@ -2911,7 +2928,7 @@ try {
         const c = creer("div", undefined, "carte"); c.append(creer("b", titre));
         const ligne = creer("div", undefined, "choix");
         const vignette = (x, nom) => { const f = creer("figure"); if (x && estImage(x.image)) { const i = creer("img"); i.src = x.image; i.alt = "Photo de " + nom; i.style.cssText = "width:100%;border-radius:14px"; f.append(i); } else f.append(creer("p", "🕐 pas encore", "petit")); f.append(creer("figcaption", nom)); f.style.cssText = "flex:1;margin:0;min-width:120px"; return f; };
-        ligne.append(vignette(a, "Moi"), a || jour === hier ? vignette(b, actif.surnom || nomPartenaire || "Ton amour") : vignette(null, "Ton amour (visible quand tu as posté la tienne)"));
+        ligne.append(vignette(a, "Moi"), a || jour === hier ? vignette(b, actif.surnom || nomPartenaire || "Ta moitié") : vignette(null, "Ta moitié (visible quand tu as posté la tienne)"));
         c.append(ligne); zone.append(c);
       }
     };
@@ -2937,7 +2954,7 @@ try {
       if (code !== salon) return;
       const ms = r.docs.map((d) => d.data({ serverTimestamps: "estimate" })).filter((m) => m.date?.toDate);
       if (!ms.length) return zone.replaceChildren(creer("p", "Pas encore de messages."));
-      const lui = actif.surnom || nomPartenaire || "Ton amour", nomMoi = lire("profil", null)?.moi || "Moi";
+      const lui = actif.surnom || nomPartenaire || "Ta moitié", nomMoi = lire("profil", null)?.moi || "Moi";
       const par = { moi: ms.filter((m) => m.uid === moi), lui: ms.filter((m) => m.uid !== moi) };
       const vide = new Set("avec dans pour que qui est une des les pas mais plus tout tous elle nous vous ils sont aux sur par cette comme fait être avoir mon ton son mes tes ses oui non bien très aussi même quand donc alors ça cela j'ai t'es c'est n'est ne te me se de du le la un en et à au ce on je tu il y a si".split(" "));
       const mots = (l) => { const c = {}; l.forEach((m) => (m.texte || "").toLowerCase().replace(/[^a-zàâäçéèêëîïôöùûüÿœ' -]/g, " ").split(/[\s']+/).forEach((w) => { if (w.length >= 4 && !vide.has(w)) c[w] = (c[w] || 0) + 1; })); return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w, n]) => w + " (" + n + ")").join(", ") || "—"; };
@@ -2961,7 +2978,7 @@ try {
     arretsDistance.forEach((a) => a()); arretsDistance = [];
     if (!code || !auth.currentUser) return s.append(creer("p", "Connecte d'abord le chat (onglet Chat).", "carte"));
     const salon = code, moi = auth.currentUser.uid, autre = membresDuo.find((u) => u !== moi);
-    if (!autre) return s.append(creer("p", "En attente de ton amour dans cet espace.", "carte"));
+    if (!autre) return s.append(creer("p", "En attente de ta moitié dans cet espace.", "carte"));
     const monFuseau = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
     publier("fuseau_" + moi, monFuseau);
     let sonFuseau = null, prochain = null;
@@ -2969,7 +2986,7 @@ try {
     const heureDe = (tz) => { try { return new Intl.DateTimeFormat("fr-FR", { timeZone: tz, hour: "2-digit", minute: "2-digit", weekday: "long" }).format(new Date()); } catch { return "—"; } };
     const decalage = (tz) => { try { const f = (z) => new Date(new Date().toLocaleString("en-US", { timeZone: z })).getTime(); return Math.round((f(tz) - f(monFuseau)) / 3600000 * 2) / 2; } catch { return 0; } };
     const peindreHorloge = () => {
-      const lui = actif.surnom || nomPartenaire || "Ton amour", d = sonFuseau ? decalage(sonFuseau) : null;
+      const lui = actif.surnom || nomPartenaire || "Ta moitié", d = sonFuseau ? decalage(sonFuseau) : null;
       horloge.replaceChildren(creer("b", "🕐 Quelle heure est-il ?"), creer("p", "Chez moi : " + heureDe(monFuseau)),
         creer("p", sonFuseau ? "Chez " + lui + " : " + heureDe(sonFuseau) : "L'heure de " + lui + " apparaîtra dès qu'il/elle ouvre cette page."),
         creer("p", d === null ? "" : d === 0 ? "Vous êtes dans le même fuseau horaire." : "Décalage : " + (d > 0 ? "+" : "") + d + " h", "petit"));
@@ -3022,7 +3039,7 @@ try {
       if (e.yt) v.yt = e.yt; else if (e.ligne) Object.assign(v, { url: e.ligne.url, titre: e.ligne.titre, ...(e.ligne.direct ? { direct: true } : {}) });
       window.jouerEnsemble(v);
       publier("ecoute", v);
-      info.textContent = e.local ? "Ton morceau du téléphone ne peut pas être envoyé : la mélodie douce joue pour vous deux." : e.yt || e.ligne ? "Invitation envoyée : « " + (e.ligne?.titre || "YouTube") + " ». L'application doit être ouverte chez ton amour." : "Invitation envoyée. Astuce : choisis d'abord un titre en ligne pour l'écouter à deux.";
+      info.textContent = e.local ? "Ton morceau du téléphone ne peut pas être envoyé : la mélodie douce joue pour vous deux." : e.yt || e.ligne ? "Invitation envoyée : « " + (e.ligne?.titre || "YouTube") + " ». L'application doit être ouverte chez ta moitié." : "Invitation envoyée. Astuce : choisis d'abord un titre en ligne pour l'écouter à deux.";
     }, "large");
     action("Arrêter pour nous deux", () => {
       window.arreterMusique();
@@ -3053,10 +3070,14 @@ try {
     el$("messages").replaceChildren();
     el$("deconnexion").hidden = !utilisateur;
     el$("mdp").value = "";
-    if (!utilisateur) { voir("compte"); return etat("Connecte-toi pour discuter."); }
-    let c = null;
+    let c = null, invitation = null;
+    try { invitation = localStorage.getItem("codeInvitation"); } catch {}
+    if (!utilisateur) { voir("compte"); return etat(invitation ? "💌 Ta moitié t'invite ! Crée ton compte pour la rejoindre directement." : "Connecte-toi pour discuter."); }
     try { c = localStorage.getItem(cle()); } catch {}
-    if (c) ouvrir(c); else { voir("liaison"); etat("Relie ton compte à celui de ton amour."); }
+    if (invitation) { try { localStorage.removeItem("codeInvitation"); } catch {} }
+    if (c) ouvrir(c);
+    else if (invitation) { voir("liaison"); etat("Connexion à ta moitié…"); rejoindreAvec(invitation, true); }
+    else { voir("liaison"); etat("Relie ton compte à celui de ta moitié."); }
   });
 } catch (e) {
   etat("Chat indisponible : vérifie ta connexion Internet puis recharge la page.");

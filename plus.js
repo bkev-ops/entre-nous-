@@ -6,11 +6,11 @@ window.initialiserPlus = (D) => {
 
   // ===== Défi du jour : le même pour vous deux chaque jour =====
   const DEFIS = [
-    "Envoie un compliment sincère à ton amour avant midi", "Écris trois choses que tu aimes chez lui/elle et lis-les à voix haute", "Faites un câlin de 30 secondes sans parler",
-    "Envoie une photo de ce que tu regardes en ce moment", "Dis « merci » pour une petite chose que ton amour a faite cette semaine", "Choisis une chanson pour ton amour et envoie-la avec une phrase",
+    "Envoie un compliment sincère à ta moitié avant midi", "Écris trois choses que tu aimes chez lui/elle et lis-les à voix haute", "Faites un câlin de 30 secondes sans parler",
+    "Envoie une photo de ce que tu regardes en ce moment", "Dis « merci » pour une petite chose que ta moitié a faite cette semaine", "Choisis une chanson pour ta moitié et envoie-la avec une phrase",
     "Posez-vous la question : « Qu'est-ce qui t'a fait sourire aujourd'hui ? »", "Prépare une petite surprise (un mot caché, un message au réveil)", "Appelez-vous 10 minutes sans rien faire d'autre",
     "Racontez-vous votre premier souvenir ensemble", "Envoie un vocal où tu chantes (même faux)", "Dessine un cœur et envoie-le dans le chat",
-    "Dis à ton amour une qualité que tu admires chez lui/elle", "Proposez chacun une idée de sortie pour ce week-end", "Écris un mini-poème de deux lignes avec son prénom",
+    "Dis à ta moitié une qualité que tu admires chez lui/elle", "Proposez chacun une idée de sortie pour ce week-end", "Écris un mini-poème de deux lignes avec son prénom",
     "Fais-lui un massage des mains ou des épaules (ou promets-le)", "Racontez-vous un rêve que vous avez fait récemment", "Regardez le même film ou la même série et échangez dessus",
     "Pose-lui une question que tu ne lui as jamais posée", "Envoie « je pense à toi » à un moment où il/elle ne s'y attend pas", "Cuisinez ou commandez le même plat, chacun de votre côté, et comparez",
     "Fais une liste de 5 choses que vous voulez faire ensemble cette année", "Échangez trois mots qui décrivent votre journée", "Dis-lui ce que tu aimerais qu'on fasse un jour de pluie",
@@ -132,7 +132,7 @@ window.initialiserPlus = (D) => {
     if (!dejaUtilise) {
       const pages = [
         ["💞", "Bienvenue dans Entre Nous", "Un espace privé, rien que pour vous deux : chat, appels, jeux, souvenirs."],
-        ["🔑", "Crée ton code", "Dans l'onglet Chat, crée votre code puis envoie-le à ton amour avec le bouton WhatsApp. Il le saisit, et c'est parti."],
+        ["🔑", "Crée ton code", "Dans l'onglet Chat, crée votre code puis envoie-le à ta moitié avec le bouton WhatsApp. Il le saisit, et c'est parti."],
         ["✨", "Tout est dans « Plus »", "Jeux, étude, photo du jour, défi du jour, musique à deux, le Cercle pour les amis… Tu as 7 jours d'essai de tout."]
       ];
       let i = 0;

@@ -56,13 +56,13 @@ window.etude = (D) => {
       [15, 25, 45, 60].forEach((m) => choix.append(bouton(m + " min", () => demarrer({ type: "travail", min: m, pause: m >= 45 ? 10 : 5, fin: Date.now() + m * 60000 }))));
       const perso = el("input"); perso.type = "number"; perso.min = 1; perso.max = 180; perso.placeholder = "Autre durée (minutes)"; perso.style.marginTop = "8px";
       zone.append(choix, perso, bouton("Commencer", () => { const m = Math.round(Number(perso.value)); if (m >= 1 && m <= 180) demarrer({ type: "travail", min: m, pause: 5, fin: Date.now() + m * 60000 }); }, "large clair"));
-      zone.append(bouton("📚 Étudier avec mon amour", () => {
+      zone.append(bouton("📚 Étudier avec ma moitié", () => {
         const m = Math.round(Number(perso.value)) || 25, t = Date.now();
         if (!window.etudePublier) return alert("Connecte d'abord le chat (onglet Chat).");
         window.etudePublier({ t, min: m, joue: true });
         demarrer({ type: "travail", min: m, pause: 5, fin: t + m * 60000 });
       }, "large"));
-      zone.append(el("p", "Ton amour reçoit une invitation et son minuteur démarre au même moment que le tien.", "petit"));
+      zone.append(el("p", "Ta moitié reçoit une invitation et son minuteur démarre au même moment que le tien.", "petit"));
     }
     s.append(carteStats, zone);
   });
@@ -158,7 +158,7 @@ window.etude = (D) => {
       ["⏱ La méthode Pomodoro", "Travaille 25 minutes sans téléphone, puis 5 minutes de pause. Après 4 séries, une grande pause de 15 à 20 minutes."],
       ["🃏 Se tester vaut mieux que relire", "Cache la réponse et essaie de la retrouver. Les fiches de révision sont faites pour ça."],
       ["📆 Répéter à des jours différents", "Revoir demain, dans 3 jours, dans une semaine : on retient bien plus longtemps."],
-      ["🗣 Explique à voix haute", "Si tu sais l'expliquer à ton amour avec tes mots, c'est que tu as compris."],
+      ["🗣 Explique à voix haute", "Si tu sais l'expliquer à ta moitié avec tes mots, c'est que tu as compris."],
       ["😴 Dors bien avant l'examen", "Le sommeil fixe la mémoire. Une nuit complète vaut mieux qu'une nuit blanche."],
       ["💧 Bois de l'eau, bouge un peu", "5 minutes de marche entre deux séances aident à rester concentré."],
       ["📵 Un seul écran", "Mets le téléphone en mode avion pendant la séance, sauf pour le minuteur de l'appli."]
