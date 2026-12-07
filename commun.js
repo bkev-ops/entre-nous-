@@ -169,3 +169,15 @@
 
   window.MusiqueLigne = { dessiner, fermerYoutube, youtube, idYoutube: () => { try { if (window.parent !== window && window.parent.MusiqueLigne) return window.parent.MusiqueLigne.idYoutube(); } catch {} return idYt; }, memoire: () => { const p = lire("enLigne", null); return p && sur(p.url) ? p : null; }, oublier: () => noter("enLigne", null) };
 })();
+
+// Bouton de vitesse de lecture pour les messages vocaux (1×, 1,5×, 2×)
+if (typeof window.vitesseVocale !== "function") {
+  window.vitesseVocale = function (audio) {
+    var vitesses = [1, 1.5, 2], i = 0, b = document.createElement("button");
+    b.type = "button"; b.className = "vitesse"; b.textContent = "1×";
+    b.setAttribute("aria-label", "Vitesse de lecture");
+    b.style.cssText = "margin-left:6px;border:0;border-radius:12px;padding:3px 9px;font-size:12px;background:rgba(0,0,0,.1);color:inherit;cursor:pointer";
+    b.onclick = function () { i = (i + 1) % vitesses.length; audio.playbackRate = vitesses[i]; b.textContent = String(vitesses[i]).replace(".", ",") + "×"; };
+    return b;
+  };
+}

@@ -413,6 +413,18 @@
     }
     b.textContent = "Erreur (touche pour fermer) :\n" + texte;
   }
+  // Bouton de vitesse de lecture pour les messages vocaux (1×, 1,5×, 2×)
+  if (typeof window.vitesseVocale !== "function") {
+    window.vitesseVocale = function (audio) {
+      var vitesses = [1, 1.5, 2], i = 0, b = document.createElement("button");
+      b.type = "button"; b.className = "vitesse"; b.textContent = "1×";
+      b.setAttribute("aria-label", "Vitesse de lecture");
+      b.style.cssText = "margin-left:6px;border:0;border-radius:12px;padding:3px 9px;font-size:12px;background:rgba(0,0,0,.1);color:inherit;cursor:pointer";
+      b.onclick = function () { i = (i + 1) % vitesses.length; audio.playbackRate = vitesses[i]; b.textContent = String(vitesses[i]).replace(".", ",") + "×"; };
+      return b;
+    };
+  }
+  
   window.addEventListener("error", function (e) { montrer((e.message || "erreur") + (e.filename ? "\n" + e.filename.split("/").pop() + ":" + e.lineno : "")); });
   window.addEventListener("unhandledrejection", function (e) { var r = e.reason || {}; montrer((r.code ? r.code + " : " : "") + (r.message || String(r))); });
 })();
