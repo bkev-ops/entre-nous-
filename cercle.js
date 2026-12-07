@@ -21,8 +21,8 @@ function avatar(p) {
 const estAudio = (x) => typeof x === "string" && /^data:audio\/[a-z0-9]+;base64,[A-Za-z0-9+/=]+$/.test(x);
 
 // Premier appui : enregistre. Second appui : arrête et rend le son.
-function micro(bouton, recevoir, erreur) {
-  let appareil = null, occupe = false;
+function micro(bouton, recevoir, erreur, poubelle) {
+  let appareil = null, occupe = false, chrono = null;
   const repos = bouton.textContent;
   bouton.onclick = async () => {
     if (appareil) return appareil.stop();
@@ -35,13 +35,19 @@ function micro(bouton, recevoir, erreur) {
       const limite = setTimeout(() => rec.state === "recording" && rec.stop(), 60000);
       rec.ondataavailable = (e) => morceaux.push(e.data);
       rec.onstop = () => {
-        clearTimeout(limite); flux.getTracks().forEach((t) => t.stop());
-        appareil = null; bouton.textContent = repos;
+        clearTimeout(limite); clearInterval(chrono); flux.getTracks().forEach((t) => t.stop());
+        appareil = null; bouton.textContent = repos; bouton.style.background = ""; bouton.style.color = ""; if (poubelle) poubelle.hidden = true;
         const lecteur = new FileReader();
         lecteur.onload = () => { if (!rec.annule) recevoir(lecteur.result); };
         lecteur.readAsDataURL(new Blob(morceaux, { type: rec.mimeType.split(";")[0] || "audio/webm" }));
       };
-      rec.start(); appareil = rec; bouton.textContent = "⏹ Arrêter";
+      rec.start(); appareil = rec;
+      // Chrono et bouton rouge pendant l'enregistrement, comme sur WhatsApp
+      const debut = Date.now();
+      const maj = () => { const d = Math.round((Date.now() - debut) / 1000); bouton.textContent = "⏹ " + Math.floor(d / 60) + ":" + String(d % 60).padStart(2, "0"); };
+      maj(); chrono = setInterval(maj, 500);
+      bouton.style.background = "#c92a2a"; bouton.style.color = "#fff";
+      if (poubelle) { poubelle.hidden = false; poubelle.onclick = () => { rec.annule = true; rec.stop(); }; }
     } catch { erreur("Autorise le micro pour enregistrer."); }
     occupe = false;
   };
@@ -492,7 +498,9 @@ try {
         dernierAvis.set(u, Date.now());
         const d = await F.getDoc(F.doc(db, "pushCercle", u)).catch(() => null);
         if (!d?.exists()) continue;
-        fetch(urlNotif, { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + jeton, "Content-Type": "application/json" }, body: JSON.stringify({ abonnement: JSON.parse(d.data().abo), type: "message" }) }).catch(() => {});
+        const envoi = (type) => fetch(urlNotif, { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + jeton, "Content-Type": "application/json" }, body: JSON.stringify({ abonnement: JSON.parse(d.data().abo), type }) });
+        // Ancien serveur de notifications : il ne connaît pas encore le type « cercle »
+        envoi("cercle").then((r) => { if (r.status === 400) envoi("message").catch(() => {}); }).catch(() => {});
       }
     } catch { urlNotif = null; }
   }
@@ -522,7 +530,7 @@ try {
     $("fichierSalle").value = "";
     if (salle === ici) await envoyerSalle({ genre: "image", media });
   });
-  const annulerVocal = micro($("vocalSalle"), (media) => { if (media.length <= 700000) envoyerSalle({ genre: "audio", media }); }, (t) => alert(t));
+  const annulerVocal = micro($("vocalSalle"), (media) => { if (media.length <= 700000) envoyerSalle({ genre: "audio", media }); }, (t) => alert(t), $("annulerVocalSalle"));
 
   // ===== Fiches profil =====
   function fermerFiche() { $("fiche").hidden = true; $("fiche").replaceChildren(); }
@@ -601,6 +609,17 @@ try {
         choix.append(new Option("Ajouter un ami...", ""), ...amis.map((u) => new Option(nom(u), u)));
         choix.onchange = essayer(async () => { if (choix.value) await F.updateDoc(ref, { membres: [...g.membres, choix.value] }); });
         if (amis.length && g.membres.length < 10) c.append(choix);
+        rang.append(bouton("🔗 Inviter par lien", essayer(async () => {
+          const bits = crypto.getRandomValues(new Uint8Array(16));
+          const jeton = [...bits].map((x) => x.toString(16).padStart(2, "0")).join("");
+          await F.setDoc(F.doc(db, "invitations", jeton), { groupe: g.id, nom: g.nom, createur: moi, date: F.serverTimestamp() });
+          const lien = location.origin + location.pathname.replace(/[^/]*$/, "") + "cercle.html#rejoindre=" + jeton;
+          window.open("https://wa.me/?text=" + encodeURIComponent("Rejoins mon groupe « " + g.nom + " » sur Entre Nous 💕\n" + lien), "_blank", "noopener");
+        }), "clair"), bouton("🚫 Fermer les liens", essayer(async () => {
+          const r = await F.getDocs(F.query(F.collection(db, "invitations"), F.where("createur", "==", moi), F.where("groupe", "==", g.id)));
+          await Promise.all(r.docs.map((d) => F.deleteDoc(d.ref)));
+          alert(r.size ? "Les liens de ce groupe ne marchent plus." : "Aucun lien actif.");
+        }), "clair"));
         rang.append(bouton("Supprimer le groupe", essayer(async () => {
           if (!confirm("Supprimer ce groupe pour tout le monde ?")) return;
           const m = await F.getDocs(F.collection(db, "groupes", g.id, "messages"));
@@ -622,7 +641,23 @@ try {
   });
 
   // Ouvre la discussion demandée par la cloche
+  let jetonEnCours = "";
+  async function rejoindreParLien(jeton) {
+    if (jeton === jetonEnCours) return;
+    jetonEnCours = jeton;
+    history.replaceState(null, "", location.pathname);
+    try {
+      const inv = await F.getDoc(F.doc(db, "invitations", jeton));
+      if (!inv.exists()) return alert("Ce lien n'est plus valable.");
+      const { groupe, nom: n } = inv.data();
+      if (groupes.some((x) => x.id === groupe)) return alert("Tu es déjà dans ce groupe.");
+      if (!confirm("Rejoindre le groupe « " + n + " » ?")) return;
+      await F.updateDoc(F.doc(db, "groupes", groupe), { membres: F.arrayUnion(moi), invite: jeton });
+    } catch { alert("Impossible de rejoindre : le groupe est peut-être plein (10 personnes) ou le lien a été fermé."); }
+  }
   function suivreLien() {
+    const lienGroupe = location.hash.match(/^#rejoindre=([0-9a-f]{16,})$/);
+    if (lienGroupe) { afficher("groupes"); rejoindreParLien(lienGroupe[1]); return; }
     const [, genre, id] = location.hash.match(/^#(ami|groupe)=(.+)$/) || [];
     if (!genre) return;
     const cible = decodeURIComponent(id);

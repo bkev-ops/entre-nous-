@@ -10,6 +10,9 @@
 <style>
   :root { --a:#b4235a; --b:#5b1648; --fond:#fbf3f5; --texte:#2d0f22; --doux:#f6dde5; }
   :root[data-theme=nuit] { --a:#4b4ac2; --b:#171538; --fond:#f2f2fb; --texte:#171538; --doux:#e0e0f7; }
+  :root[data-theme=foret] { --a:#2f7d4f; --b:#1b4332; --fond:#f1f8f3; --texte:#12301f; --doux:#d8eddf; }
+  :root[data-theme=soleil] { --a:#d9480f; --b:#7a2e0b; --fond:#fff6ee; --texte:#3b1a08; --doux:#ffe3cf; }
+  :root[data-theme=lavande] { --a:#7048e8; --b:#3b2a7a; --fond:#f5f2fd; --texte:#251a4d; --doux:#e5dcfb; }
   :root[data-theme=ocean] { --a:#0b7285; --b:#073b4c; --fond:#eff8f9; --texte:#06303c; --doux:#d5eef1; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--fond); color:var(--texte); font:16px/1.5 system-ui,-apple-system,Roboto,sans-serif; }
@@ -87,6 +90,17 @@
   #conversation .barre input { flex:1; min-width:0; border-radius:25px; }
   .barre button { flex:none; width:48px; height:48px; padding:0; border-radius:50%; display:grid; place-items:center; }
   #vocal.enregistre { background:#c92a2a; }
+  #barreVocal { flex:1; min-width:0; display:flex; align-items:center; gap:8px; background:var(--doux); border-radius:25px; padding:0 6px 0 14px; height:48px; }
+  #barreVocal[hidden] { display:none; }
+  #barreVocal .rec { width:12px; height:12px; border-radius:50%; background:#c92a2a; animation:clignote 1s infinite; flex:none; }
+  #barreVocal.pause .rec { animation:none; opacity:.4; }
+  #barreVocal canvas { flex:1; min-width:0; height:30px; }
+  #barreVocal button { width:38px; height:38px; font-size:16px; }
+  @keyframes clignote { 50% { opacity:.2; } }
+  .points { display:flex; gap:5px; padding:12px 16px; width:fit-content; }
+  .points span { width:8px; height:8px; border-radius:50%; background:currentColor; opacity:.35; animation:saute 1.2s infinite; }
+  .points span:nth-child(2) { animation-delay:.2s; } .points span:nth-child(3) { animation-delay:.4s; }
+  @keyframes saute { 0%,60%,100% { opacity:.3; transform:none; } 30% { opacity:1; transform:translateY(-4px); } }
   .bandeau { display:flex; align-items:center; gap:8px; padding:4px 12px; background:var(--doux); font-size:13px; }
   .bandeau span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .bandeau button { background:none; color:var(--texte); }
@@ -296,6 +310,7 @@
       <input id="photoChat" type="file" accept="image/*" hidden>
       <form id="envoi" class="barre">
         <button type="button" id="envoyerPhoto" class="clair" aria-label="Envoyer une photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h4l2-3h4l2 3h4v11H4zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></button>
+        <div id="barreVocal" hidden><span class="rec" aria-hidden="true"></span><b id="chrono">0:00</b><canvas id="onde" width="140" height="30" aria-hidden="true"></canvas><button type="button" id="pauseVocal" class="clair" aria-label="Pause">⏸</button><button type="button" id="annulerVocal" class="clair" aria-label="Annuler le vocal">🗑</button></div>
         <input id="texte" aria-label="Message" placeholder="Message" maxlength="500" autocomplete="off">
         <button type="button" id="vocal" aria-label="Enregistrer un message vocal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4"/></svg></button>
         <button id="boutonEnvoi" aria-label="Envoyer" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l17 8-17 8 3-8zM7 12h14"/></svg></button>
@@ -365,6 +380,7 @@
 
 <nav id="menu" hidden></nav>
 
+<script src="langue.js"></script>
 <script src="commun.js"></script>
 <script src="cartes.js"></script>
 <script src="etude.js"></script>
@@ -525,8 +541,12 @@ $("ajoutEnvie").onsubmit = (e) => {
 
 function theme(nom) {
   document.documentElement.dataset.theme = nom;
-  $("themes").replaceChildren(...[["rose", "Rose"], ["nuit", "Nuit"], ["ocean", "Océan"], ["sombre", "Sombre"]].map(([id, texte]) =>
+  $("themes").replaceChildren(...[["rose", "Rose"], ["nuit", "Nuit"], ["ocean", "Océan"], ["foret", "Forêt"], ["soleil", "Soleil"], ["lavande", "Lavande"], ["sombre", "Sombre"]].map(([id, texte]) =>
     bouton(texte, () => { sauver("theme", id); theme(id); }, id === nom ? "actif" : "")));
+  if (!$("themeCouple")) {
+    const b = bouton("💞 Appliquer ce thème à nous deux", () => b.textContent = window.themePublier?.(document.documentElement.dataset.theme) ? "✓ Envoyé à ton amour" : "Connecte d'abord le chat", "clair");
+    b.id = "themeCouple"; $("themes").after(b);
+  }
 }
 
 const majPin = () => $("etatPin").textContent = lire("pin", null) ? "Code activé." : "Aucun code.";
@@ -1134,6 +1154,7 @@ try {
     const enBas = zone.scrollHeight - zone.scrollTop - zone.clientHeight < 80;
     let nouveau = false, jourAvant = "", position = 0;
     const gardes = new Set();
+    const dernierMien = [...docs].reverse().find((d) => d.data().uid === moi)?.id;
     const placer = (noeud) => {
       if (zone.children[position] !== noeud) zone.insertBefore(noeud, zone.children[position] || null);
       position++;
@@ -1157,6 +1178,8 @@ try {
         b.coche.textContent = attente ? "…" : lu ? "✓✓" : "✓";
         b.coche.className = lu ? "lu" : "";
         b.coche.setAttribute("aria-label", attente ? "En cours d'envoi" : lu ? "Vu" : "Envoyé");
+        // Comme sur WhatsApp : l'heure à laquelle l'autre a lu le dernier message
+        if (lu && doc.id === dernierMien) b.heure.textContent += " · vu " + new Date(luParAutre).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
       }
       b.plus.onclick = () => montrerActions(doc.id, m);
       placer(b.bulle);
@@ -1463,30 +1486,68 @@ try {
   };
 
   let enregistreur = null;
+  const iconeMicro = el$("vocal").innerHTML, iconeEnvoi = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l17 8-17 8 3-8zM7 12h14"/></svg>';
   el$("vocal").onclick = async () => {
     if (enregistreur) return enregistreur.stop();
     window.arreterMusique();
     const bouton = el$("vocal");
-    const marquer = (actif) => { bouton.classList.toggle("enregistre", actif); bouton.setAttribute("aria-label", actif ? "Arrêter et envoyer" : "Enregistrer un message vocal"); etat(actif ? "Enregistrement... touche le micro pour envoyer" : "Chat privé à deux"); };
+    let annule = false, debut = 0, cumul = 0, chrono = null, image = 0, audioCtx = null;
+    const barre = el$("barreVocal"), toile = el$("onde");
+    let enPause = false;
+    const duree = () => Math.round((cumul + (enPause ? 0 : Date.now() - debut)) / 1000);
+    const marquer = (actif) => {
+      bouton.classList.toggle("enregistre", actif);
+      bouton.innerHTML = actif ? iconeEnvoi : iconeMicro;
+      bouton.setAttribute("aria-label", actif ? "Envoyer le vocal" : "Enregistrer un message vocal");
+      barre.hidden = !actif; barre.classList.remove("pause"); el$("pauseVocal").textContent = "⏸";
+      el$("texte").hidden = el$("envoyerPhoto").hidden = actif;
+      etat(actif ? "Enregistrement en cours..." : "Chat privé à deux");
+    };
     bouton.disabled = true;
     try {
       const flux = await navigator.mediaDevices.getUserMedia({ audio: true });
       const morceaux = [], destination = code;
       enregistreur = new MediaRecorder(flux, { audioBitsPerSecond: 24000 });
-      const limite = setTimeout(() => enregistreur?.stop(), 60000);
+      const limite = setTimeout(() => enregistreur?.stop(), 120000);
       enregistreur.ondataavailable = (e) => morceaux.push(e.data);
+      // Petite onde sonore en direct, comme sur WhatsApp
+      try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const analyse = audioCtx.createAnalyser(); analyse.fftSize = 64;
+        audioCtx.createMediaStreamSource(flux).connect(analyse);
+        const donnees = new Uint8Array(analyse.frequencyBinCount), g = toile.getContext("2d"), barres = [];
+        let dernier = 0;
+        const dessiner = (t) => {
+          image = requestAnimationFrame(dessiner);
+          if (t - dernier < 80) return; dernier = t;
+          if (enregistreur?.state === "recording") { analyse.getByteFrequencyData(donnees); barres.push(Math.max(...donnees) / 255); if (barres.length > 28) barres.shift(); }
+          g.clearRect(0, 0, toile.width, toile.height); g.fillStyle = getComputedStyle(barre).color || "#b4235a";
+          barres.forEach((v, i) => { const h = 3 + v * 26; g.fillRect(i * 5, (30 - h) / 2, 3, h); });
+        };
+        image = requestAnimationFrame(dessiner);
+      } catch {}
+      el$("annulerVocal").onclick = () => { annule = true; enregistreur?.stop(); };
+      el$("pauseVocal").onclick = () => {
+        if (!enregistreur) return;
+        if (enregistreur.state === "recording") { cumul += Date.now() - debut; enPause = true; enregistreur.pause(); barre.classList.add("pause"); el$("pauseVocal").textContent = "▶"; }
+        else { debut = Date.now(); enPause = false; enregistreur.resume(); barre.classList.remove("pause"); el$("pauseVocal").textContent = "⏸"; }
+      };
       enregistreur.onstop = () => {
-        clearTimeout(limite);
+        clearTimeout(limite); clearInterval(chrono); cancelAnimationFrame(image); audioCtx?.close().catch(() => {});
         flux.getTracks().forEach((t) => t.stop());
-        const type = enregistreur.mimeType.split(";")[0] || "audio/webm";
+        const type = enregistreur.mimeType.split(";")[0] || "audio/webm", secondes = duree();
         enregistreur = null;
         marquer(false);
+        if (annule || secondes < 1) return etat(annule ? "Vocal annulé." : "Vocal trop court : garde le micro un peu plus longtemps.");
         const lecteur = new FileReader();
         lecteur.onload = () => { if (code === destination) envoyerMedia("audio", lecteur.result); };
         lecteur.readAsDataURL(new Blob(morceaux, { type }));
       };
       enregistreur.start();
+      debut = Date.now();
       marquer(true);
+      chrono = setInterval(() => { const d = duree(); el$("chrono").textContent = Math.floor(d / 60) + ":" + String(d % 60).padStart(2, "0"); }, 300);
+      el$("chrono").textContent = "0:00";
     } catch { etat("Autorise le micro pour envoyer un vocal."); }
     bouton.disabled = false;
   };
@@ -2063,6 +2124,11 @@ try {
     if (!code || enregistreur) return;
     const p = presenceAutre, quand = p?.date?.toDate();
     const ligne = p?.actif && Date.now() - quand.getTime() < 90000;
+    // Bulle « … » en bas de la conversation pendant que l'autre écrit
+    let pt = el$("pointsEcrit");
+    if (!pt) { pt = document.createElement("div"); pt.id = "pointsEcrit"; pt.className = "bulle recu points"; pt.innerHTML = "<span></span><span></span><span></span>"; pt.setAttribute("aria-label", "écrit..."); }
+    const ecrit = !!(ligne && p.ecrit);
+    if (ecrit) { const zone = el$("messages"), enBas = zone.scrollHeight - zone.scrollTop - zone.clientHeight < 80; zone.append(pt); if (enBas) zone.scrollTop = zone.scrollHeight; } else pt.remove();
     el$("etatEntete").textContent = ligne ? (p.ecrit ? "écrit..." : "en ligne")
       : quand ? "vu le " + quand.toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "Chat privé à deux";
   }
@@ -2370,6 +2436,7 @@ try {
       ajouter(payer, "p", "2. Envoie au responsable ton code d'abonné et la référence de la transaction" + (p.contact ? " : " + p.contact : "."));
       ajouter(payer, "p", "3. Il active ton abonnement après vérification (ce n'est pas instantané).");
     } else ajouter(payer, "p", "Les numéros de paiement ne sont pas encore indiqués. Contacte la personne qui t'a invité.");
+    ajouter(payer, "p", "👫 Tarif couple : 1 500 FCFA pour vous deux (30 jours) au lieu de 2 000. Envoie le code de chacun avec ton paiement.");
     if (p?.offres) ajouter(payer, "p", "💡 Offres : " + p.offres);
     ajouter(payer, "p", "Mon code d'abonné :");
     ajouter(payer, "p", moi.uid, "code");
@@ -2697,7 +2764,19 @@ try {
       localStorage.setItem(memoire, trace);
       agir(v);
     }, signaler);
+    // Thème choisi à deux : appliqué une seule fois par changement
+    const suiviTheme = F.onSnapshot(F.doc(db, "couples", salon, "partage", "theme"), (doc) => {
+      if (!doc.exists() || doc.data().par === auth.currentUser?.uid) return;
+      try {
+        const v = JSON.parse(doc.data().v), cle = "themeCouple_" + salon;
+        if (!/^[a-z]{3,10}$/.test(v.id) || localStorage.getItem(cle) === String(v.t)) return;
+        localStorage.setItem(cle, String(v.t));
+        sauver("theme", v.id); theme(v.id);
+        toast("💞 " + quiMEcrit() + " a changé le thème de votre espace");
+      } catch {}
+    }, () => {});
     arretsSignaux = [
+      suiviTheme,
       suivre("manques", () => {
         pluie();
         navigator.vibrate?.([300, 150, 300, 150, 600]);
@@ -2831,6 +2910,21 @@ try {
     peindreHorloge(); peindreRdv(); s.append(horloge, rdv);
   };
 
+  // Réponse rapide depuis la notification : envoyée dès que le chat est prêt
+  function reponseRapide(texte) {
+    let essais = 0;
+    const tenter = () => {
+      if (window.envoyer(texte)) { toast("✅ Réponse envoyée"); return; }
+      if (++essais < 40) setTimeout(tenter, 500);
+    };
+    tenter();
+  }
+  navigator.serviceWorker?.addEventListener("message", (e) => { if (typeof e.data?.reponseRapide === "string") reponseRapide(e.data.reponseRapide.slice(0, 500)); });
+  try {
+    const rep = new URLSearchParams(location.search).get("rep");
+    if (rep) { history.replaceState(null, "", location.pathname + location.hash); reponseRapide(rep.slice(0, 500)); }
+  } catch {}
+  window.themePublier = (id) => { if (!code) return false; publier("theme", { id, t: Date.now() }); return true; };
   window.etudePublier = (v) => { if (code) publier("etude", v); else return false; };
   window.dessinerEcoute = (s) => {
     const carte = creer("div", undefined, "carte"), info = creer("p", "", "petit");

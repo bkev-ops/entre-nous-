@@ -6,6 +6,7 @@
 <title>Cercle - Entre Nous</title>
 <link rel="icon" href="icone-192.png">
 <meta name="theme-color" content="#5b1648">
+<script>try{const t=JSON.parse(localStorage.getItem("theme"));if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <style>
   * { box-sizing:border-box; }
   body { margin:0; background:#fbf3f5; color:#2d0f22; font:16px/1.5 system-ui,sans-serif; }
@@ -44,6 +45,7 @@
   .cite b, .cite span { display:block; font-size:13px; }
   .bulle.repere { outline:3px solid #e6a400; }
   .zoneavatar { position:relative; display:inline-block; } .enligne { position:absolute; right:-1px; bottom:-1px; width:13px; height:13px; border-radius:50%; background:#1f9d55; border:2px solid #fff; } .enligne[hidden] { display:none; }
+  .sondage .choix-sondage { display:block; width:100%; margin-top:6px; text-align:left; color:#5b1648; }
   #apparaitre { width:auto; min-height:0; margin-right:8px; }
   .entete { flex-wrap:wrap; } .entete #titreSalle { cursor:pointer; padding:8px 0; }
   .entete .avatar { width:36px; height:36px; border:2px solid #fff5; }
@@ -80,6 +82,17 @@
   #loupe { position:fixed; inset:0; z-index:7; background:#000e; display:grid; place-items:center; } #loupe img { max-width:100%; max-height:100vh; }
   #musiqueFlottante { position:fixed; right:14px; bottom:92px; z-index:2; width:52px; height:52px; padding:0; border-radius:50%; font-size:22px; box-shadow:0 8px 20px -6px #0007; }
   label { display:block; margin-top:10px; font-weight:600; font-size:14px; }
+  :root[data-theme=sombre] { color-scheme:dark; }
+  [data-theme=sombre] body { background:#171015; color:#f7e9f0; }
+  [data-theme=sombre] .carte, [data-theme=sombre] nav, [data-theme=sombre] .feuille, [data-theme=sombre] .bulle, [data-theme=sombre] button.tuile.ajout { background:#2a1b25; color:#f7e9f0; }
+  [data-theme=sombre] .bulle.mienne { background:#b4235a; color:#fff; }
+  [data-theme=sombre] #salle, [data-theme=sombre] #fiche { background:#171015; color:#f7e9f0; }
+  [data-theme=sombre] input, [data-theme=sombre] textarea, [data-theme=sombre] select { background:#2a1b25; color:#f7e9f0; border-color:#5b3a4b; }
+  [data-theme=sombre] .clair, [data-theme=sombre] .bulle.jeu, [data-theme=sombre] #citation, [data-theme=sombre] .reactions, [data-theme=sombre] nav button.actif, [data-theme=sombre] .emojis button.choisi { background:#3a2431; color:#f7e9f0; }
+  [data-theme=sombre] nav button { color:#f7e9f0; }
+  [data-theme=sombre] .musique-ligne .resultat, [data-theme=sombre] .vitesse { background:#3a2431; color:#f7e9f0; }
+  [data-theme=sombre] .enligne { border-color:#171015; }
+  [data-theme=sombre] .bulle button.cite { background:#ffffff14; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -103,7 +116,8 @@
       <textarea id="texteStatut" maxlength="300" rows="3" placeholder="Quoi de neuf ?" aria-label="Texte du statut"></textarea>
       <div id="fonds" class="rang"></div>
       <input id="imageStatut" type="file" accept="image/*" aria-label="Photo du statut">
-      <div class="rang"><button type="button" class="clair" id="vocalStatut">🎤 Enregistrer un vocal</button><button id="envoiStatut">Publier (visible 24 h)</button></div>
+      <div class="rang"><button type="button" class="clair" id="vocalStatut">🎤 Enregistrer un vocal</button><button id="envoiStatut">Publier</button></div>
+      <label class="petit">Visible pendant <select id="dureeStatut" aria-label="Durée du statut"><option value="6">6 heures</option><option value="24" selected>24 heures</option><option value="72">3 jours</option><option value="168">7 jours</option></select></label>
       <audio id="ecouteStatut" controls hidden></audio>
     </form>
     <div id="fil"></div>
@@ -157,7 +171,7 @@
   <form id="barre">
     <input type="text" id="saisie" maxlength="500" placeholder="Message" aria-label="Message" autocomplete="off">
     <button type="button" class="clair" id="photoSalle" aria-label="Envoyer une photo">📷</button>
-    <button type="button" class="clair" id="vocalSalle" aria-label="Message vocal">🎤</button>
+    <button type="button" class="clair" id="annulerVocalSalle" aria-label="Annuler le vocal" hidden>🗑</button><button type="button" class="clair" id="vocalSalle" aria-label="Message vocal">🎤</button>
     <button aria-label="Envoyer">➤</button>
     <input type="file" id="fichierSalle" accept="image/*" hidden>
   </form>
@@ -166,6 +180,7 @@
 <div id="fiche" hidden></div>
 <div id="actions" hidden></div>
 <div id="loupe" hidden></div>
+<script src="langue.js"></script>
 <script src="commun.js"></script>
 <script type="module" src="cercle.js"></script>
 </body>

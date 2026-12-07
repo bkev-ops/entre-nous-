@@ -1,5 +1,5 @@
 const CACHE = "entre-nous-v2";
-const FICHIERS = ["./", "index.html", "cercle.html", "bienvenue.html", "cercle.js", "commun.js","cartes.js","etude.js","plus.js", "cloche.js", "effacer.js", "confidentialite.html", "manifest.json", "icone-192.png"];
+const FICHIERS = ["./", "index.html", "cercle.html", "bienvenue.html", "cercle.js", "commun.js","cartes.js","etude.js","plus.js", "langue.js", "cloche.js", "effacer.js", "confidentialite.html", "manifest.json", "icone-192.png"];
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
@@ -21,12 +21,21 @@ self.addEventListener("fetch", (e) => {
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  e.waitUntil(clients.matchAll({ type: "window" }).then((l) => l[0] ? l[0].focus() : clients.openWindow("./")));
+  const reponse = e.action === "reply" && typeof e.reply === "string" ? e.reply.trim().slice(0, 500) : "";
+  e.waitUntil(clients.matchAll({ type: "window" }).then((l) => {
+    // Réponse rapide : l'application ouverte l'envoie, sinon elle s'ouvre et l'envoie dès qu'elle est prête
+    if (reponse) {
+      if (l[0]) { l[0].postMessage({ reponseRapide: reponse }); return; }
+      return clients.openWindow("./?rep=" + encodeURIComponent(reponse));
+    }
+    return l[0] ? l[0].focus() : clients.openWindow("./");
+  }));
 });
 
 // Notification envoyée par le serveur, même application fermée
 const AVIS = {
   message: ["Nouveau message 💌", "messages"],
+  cercle: ["Nouveau message dans le Cercle 🌍", "cercle"],
   manques: ["Tu manques à quelqu'un 🥺", "manques"],
   appel: ["📞 Appel entrant : ouvre vite l'application", "appel"],
   test: ["✅ Les notifications fonctionnent", "test"]
@@ -38,6 +47,6 @@ self.addEventListener("push", (e) => {
   e.waitUntil(clients.matchAll({ type: "window" }).then((pages) => {
     // Inutile si l'application est déjà à l'écran
     if (type !== "test" && pages.some((p) => p.visibilityState === "visible" && p.focused)) return;
-    return self.registration.showNotification("Entre Nous", { body: corps, icon: "icone-192.png", tag, renotify: true, requireInteraction: type === "appel", vibrate: type === "appel" ? [600, 300, 600, 300, 600] : [200] });
+    return self.registration.showNotification("Entre Nous", { body: corps, icon: "icone-192.png", tag, renotify: true, requireInteraction: type === "appel", actions: type === "message" ? [{ action: "reply", type: "text", title: "Répondre", placeholder: "Ta réponse..." }] : [], vibrate: type === "appel" ? [600, 300, 600, 300, 600] : [200] });
   }));
 });

@@ -38,6 +38,7 @@ button.clair{background:#f4dbe4;color:#5b1648}
 <form id="activer" class="carte">
 <h2>Activer un abonnement</h2>
 <label for="code">Code d'abonné (de la personne qui en profite)</label><input id="code" required autocomplete="off">
+<label for="codeB">Code du ou de la partenaire (tarif couple : 1 500 FCFA par 30 jours pour les deux, facultatif)</label><input id="codeB" autocomplete="off">
 <label for="mois">Durée</label>
 <select id="mois"><option value="1">30 jours (1 000 FCFA)</option><option value="2">60 jours (2 000 FCFA)</option><option value="3">90 jours (3 000 FCFA)</option><option value="6">180 jours (6 000 FCFA)</option><option value="12">360 jours (12 000 FCFA)</option></select>
 <label for="nomAbonne">Nom pour te souvenir (facultatif)</label><input id="nomAbonne" maxlength="40" autocomplete="off">
@@ -154,23 +155,29 @@ try {
     const ref = $("ref").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (!u) return;
     if (ref.length < 4) return $("resultat").textContent = "Écris la référence de la transaction (4 caractères au moins).";
-    if (!confirm("As-tu bien reçu " + mois * 1000 + " FCFA ? Activer " + mois * 30 + " jours ?")) return;
+    const u2 = $("codeB").value.trim().replace(/[^A-Za-z0-9]/g, "");
+    if (u2 && u2 === u) return $("resultat").textContent = "Les deux codes sont identiques.";
+    const prix = u2 ? mois * 1500 : mois * 1000;
+    if (!confirm("As-tu bien reçu " + prix + " FCFA ? Activer " + mois * 30 + " jours" + (u2 ? " pour les DEUX personnes" : "") + " ?")) return;
     $("resultat").textContent = "Activation…";
     try {
       const fin = await F.runTransaction(db, async (t) => {
         const paiement = F.doc(db, "paiements", ref);
         const deja = await t.get(paiement);
         const actuel = await t.get(refAbo(u));
+        const actuel2 = u2 ? await t.get(refAbo(u2)) : null;
         if (deja.exists()) return null;
-        const depart = Math.max(Date.now(), actuel.exists() ? actuel.data().fin.toDate().getTime() : 0);
+        const finDe = (a) => a?.exists() ? a.data().fin.toDate().getTime() : 0;
+        const depart = Math.max(Date.now(), finDe(actuel), finDe(actuel2));
         const nouvelle = new Date(depart + mois * 30 * 86400000);
         t.set(paiement, { uid: u, mois, date: F.serverTimestamp() });
+        if (u2) t.set(refAbo(u2), { fin: F.Timestamp.fromDate(nouvelle), ...(actuel2.exists() && actuel2.data().nom ? { nom: actuel2.data().nom } : {}) });
         t.set(refAbo(u), { fin: F.Timestamp.fromDate(nouvelle), ...(nomAbonne ? { nom: nomAbonne } : actuel.exists() && actuel.data().nom ? { nom: actuel.data().nom } : {}) });
         return nouvelle;
       });
       if (!fin) return $("resultat").textContent = "⚠️ Cette référence a déjà été utilisée.";
       $("resultat").textContent = "✅ Abonnement actif jusqu'au " + quand(fin);
-      $("ref").value = ""; chargerListes();
+      $("ref").value = ""; $("codeB").value = ""; chargerListes();
     } catch (err) { echec("resultat")(err); }
   };
   const lignes = (zone, liste) => $(zone).replaceChildren(...liste);
