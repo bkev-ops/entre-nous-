@@ -9,7 +9,9 @@
   const BASE = [[[2,2],[2,3],[3,2],[3,3]], [[2,11],[2,12],[3,11],[3,12]], [[11,11],[11,12],[12,11],[12,12]], [[11,2],[11,3],[12,2],[12,3]]];
   const ZONE = [[0,0],[0,9],[9,9],[9,0]];
   const SURES = [0, 8, 13, 21, 26, 34, 39, 47];
-  const COULEURS = ["#e8261b", "#16c172", "#f5c800", "#1c9be6"], FONCE = ["#9c130b", "#0b7a45", "#b08c00", "#0b62a0"];
+  const COULEURS = ["#ff2a12", "#22de72", "#ffe100", "#2aabff"], FONCE = ["#c91200", "#14a152", "#c9b000", "#0f6fa0"];
+  const BASEC = ["#ff1a00", "#1fe070", "#ffe000", "#0d7db5"]; // grandes bases (bleu plus foncé comme sur la photo)
+  const pionSvg = (c, f) => "url(\"data:image/svg+xml," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 30'><ellipse cx='12' cy='26' rx='9.5' ry='3.6' fill='${f}'/><path d='M12 10C8 13 7 19 4.5 24.5h15C17 19 16 13 12 10z' fill='${c}' stroke='${f}' stroke-width='1.2'/><circle cx='12' cy='7' r='5.2' fill='${c}' stroke='${f}' stroke-width='1.2'/><ellipse cx='10.2' cy='5.4' rx='1.8' ry='1.3' fill='#fff' opacity='.6'/></svg>`) + "\")";
   const NOMS = ["Rouge", "Vert", "Jaune", "Bleu"], ROND = ["🔴", "🟢", "🟡", "🔵"], DES = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 
   const vide = () => [0, 1, 2, 3].map(() => [-1, -1, -1, -1]);
@@ -78,33 +80,37 @@
 
   const css = document.createElement("style");
   css.textContent = `
-  .ludoZone { max-width:520px; margin:0 auto; }
+  .ludoZone { max-width:520px; margin:0 auto; padding:10px 8px 12px; border-radius:18px; background:radial-gradient(circle at 50% 30%, #1e4fa8, #0b2563 70%); box-shadow:inset 0 0 0 2px #ffffff14; }
   .ludoSieges { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0; }
-  .ludoSiege { min-width:0; overflow:hidden; display:flex; align-items:center; gap:6px; padding:6px; border-radius:16px; background:#1b2a5a; color:#fff; border:3px solid transparent; min-height:58px; position:relative; }
-  .ludoSiege.vide { opacity:.45; } .ludoSiege.cache { visibility:hidden; }
+  .ludoSiege { min-width:0; display:flex; align-items:center; gap:0; padding:0; border-radius:14px; background:none; color:#fff; border:3px solid transparent; min-height:64px; position:relative; }
+  .ludoSiege { width:max-content; max-width:100%; justify-self:start; }
+  .ludoSiege.droite { flex-direction:row-reverse; justify-self:end; }
+  .ludoSiege.vide { opacity:.5; } .ludoSiege.cache { visibility:hidden; }
   .ludoSiege.actif { border-color:#fff; box-shadow:0 0 0 3px var(--c), 0 0 18px var(--c); animation:ludoCadre 1s infinite; }
   @keyframes ludoCadre { 50% { box-shadow:0 0 0 3px var(--c), 0 0 4px var(--c); } }
-  .ludoSiege .avatar { width:34px; height:34px; border-radius:10px; background:var(--c); display:flex; align-items:center; justify-content:center; font:800 18px system-ui,sans-serif; color:#fff; flex:none; border:2px solid #fff6; }
-  .ludoSiege .nom { flex:1; min-width:0; font:600 13px/1.2 system-ui,sans-serif; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .ludoSiege .nom small { display:block; opacity:.7; font-weight:500; }
-  .ludoSiege .de { width:40px; height:40px; border-radius:10px; background:#f6f6f6; color:#222; display:flex; align-items:center; justify-content:center; font-size:34px; line-height:1; flex:none; border:0; padding:0; min-height:0; }
-  .ludoSiege .de.pret { background:#fff; outline:3px solid #ffd43b; cursor:pointer; animation:ludoPulse .8s infinite; }
+  .ludoSiege .avatar { width:52px; height:52px; border-radius:12px; background:linear-gradient(#ffd23a,#f08a1c); display:flex; align-items:center; justify-content:center; font:800 24px system-ui,sans-serif; color:#fff; flex:none; padding:4px; box-shadow:inset 0 0 0 3px #f7b21c, inset 0 0 0 6px #7a2fa8; position:relative; z-index:1; }
+  .ludoSiege .avatar b { width:100%; height:100%; border-radius:7px; background:var(--c); display:flex; align-items:center; justify-content:center; }
+  .ludoSiege .nom { display:none; }
+  .nomBase { position:absolute; z-index:4; width:40%; text-align:center; font:800 14px/1 system-ui,sans-serif; color:#fff; text-shadow:0 1px 2px #000a, 0 0 3px #000a; pointer-events:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ludoSiege .de { width:56px; height:56px; margin:0 -8px; border-radius:14px; background:#3d3d44; color:#ccc; box-shadow:inset 0 0 0 4px #1c2b52, 0 0 0 3px #5b2f8a; display:flex; align-items:center; justify-content:center; font-size:34px; line-height:1; flex:none; border:0; padding:0; min-height:0; }
+  .ludoSiege .de.pret { background:#fff; color:#222; outline:3px solid #ffd43b; cursor:pointer; animation:ludoPulse .8s infinite; }
   .ludoSiege .de.roule { animation:ludoRoule .5s; }
   @keyframes ludoRoule { 0% { transform:rotate(0) scale(.5); } 60% { transform:rotate(360deg) scale(1.25); } 100% { transform:rotate(360deg) scale(1); } }
   .ludoSiege .prendre { min-height:34px; padding:0 10px; font-size:12px; border-radius:12px; background:var(--c); color:#fff; flex:none; }
-  .ludo { position:relative; display:grid; grid-template-columns:repeat(15,1fr); aspect-ratio:1; background:#fff; border:3px solid #1b2a5a; border-radius:6px; overflow:hidden; }
+  .ludo { position:relative; display:grid; grid-template-columns:repeat(15,1fr); aspect-ratio:1; background:#fff; border:2px solid #0a1d4d; border-radius:2px; overflow:hidden; }
   .ludo .c { position:relative; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; align-content:center; box-shadow:inset 0 0 0 .5px #b9bccb; font-size:9px; line-height:1; }
   .ludo .c.nu { box-shadow:none; }
-  .ludo .c.etoile::before { content:"★"; position:absolute; font-size:13px; color:#1b2a5a; opacity:.35; }
-  .ludo .c.siege::after { content:""; position:absolute; width:78%; height:78%; border-radius:50%; background:var(--f); box-shadow:inset 0 0 0 2px #fff4; }
-  .ludo .centre { position:absolute; left:40%; top:40%; width:20%; height:20%; background:conic-gradient(from -45deg, ${COULEURS[1]} 0 25%, ${COULEURS[2]} 25% 50%, ${COULEURS[3]} 50% 75%, ${COULEURS[0]} 75% 100%); clip-path:none; pointer-events:none; box-shadow:0 0 0 1px #1b2a5a55; }
+  .ludo .c.etoile { background:#c3cde6; }
+  .ludo .c.etoile::before { content:"★"; position:absolute; font-size:14px; color:#4f78d6; }
+  .ludo .c.siege::after { content:""; position:absolute; width:86%; height:86%; border-radius:50%; background:var(--f); }
+  .ludo .centre { position:absolute; left:40%; top:40%; width:20%; height:20%; background:conic-gradient(from -45deg, ${COULEURS[1]} 0 25%, ${COULEURS[2]} 25% 50%, ${COULEURS[3]} 50% 75%, ${COULEURS[0]} 75% 100%); clip-path:none; pointer-events:none; }
   .ludo .c.off { filter:grayscale(1) opacity(.45); }
-  .ludo .pion { position:relative; z-index:2; width:84%; height:auto; aspect-ratio:1; align-self:center; flex:none; border-radius:50%; border:2px solid var(--f); background:radial-gradient(circle at 35% 30%, #fff9 0 22%, transparent 45%), var(--c); box-shadow:0 2px 3px #0008; padding:0; min-height:0; font:800 9px system-ui,sans-serif; color:#fff; text-shadow:0 1px 1px #0008; display:flex; align-items:center; justify-content:center; cursor:default; }
-  .ludo .c.plusieurs .pion { width:46%; border-width:1px; font-size:0; }
-  .ludo .pion.bouge { cursor:pointer; animation:ludoPulse .8s infinite; outline:3px solid #fff; z-index:3; }
+  .ludo .pion { position:relative; z-index:2; width:86%; height:100%; flex:none; border:0; border-radius:0; background:var(--img) center/contain no-repeat; filter:drop-shadow(0 2px 1px #0006); padding:0; min-height:0; font:800 8px system-ui,sans-serif; color:#fff; text-shadow:0 1px 1px #000; display:flex; align-items:flex-end; justify-content:center; padding-bottom:22%; cursor:default; }
+  .ludo .c.plusieurs .pion { width:48%; height:50%; font-size:0; }
+  .ludo .pion.bouge { cursor:pointer; animation:ludoPulse .8s infinite; filter:drop-shadow(0 0 3px #fff) drop-shadow(0 0 5px #ffd43b); z-index:3; }
   @keyframes ludoPulse { 50% { transform:scale(1.18); } }
   .ludoBas { margin-top:8px; text-align:center; }
-  .ludoBas .info { background:#fff; border-radius:14px; padding:10px 12px; margin:0 0 8px; font-size:14px; }
+  .ludoBas .info { color:#222; background:#fff; border-radius:14px; padding:10px 12px; margin:0 0 8px; font-size:14px; }
   [data-theme=sombre] .ludoBas .info { background:#251a21; }
   .ludoChoix, .ludoActions { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin:6px 0; }
   .ludoChoix button { min-width:64px; }
@@ -136,19 +142,20 @@
       const regler = (y, x, fond, classe) => { const c = cellules[y + "," + x]; c.classList.remove("nu"); if (fond) c.style.background = fond; if (classe) c.classList.add(classe); return c; };
       for (let i = 0; i < 4; i++) {
         const [y0, x0] = ZONE[i];
-        for (let y = y0; y < y0 + 6; y++) for (let x = x0; x < x0 + 6; x++) { const dedans = y > y0 && y < y0 + 5 && x > x0 && x < x0 + 5; const c = regler(y, x, dedans ? "#fff" : COULEURS[i], "grise"); c.classList.add("nu"); c.dataset.s = i; }
+        for (let y = y0; y < y0 + 6; y++) for (let x = x0; x < x0 + 6; x++) { const dedans = y > y0 && y < y0 + 5 && x > x0 && x < x0 + 5; const c = regler(y, x, dedans ? "#fff" : BASEC[i], "grise"); c.classList.add("nu"); c.dataset.s = i; }
         BASE[i].forEach(([y, x]) => { const c = cellules[y + "," + x]; c.classList.add("siege", "grise"); c.style.setProperty("--f", FONCE[i]); c.dataset.s = i; });
         COULOIR[i].forEach(([y, x]) => { regler(y, x, COULEURS[i], "grise").dataset.s = i; });
         regler(ARRIVEE[i][0], ARRIVEE[i][1], COULEURS[i], "grise").dataset.s = i;
       }
-      PISTE.forEach(([y, x], a) => { const c = regler(y, x, "#fff"); if (SURES.includes(a)) c.classList.add("etoile"); const d = DEPART.indexOf(a); if (d >= 0) { c.style.background = COULEURS[d]; c.classList.add("grise"); c.dataset.s = d; } });
+      PISTE.forEach(([y, x], a) => { const c = regler(y, x, "#fff"); if (SURES.includes(a)) { c.classList.add("etoile"); c.style.background = "#c3cde6"; } const d = DEPART.indexOf(a); if (d >= 0) { c.style.background = COULEURS[d]; c.classList.add("grise"); c.dataset.s = d; } });
       const centre = document.createElement("div"); centre.className = "centre"; plateau.append(centre);
+      const labels = [0, 1, 2, 3].map((i) => { const l = document.createElement("div"); l.className = "nomBase"; const [y0, x0] = ZONE[i]; l.style.left = ((x0 + 1.5) / 15 * 100) + "%"; l.style.top = (i <= 1 ? (y0 + 0.1) / 15 * 100 : (y0 + 5.15) / 15 * 100) + "%"; plateau.append(l); return l; });
       const infoBas = document.createElement("p"); infoBas.className = "info"; infoBas.setAttribute("role", "status");
       const choix = document.createElement("div"), actions = document.createElement("div"); choix.className = "ludoChoix"; actions.className = "ludoActions";
       pied.append(infoBas, choix, actions);
       // Disposition : rouge/vert en haut, bleu/jaune en bas (comme sur un vrai plateau)
       zone.append(haut, plateau, bas, pied);
-      const panneaux = [0, 1, 3, 2].map((i) => { const d = document.createElement("div"); d.className = "ludoSiege"; return d; });
+      const panneaux = [0, 1, 3, 2].map((i) => { const d = document.createElement("div"); d.className = "ludoSiege" + (i === 1 || i === 2 ? " droite" : ""); return d; });
       haut.append(panneaux[0], panneaux[1]); bas.append(panneaux[2], panneaux[3]);
       const panneau = (i) => panneaux[[0, 1, 3, 2].indexOf(i)];
       const place = (i, k, q) => q === -1 ? BASE[i][k] : q <= 50 ? PISTE[(DEPART[i] + q) % 52] : q <= 55 ? COULOIR[i][q - 51] : ARRIVEE[i];
@@ -175,7 +182,8 @@
           if (enJeu && !present) p.classList.add("vide");
           const av = document.createElement("div"); av.className = "avatar";
           const nom = e.j[i] === moi ? "Toi" : e.j[i] ? ctx.nom(e.j[i]) : (!groupe ? "Place libre" : "Place libre");
-          av.textContent = e.j[i] ? nom.charAt(0).toUpperCase() : "?";
+          const bb = document.createElement("b"); bb.textContent = e.j[i] ? nom.charAt(0).toUpperCase() : "?"; av.append(bb);
+          if (labels[i]) labels[i].textContent = e.j[i] ? nom : "";
           const n = document.createElement("div"); n.className = "nom"; n.textContent = nom; const sm = document.createElement("small"); sm.textContent = NOMS[i]; n.append(sm);
           p.append(av, n);
           if (!occupe && groupe && mon < 0 && ((e.etat === "salon") || (enJeu && present))) p.append(bouton(enJeu ? "Remplacer" : "S'asseoir", () => {
@@ -199,7 +207,7 @@
           if (groupe && e.etat === "salon" && !e.j[i]) return;
           pions.forEach((q, k) => {
             const [y, x] = place(i, k, q), c = cellules[y + "," + x];
-            const b = document.createElement("button"); b.type = "button"; b.className = "pion"; b.style.setProperty("--c", COULEURS[i]); b.style.setProperty("--f", FONCE[i]); b.textContent = String(k + 1);
+            const b = document.createElement("button"); b.type = "button"; b.className = "pion"; b.style.setProperty("--img", pionSvg(COULEURS[i], FONCE[i])); b.style.setProperty("--c", COULEURS[i]); b.style.setProperty("--f", FONCE[i]); b.textContent = String(k + 1);
             b.setAttribute("aria-label", NOMS[i] + " pion " + (k + 1));
             if (i === idx && monTour && e.d && legal(e, i, k, e.d)) { b.classList.add("bouge"); b.onclick = () => faire("pion", k); movibles.push(k); }
             c.append(b);
