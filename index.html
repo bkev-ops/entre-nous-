@@ -446,6 +446,7 @@
 </script>
 <script src="stickers.js"></script>
 <script src="ludo.js"></script>
+<script src="cine.js"></script>
 <script src="langue.js"></script>
 <script src="commun.js"></script>
 <script src="cartes.js"></script>
@@ -822,6 +823,13 @@ outil("pfc", "Jeux", "Pierre, feuille, ciseaux", (s) => {
   else s.append(el("p", "Chargement..."));
 });
 
+outil("cine", "Jeux", "Mode ciné", (s) => {
+  s.append(el("h1", "Mode ciné"), el("p", "Propose un film : si ta moitié accepte, vous passez tous les deux en mode ciné (compte à rebours, chronomètre commun, pause et réactions en direct). Chacun regarde le film sur son téléphone."));
+  const b = el("button", "🎬 Proposer un film", "large"); b.type = "button";
+  b.onclick = () => { if (window.cineCouple) window.cineCouple.proposer(); else alert("Connecte d'abord le chat (onglet Chat)."); };
+  s.append(b);
+});
+
 outil("ludo", "Jeux", "Ludo", (s) => {
   if (window.dessinerLudo) window.dessinerLudo(s);
   else s.append(el("p", "Chargement..."));
@@ -1162,7 +1170,7 @@ outil("quidenous", "Jeux", "Qui de nous deux ?", (s) => s.append(el("p", "Charge
 outil("jour", "Jour", "Question du jour", (s) => s.append(el("p", "Chargement...")));
 const pageJeux = el("section"); pageJeux.id = "jeux"; pageJeux.hidden = true;
 pageJeux.append(el("h1", "Jeux à deux"), el("p", "Connecte le chat pour jouer en direct.", "petit"));
-[["Face à face", [["morpion", "❌", "Morpion"], ["puissance4", "🔴", "Puissance 4"], ["ludo", "🎲", "Ludo"], ["pfc", "✊", "Pierre, feuille, ciseaux"]]],
+[["Face à face", [["morpion", "❌", "Morpion"], ["puissance4", "🔴", "Puissance 4"], ["ludo", "🎲", "Ludo"], ["cine", "🎬", "Mode ciné"], ["pfc", "✊", "Pierre, feuille, ciseaux"]]],
  ["Se découvrir", [["prefere", "🤔", "Tu préfères ?"], ["quidenous", "👀", "Qui de nous deux ?"], ["quiz", "🧠", "Me connais-tu ?"]]],
  ["S'amuser", [["aov", "🎲", "Action ou Vérité"], ["defi", "🔥", "Défi couple"], ["roue", "🎡", "On fait quoi ce soir ?"], ["gages", "✍️", "Nos gages"]]]
 ].forEach(([titre, liste]) => {
@@ -1490,6 +1498,7 @@ try {
     sur(() => synchroniser(c));
     sur(() => suivreJeu());
     sur(() => suivreInvitations());
+    sur(() => { window.cineCouple?.arreter(); window.cineCouple = window.creerCine?.({ F, db, auth, mode: "couple", ref: () => F.doc(db, "couples", c, "partage", "cine"), nom: () => actif.surnom || nomPartenaire || "Ta moitié", signaler, apresProposition: () => notifier("jeu") }); window.cineCouple?.demarrer(); })
     sur(() => suivreAppels());
     F.getDoc(F.doc(db, "couples", c)).then((d) => membresDuo = d.data()?.membres || []).catch(() => {});
     sur(() => suivrePresence());

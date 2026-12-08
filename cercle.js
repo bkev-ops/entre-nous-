@@ -465,13 +465,22 @@ try {
     noeud.classList.toggle("avecReaction", !!choix.length);
   }
 
+  let cineGroupe = null;
   function fermerSalle() {
+    cineGroupe?.arreter(); cineGroupe = null;
     arretSalle?.(); arretSalle = null; salle = null; arretsVotes.forEach((a) => a()); arretsVotes = [];
     annulerVocal(); citer(null); fermerActions();
     $("salle").hidden = true; $("fils").replaceChildren(); $("saisie").value = "";
   }
+  function demarrerCine(infos) {
+    cineGroupe?.arreter(); cineGroupe = null;
+    if (!infos.groupe || !window.creerCine) return;
+    cineGroupe = window.creerCine({ F, db, auth, mode: "groupe", ref: () => F.doc(db, "groupes", infos.groupe, "partie", "cine"), nom: (u) => u === moi ? "Toi" : nom(u), signaler: () => alert("Action impossible pour le moment. Vérifie ta connexion."), annoncer: (t) => envoyerSalle({ texte: t }) });
+    cineGroupe.demarrer();
+  }
   function ouvrirSalle(infos) {
     fermerSalle(); salle = infos;
+    demarrerCine(infos);
     try { localStorage.setItem("salleCercle", infos.autre ? "ami=" + infos.autre : "groupe=" + infos.groupe); } catch {}
     infos.reactions = new Map();
     $("titreSalle").textContent = infos.titre;
@@ -642,7 +651,8 @@ try {
       envoyerSalle({ genre: "sondage", texte: JSON.stringify({ q, o }) });
     }, "clair");
     const ludoBouton = bouton("🎲 Ludo", () => ouvrirLudo(g), "clair");
-    return [ludoBouton, sondageBouton, ...Object.keys(jeux).map((type) => bouton(type, () => {
+    const cineBouton = bouton("🎬 Ciné", () => cineGroupe?.proposer(), "clair");
+    return [cineBouton, ludoBouton, sondageBouton, ...Object.keys(jeux).map((type) => bouton(type, () => {
       const cible = hasard(g.membres);
       envoyerSalle({ genre: "jeu", texte: "🎲 " + type + " pour " + (cible === moi ? profil.pseudo : nom(cible)) + " : " + hasard(jeux[type]) });
     }, "clair"))];
