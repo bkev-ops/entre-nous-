@@ -631,6 +631,17 @@ try {
   };
   const hasard = (t) => t[Math.floor(Math.random() * t.length)];
   // Ludo du groupe : plein écran par-dessus la discussion ; 2 à 4 joueurs, on peut remplacer quelqu'un qui part
+  function ouvrirJeuGroupe(g, creer, doc, titre) {
+    if (!creer) return alert("Jeu en cours de chargement, réessaie dans un instant.");
+    document.getElementById("ludoCercle")?.remove();
+    const fond = el("div"); fond.id = "ludoCercle";
+    fond.style.cssText = "position:fixed;inset:0;z-index:30;overflow:auto;padding:12px 12px 40px;background:" + getComputedStyle(document.body).backgroundColor;
+    const zone = el("div");
+    const dessiner = creer({ F, db, auth, mode: "groupe", ref: () => F.doc(db, "groupes", g.id, "partie", doc), nom: (u) => u === moi ? "Toi" : nom(u), signaler: () => alert("Action impossible pour le moment. Vérifie ta connexion."), annoncer: (t) => envoyerSalle({ texte: t }) });
+    fond.append(bouton("← Retour au groupe", () => { dessiner.arreter(); fond.remove(); }, "clair"), el("h2", titre + " · " + g.nom), zone);
+    document.body.append(fond);
+    dessiner(zone);
+  }
   function ouvrirLudo(g) {
     document.getElementById("ludoCercle")?.remove();
     const fond = el("div"); fond.id = "ludoCercle";
@@ -652,7 +663,8 @@ try {
     }, "clair");
     const ludoBouton = bouton("🎲 Ludo", () => ouvrirLudo(g), "clair");
     const cineBouton = bouton("🎬 Ciné", () => cineGroupe?.proposer(), "clair");
-    return [cineBouton, ludoBouton, sondageBouton, ...Object.keys(jeux).map((type) => bouton(type, () => {
+    const jeuxPlateau = [["♟️ Dames", () => window.creerDames, "dames"], ["🚢 Navale", () => window.creerNavale, "navale"], ["🗺️ Conquête", () => window.creerConquete, "conquete"], ["🧭 Aventure", () => window.creerAventure, "aventure"]].map(([t, f, d]) => bouton(t, () => ouvrirJeuGroupe(g, f(), d, t), "clair"));
+    return [cineBouton, ludoBouton, ...jeuxPlateau, sondageBouton, ...Object.keys(jeux).map((type) => bouton(type, () => {
       const cible = hasard(g.membres);
       envoyerSalle({ genre: "jeu", texte: "🎲 " + type + " pour " + (cible === moi ? profil.pseudo : nom(cible)) + " : " + hasard(jeux[type]) });
     }, "clair"))];

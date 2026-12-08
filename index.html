@@ -447,6 +447,11 @@
 <script src="stickers.js"></script>
 <script src="ludo.js"></script>
 <script src="cine.js"></script>
+<script src="jeux.js"></script>
+<script src="dames.js"></script>
+<script src="navale.js"></script>
+<script src="conquete.js"></script>
+<script src="aventure.js"></script>
 <script src="langue.js"></script>
 <script src="commun.js"></script>
 <script src="cartes.js"></script>
@@ -830,6 +835,10 @@ outil("cine", "Jeux", "Mode ciné", (s) => {
   s.append(b);
 });
 
+for (const [id, nom, fn] of [["dames", "Dames", "dessinerDames"], ["navale", "Bataille navale", "dessinerNavale"], ["conquete", "Conquête", "dessinerConquete"], ["aventure", "Aventure", "dessinerAventure"]]) {
+  outil(id, "Jeux", nom, (s) => { if (window[fn]) window[fn](s); else s.append(el("p", "Chargement...")); });
+}
+
 outil("ludo", "Jeux", "Ludo", (s) => {
   if (window.dessinerLudo) window.dessinerLudo(s);
   else s.append(el("p", "Chargement..."));
@@ -1170,7 +1179,7 @@ outil("quidenous", "Jeux", "Qui de nous deux ?", (s) => s.append(el("p", "Charge
 outil("jour", "Jour", "Question du jour", (s) => s.append(el("p", "Chargement...")));
 const pageJeux = el("section"); pageJeux.id = "jeux"; pageJeux.hidden = true;
 pageJeux.append(el("h1", "Jeux à deux"), el("p", "Connecte le chat pour jouer en direct.", "petit"));
-[["Face à face", [["morpion", "❌", "Morpion"], ["puissance4", "🔴", "Puissance 4"], ["ludo", "🎲", "Ludo"], ["cine", "🎬", "Mode ciné"], ["pfc", "✊", "Pierre, feuille, ciseaux"]]],
+[["Face à face", [["morpion", "❌", "Morpion"], ["puissance4", "🔴", "Puissance 4"], ["ludo", "🎲", "Ludo"], ["cine", "🎬", "Mode ciné"], ["dames", "♟️", "Dames"], ["navale", "🚢", "Bataille navale"], ["conquete", "🗺️", "Conquête"], ["aventure", "🧭", "Aventure"], ["pfc", "✊", "Pierre, feuille, ciseaux"]]],
  ["Se découvrir", [["prefere", "🤔", "Tu préfères ?"], ["quidenous", "👀", "Qui de nous deux ?"], ["quiz", "🧠", "Me connais-tu ?"]]],
  ["S'amuser", [["aov", "🎲", "Action ou Vérité"], ["defi", "🔥", "Défi couple"], ["roue", "🎡", "On fait quoi ce soir ?"], ["gages", "✍️", "Nos gages"]]]
 ].forEach(([titre, liste]) => {
@@ -2228,6 +2237,11 @@ try {
       t.set(ref, { v: JSON.stringify(j), par: moi });
     });
   }
+  const ctxJeu = (doc) => ({ F, db, auth, mode: "couple", ref: () => code ? F.doc(db, "couples", code, "partage", doc) : null, nom: () => actif.surnom || nomPartenaire || "Ta moitié", signaler });
+  window.dessinerDames = window.creerDames?.(ctxJeu("dames"));
+  window.dessinerNavale = window.creerNavale?.(ctxJeu("navale"));
+  window.dessinerConquete = window.creerConquete?.(ctxJeu("conquete"));
+  window.dessinerAventure = window.creerAventure?.(ctxJeu("aventure"));
   window.dessinerLudo = window.creerLudo?.({ F, db, auth, mode: "couple", ref: () => code ? F.doc(db, "couples", code, "partage", "ludo") : null, nom: () => actif.surnom || nomPartenaire || "Ta moitié", signaler });
   window.dessinerGrille = (id, s) => {
     suivi?.(); suivi = null;
@@ -2775,7 +2789,7 @@ try {
   const aboConnu = () => abo.fin !== null && abo.debut !== null;
   const abonneMoi = () => aboConnu() && Date.now() < finAcces();
   const quand = (ms) => new Date(ms).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
-  const payants = ["morpion", "puissance4", "ludo", "pfc", "prefere", "quidenous", "aov", "defi", "roue", "action", "verite"];
+  const payants = ["morpion", "puissance4", "ludo", "dames", "navale", "conquete", "aventure", "pfc", "prefere", "quidenous", "aov", "defi", "roue", "action", "verite"];
 
   function majAbo() {
     clearTimeout(expiration);
