@@ -431,6 +431,7 @@
 })();
 </script>
 <script src="stickers.js"></script>
+<script src="ludo.js"></script>
 <script src="langue.js"></script>
 <script src="commun.js"></script>
 <script src="cartes.js"></script>
@@ -766,6 +767,11 @@ outil("pfc", "Jeux", "Pierre, feuille, ciseaux", (s) => {
   else s.append(el("p", "Chargement..."));
 });
 
+outil("ludo", "Jeux", "Ludo", (s) => {
+  if (window.dessinerLudo) window.dessinerLudo(s);
+  else s.append(el("p", "Chargement..."));
+});
+
 for (const [id, nom] of [["morpion", "Morpion"], ["puissance4", "Puissance 4"]]) {
   outil(id, "Jeux", nom, (s) => {
     if (window.dessinerGrille) window.dessinerGrille(id, s);
@@ -993,7 +999,7 @@ outil("quidenous", "Jeux", "Qui de nous deux ?", (s) => s.append(el("p", "Charge
 outil("jour", "Jour", "Question du jour", (s) => s.append(el("p", "Chargement...")));
 const pageJeux = el("section"); pageJeux.id = "jeux"; pageJeux.hidden = true;
 pageJeux.append(el("h1", "Jeux à deux"), el("p", "Connecte le chat pour jouer en direct.", "petit"));
-[["Face à face", [["morpion", "❌", "Morpion"], ["puissance4", "🔴", "Puissance 4"], ["pfc", "✊", "Pierre, feuille, ciseaux"]]],
+[["Face à face", [["morpion", "❌", "Morpion"], ["puissance4", "🔴", "Puissance 4"], ["ludo", "🎲", "Ludo"], ["pfc", "✊", "Pierre, feuille, ciseaux"]]],
  ["Se découvrir", [["prefere", "🤔", "Tu préfères ?"], ["quidenous", "👀", "Qui de nous deux ?"], ["quiz", "🧠", "Me connais-tu ?"]]],
  ["S'amuser", [["aov", "🎲", "Action ou Vérité"], ["defi", "🔥", "Défi couple"], ["roue", "🎡", "On fait quoi ce soir ?"], ["gages", "✍️", "Nos gages"]]]
 ].forEach(([titre, liste]) => {
@@ -1976,6 +1982,7 @@ try {
       t.set(ref, { v: JSON.stringify(j), par: moi });
     });
   }
+  window.dessinerLudo = window.creerLudo?.({ F, db, auth, code: () => code, signaler });
   window.dessinerGrille = (id, s) => {
     suivi?.(); suivi = null;
     const info = document.createElement("p"); info.className = "carte"; info.setAttribute("role", "status");
@@ -2503,7 +2510,7 @@ try {
   const aboConnu = () => abo.fin !== null && abo.debut !== null;
   const abonneMoi = () => aboConnu() && Date.now() < finAcces();
   const quand = (ms) => new Date(ms).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
-  const payants = ["morpion", "puissance4", "pfc", "prefere", "quidenous", "aov", "defi", "roue", "action", "verite"];
+  const payants = ["morpion", "puissance4", "ludo", "pfc", "prefere", "quidenous", "aov", "defi", "roue", "action", "verite"];
 
   function majAbo() {
     clearTimeout(expiration);
