@@ -1,0 +1,110 @@
+// Points, niveaux et succès : chacun garde son propre compteur (document « points_<uid> »), le couple voit les deux.
+(function () {
+  const BADGES = [
+    ["premiere", "🎮", "Première partie", "Joue une partie", (s) => s.parties >= 1],
+    ["vainqueur", "🥇", "Première victoire", "Gagne une partie", (s) => s.victoires >= 1],
+    ["dix", "🔟", "Habitué(e)", "Joue 10 parties", (s) => s.parties >= 10],
+    ["champion", "🏆", "Champion(ne)", "Gagne 10 parties", (s) => s.victoires >= 10],
+    ["touche", "🧩", "Touche-à-tout", "Essaie 5 jeux différents", (s) => Object.keys(s.jeux).length >= 5],
+    ["marathon", "🔥", "Marathon", "Joue 5 parties en un jour", (s) => s.jourMax >= 5],
+    ["cine", "🎬", "Cinéphile", "Regarde un film ensemble", (s) => s.films >= 1],
+    ["explorateur", "🧭", "Explorateur", "Termine une aventure", (s) => s.aventures >= 1],
+    ["fidele", "💖", "Fidèle", "Joue 3 jours différents", (s) => s.jours >= 3]
+  ];
+  const POINTS = { partie: 10, victoire: 15, film: 20, aventure: 20 };
+  const vide = () => ({ pts: 0, parties: 0, victoires: 0, films: 0, aventures: 0, jeux: {}, badges: [], jours: 0, dernierJour: "", jourN: 0, jourMax: 0 });
+  const niveau = (pts) => Math.floor(Math.sqrt(pts / 20)) + 1;
+  const NOMS_NIVEAU = ["Nouveaux", "Tourtereaux", "Complices", "Inséparables", "Âmes sœurs", "Légendes"];
+  const jourDe = () => new Date().toLocaleDateString("fr-CA");
+  function appliquer(s0, type, info) {
+    const s = JSON.parse(JSON.stringify({ ...vide(), ...s0 })); const nouveaux = [];
+    const j = jourDe(); if (s.dernierJour !== j) { s.dernierJour = j; s.jours++; s.jourN = 0; }
+    if (type === "partie") { s.parties++; s.jourN++; s.jourMax = Math.max(s.jourMax, s.jourN); s.pts += POINTS.partie; if (info?.jeu) s.jeux[info.jeu] = (s.jeux[info.jeu] || 0) + 1; if (info?.gagne) { s.victoires++; s.pts += POINTS.victoire; } }
+    else if (type === "film") { s.films++; s.pts += POINTS.film; }
+    else if (type === "aventure") { s.aventures++; s.pts += POINTS.aventure; }
+    else return { s: s0, nouveaux };
+    for (const [id, , , , ok] of BADGES) if (!s.badges.includes(id) && ok(s)) { s.badges.push(id); nouveaux.push(id); }
+    return { s, nouveaux };
+  }
+  // Note une seule fois un résultat (même si l'écran est redessiné ou l'application rouverte)
+  window.SuccesUne = (cle, type, info) => {
+    try { const k = "succesVus", vus = JSON.parse(localStorage.getItem(k) || "[]"); if (vus.includes(cle)) return; vus.push(cle); localStorage.setItem(k, JSON.stringify(vus.slice(-80))); } catch {}
+    window.Succes?.noter(type, info);
+  };
+  window.SuccesRegles = { BADGES, appliquer, vide, niveau };
+
+  const css = document.createElement("style");
+  css.textContent = `
+  #pointsCouple .sc-ligne { display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+  #pointsCouple .sc-pts { font-weight:700; } #pointsCouple .sc-barre { height:8px; border-radius:6px; background:var(--doux,#eee); overflow:hidden; margin:8px 0; }
+  #pointsCouple .sc-barre i { display:block; height:100%; background:var(--a,#b4235a); border-radius:6px; }
+  #pointsCouple .sc-badges { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; font-size:22px; } #pointsCouple .sc-badges span.off { filter:grayscale(1); opacity:.3; }
+  #succesToast { position:fixed; top:10px; left:12px; right:12px; max-width:420px; margin:0 auto; z-index:300; background:#1b1530; color:#fff; border-radius:16px; padding:12px 14px; box-shadow:0 12px 30px -8px #0009; animation:scToast .4s ease-out; font:600 15px system-ui,sans-serif; }
+  @keyframes scToast { from { transform:translateY(-30px); opacity:0; } }
+  #succesPage { position:fixed; inset:0; z-index:250; background:var(--fond,#fff); color:var(--texte,#222); overflow:auto; padding:14px 16px 60px; max-width:520px; margin:0 auto; }
+  #succesPage .sc-item { display:flex; gap:12px; align-items:center; padding:10px 0; border-bottom:1px solid var(--ligne,#eee); } #succesPage .sc-item b { display:block; }
+  #succesPage .sc-item.off { opacity:.45; } #succesPage .sc-item .ic { font-size:30px; width:40px; text-align:center; }
+  `;
+  document.head.append(css);
+  const el = (t, txt, cls) => { const x = document.createElement(t); if (txt != null) x.textContent = txt; if (cls) x.className = cls; return x; };
+
+  // opts : { F, db, auth, code: () => code|null, membres: () => [uids], nomAutre: () => texte, stats: () => {messages, serie} }
+  window.Succes = (function () {
+    let o = null, moi = vide(), autre = vide(), arrets = [], zone = null, minut = null;
+    const ref = (u) => o.F.doc(o.db, "couples", o.code(), "partage", "points_" + u);
+    const lire = (d) => { try { return d.exists() ? { ...vide(), ...JSON.parse(d.data().v) } : vide(); } catch { return vide(); } };
+    function toast(texte) { document.getElementById("succesToast")?.remove(); const t = el("div", texte); t.id = "succesToast"; document.body.append(t); navigator.vibrate?.([40, 40, 80]); setTimeout(() => t.remove(), 4200); }
+    function carte() {
+      const accueil = document.getElementById("accueil"); if (!accueil) return null;
+      if (!zone || !zone.isConnected) { zone = el("div", null, "carte"); zone.id = "pointsCouple"; const ref = document.getElementById("defiJour"); ref ? ref.before(zone) : accueil.append(zone); }
+      return zone;
+    }
+    function peindre() {
+      const z = carte(); if (!z || !o) return;
+      z.hidden = !o.code();
+      const tot = moi.pts + autre.pts, niv = niveau(tot), base = 20 * (niv - 1) * (niv - 1), prochain = 20 * niv * niv;
+      const st = o.stats?.() || {};
+      z.replaceChildren();
+      const l1 = el("div", null, "sc-ligne"); l1.append(el("b", "🏆 Niveau " + niv + " · " + NOMS_NIVEAU[Math.min(NOMS_NIVEAU.length - 1, niv - 1)]), el("span", tot + " pts", "sc-pts"));
+      const barre = el("div", null, "sc-barre"); const i = el("i"); i.style.width = Math.min(100, Math.round((tot - base) / (prochain - base) * 100)) + "%"; barre.append(i);
+      const l2 = el("div", "Toi : " + moi.pts + " pts · " + (o.nomAutre?.() || "Ta moitié") + " : " + autre.pts + " pts", "petit");
+      const resume = [];
+      if (st.messages != null) resume.push("💬 " + st.messages + " message" + (st.messages > 1 ? "s" : "") + " aujourd'hui");
+      resume.push("🎮 " + moi.jourN + (moi.dernierJour === jourDe() ? "" : "") + " partie(s) jouée(s) par toi aujourd'hui");
+      if (st.serie > 1) resume.push("🔥 " + st.serie + " jours de suite");
+      const l3 = el("div", resume.join(" · "), "petit"); l3.style.marginTop = "6px";
+      const bd = el("div", null, "sc-badges"); BADGES.forEach(([id, ic, t]) => { const s = el("span", ic); s.title = t; if (!moi.badges.includes(id)) s.className = "off"; bd.append(s); });
+      const b = el("button", "Voir tous les succès (" + moi.badges.length + "/" + BADGES.length + ")", "clair"); b.type = "button"; b.style.marginTop = "10px"; b.onclick = page;
+      z.append(l1, barre, l2, l3, bd, b);
+    }
+    function page() {
+      document.getElementById("succesPage")?.remove();
+      const p = el("div"); p.id = "succesPage";
+      const r = el("button", "← Retour", "clair"); r.type = "button"; r.onclick = () => p.remove();
+      p.append(r, el("h1", "🏆 Succès"), el("p", "Joue, regarde des films, termine des aventures : chaque action rapporte des points. Tes points : " + moi.pts + ".", "petit"));
+      BADGES.forEach(([id, ic, t, d]) => { const ok = moi.badges.includes(id), x = el("div", null, "sc-item" + (ok ? "" : " off")); const m = el("div"); m.append(el("b", t), el("span", d + (ok ? " ✅" : ""), "petit")); x.append(el("span", ic, "ic"), m); p.append(x); });
+      document.body.append(p);
+    }
+    let attente = null;
+    async function publier() {
+      clearTimeout(attente);
+      attente = setTimeout(() => { try { if (o?.code()) o.F.setDoc(ref(o.auth.currentUser.uid), { v: JSON.stringify(moi), par: o.auth.currentUser.uid }).catch(() => {}); } catch {} }, 400);
+    }
+    return {
+      demarrer(opts) {
+        this.arreter(); o = opts; const u = o.auth.currentUser?.uid; if (!u || !o.code()) return;
+        arrets.push(o.F.onSnapshot(ref(u), (d) => { moi = lire(d); peindre(); }, () => {}));
+        const a = (o.membres?.() || []).find((x) => x !== u); if (a) arrets.push(o.F.onSnapshot(ref(a), (d) => { autre = lire(d); peindre(); }, () => {}));
+        peindre(); minut = setInterval(peindre, 60000);
+      },
+      arreter() { arrets.forEach((f) => f()); arrets = []; clearInterval(minut); zone?.remove(); zone = null; moi = vide(); autre = vide(); },
+      rafraichir() { peindre(); },
+      noter(type, info) {
+        if (!o?.code()) return;
+        const { s, nouveaux } = appliquer(moi, type, info); moi = s; publier(); peindre();
+        nouveaux.forEach((id, k) => { const b = BADGES.find((x) => x[0] === id); setTimeout(() => toast("🎉 Succès débloqué : " + b[1] + " " + b[2]), k * 4300); });
+      },
+      page
+    };
+  })();
+})();

@@ -166,6 +166,7 @@
       suivi = F.onSnapshot(ctx.ref(), (doc) => {
         const e = lirePartie(doc, ctx.mode), moi = auth.currentUser?.uid;
         const mon = e.j.indexOf(moi), groupe = e.mode === "groupe", enJeu = e.etat === "jeu";
+        if (e.etat === "fin" && mon >= 0) window.SuccesUne?.("ludo:" + e.mode + ":" + e.n + ":" + moi, "partie", { jeu: "ludo", gagne: e.gagne === mon });
         const monTour = enJeu && mon >= 0 && e.t === mon || (enJeu && mon < 0 && !groupe && ((!e.j[0] && e.t === 0) || (e.j[0] && !e.j[2] && e.t === 2)));
         const idx = mon >= 0 ? mon : (!groupe ? (!e.j[0] ? 0 : 2) : -1);
         // Les couleurs qui ne jouent pas sont grisées

@@ -448,6 +448,7 @@
 <script src="stickers.js"></script>
 <script src="ludo.js"></script>
 <script src="cine.js"></script>
+<script src="succes.js"></script>
 <script src="jeux.js"></script>
 <script src="dames.js"></script>
 <script src="navale.js"></script>
@@ -1508,7 +1509,7 @@ try {
     sur(() => synchroniser(c));
     sur(() => suivreJeu());
     sur(() => suivreInvitations());
-    sur(() => { window.cineCouple?.arreter(); window.cineCouple = window.creerCine?.({ F, db, auth, mode: "couple", ref: () => F.doc(db, "couples", c, "partage", "cine"), nom: () => actif.surnom || nomPartenaire || "Ta moitié", signaler, apresProposition: () => notifier("jeu") }); window.cineCouple?.demarrer(); })
+    sur(() => { window.cineCouple?.arreter(); window.cineCouple = window.creerCine?.({ F, db, auth, mode: "couple", ref: () => F.doc(db, "couples", c, "partage", "cine"), nom: () => actif.surnom || nomPartenaire || "Ta moitié", signaler, apresProposition: () => notifier("jeu") }); window.cineCouple?.demarrer(); window.Succes?.demarrer({ F, db, auth, code: () => code, membres: () => membresDuo, nomAutre: () => actif.surnom || nomPartenaire || "Ta moitié", stats: () => window.statsJour || {} }); })
     sur(() => suivreAppels());
     F.getDoc(F.doc(db, "couples", c)).then((d) => membresDuo = d.data()?.membres || []).catch(() => {});
     sur(() => suivrePresence());
@@ -1580,6 +1581,9 @@ try {
     const carte = el$("serie");
     carte.hidden = n < 2;
     carte.textContent = "🔥 " + n + " jours de suite où vous vous écrivez tous les deux";
+    const aujourdhui = jourDe(new Date());
+    window.statsJour = { serie: n, messages: docs.filter((d) => { const m = d.data({ serverTimestamps: "estimate" }); return m.genre !== "jeu" && m.date && jourDe(m.date.toDate()) === aujourdhui; }).length };
+    window.Succes?.rafraichir();
   }
   el$("recap").onclick = async () => {
     const p = lire("profil", null); if (!p) return;
@@ -3390,7 +3394,7 @@ el$("manques").onclick = () => {
     arretsSignaux.forEach((a) => a()); arretsSignaux = [];
     monLu = null; dejaVus = null; queueMicrotask(majNonLus);
     if (utilisateur && !document.getElementById("espaces").hidden && !document.getElementById("contenuEspaces").hidden) queueMicrotask(() => window.suivreEspaces());
-    arreter?.(); arreter = null; arretPartage?.(); arretPartage = null; suiviAov?.(); suiviAov = null; suiviDuo?.(); suiviDuo = null; arretInvitation?.(); el$("invitation").hidden = true; membresDuo = []; suivi?.(); suivi = null; el$("recherche").hidden = true; el$("grand").hidden = true; veilles.forEach((a) => a()); veilles = []; arretJeu?.(); arretJeu = null; arretPresence?.(); arretAlbum?.(); clearInterval(minuterie); presenceAutre = null;
+    arreter?.(); arreter = null; arretPartage?.(); arretPartage = null; suiviAov?.(); suiviAov = null; suiviDuo?.(); suiviDuo = null; arretInvitation?.(); window.Succes?.arreter(); el$("invitation").hidden = true; membresDuo = []; suivi?.(); suivi = null; el$("recherche").hidden = true; el$("grand").hidden = true; veilles.forEach((a) => a()); veilles = []; arretJeu?.(); arretJeu = null; arretPresence?.(); arretAlbum?.(); clearInterval(minuterie); presenceAutre = null;
     poserPhoto("i2", null); poserPhoto("initiale", null); el$("albumCommun").replaceChildren(); el$("ajoutCommun").hidden = true; el$("dessin").hidden = true;
     el$("etatCommun").textContent = "Connecte le chat pour partager des photos."; el$("etatSuppr").textContent = "Connecte d'abord le chat."; arretLecture?.(); arretLecture = null; docs = []; bulles.clear(); luParAutre = 0; dernierVu = ""; annulerReponse(); fermerActions(); el$("panneau").hidden = true; points = {};  partie = { manche: "debut", joue: [] }; resultat = null; precedent = annoncee = ""; enregistreur?.stop(); code = null;
     el$("messages").replaceChildren();

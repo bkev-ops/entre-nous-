@@ -97,6 +97,7 @@
           if (mon < 0) { const libre = e.j.findIndex((x) => !x); if (libre >= 0) faire("rejoindre", libre); }
           else if (e.j.filter(Boolean).length >= def.min && mon === e.j.findIndex(Boolean)) faire("demarrer");
         }
+        if (e.etat === "fin" && mon >= 0) window.SuccesUne?.(def.id + ":" + ctx.mode + ":" + e.n + ":" + moi, "partie", { jeu: def.id, gagne: e.gagne === mon });
         zone.replaceChildren();
         const sieges = el("div", null, "jtSieges");
         for (let i = 0; i < def.max; i++) {

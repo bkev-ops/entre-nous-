@@ -111,6 +111,7 @@
         if (e.msg) carte.append(el("p", e.msg, "avVieux"));
         carte.append(el("p", nd.t, "avTexte"));
         const celui = e.j[e.c % e.j.length], moiChoisit = celui === moi;
+        if (nd.fin === "v" && moi) window.SuccesUne?.("aventure:" + e.h + ":" + e.n + ":" + moi, "aventure");
         if (nd.fin) {
           carte.append(el("p", nd.fin === "v" ? "🏆 Aventure réussie !" : "💀 Fin de l'aventure", "avFin " + nd.fin));
           const a = el("div", null, "avChoix"); a.append(bt("Choisir une autre aventure", () => faire("retour")), bt("Rejouer cette aventure", () => faire("histoire", e.h), "clair")); carte.append(a);

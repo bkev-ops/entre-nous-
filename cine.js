@@ -107,6 +107,7 @@
         pastille = bt("🎬 Film en cours", () => { reduit = false; peindre(); }); pastille.id = "cinePastille"; document.body.append(pastille);
         clearInterval(minuteur); minuteur = null; return;
       }
+      if (e.etat === "fin") window.SuccesUne?.("cine:" + e.n + ":" + u, "film");
       dessinerSalle();
     }
     function dessinerSalle() {
