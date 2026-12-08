@@ -329,6 +329,7 @@
       <div class="bandeau" id="reponse" hidden><span id="reponseTexte"></span><button type="button" id="annulerReponse" aria-label="Annuler la réponse">✕</button></div>
       <input id="photoChat" type="file" accept="image/*" hidden>
       <form id="envoi" class="barre">
+        <button type="button" id="btnStickers" class="clair" aria-label="Autocollants">😊</button>
         <button type="button" id="envoyerPhoto" class="clair" aria-label="Envoyer une photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h4l2-3h4l2 3h4v11H4zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></button>
         <div id="barreVocal" hidden><span class="rec" aria-hidden="true"></span><b id="chrono">0:00</b><canvas id="onde" width="140" height="30" aria-hidden="true"></canvas><button type="button" id="pauseVocal" class="clair" aria-label="Pause">⏸</button><button type="button" id="annulerVocal" class="clair" aria-label="Annuler le vocal">🗑</button></div>
         <input id="texte" aria-label="Message" placeholder="Message" maxlength="500" autocomplete="off">
@@ -429,6 +430,7 @@
   window.addEventListener("unhandledrejection", function (e) { var r = e.reason || {}; montrer((r.code ? r.code + " : " : "") + (r.message || String(r))); });
 })();
 </script>
+<script src="stickers.js"></script>
 <script src="langue.js"></script>
 <script src="commun.js"></script>
 <script src="cartes.js"></script>
@@ -1181,7 +1183,7 @@ try {
     if (classe) e.className = classe;
     return e;
   };
-  const resume = (m) => m.genre === "image" ? "Photo" : m.genre === "audio" ? "Message vocal" : m.texte.slice(0, 100);
+  const resume = (m) => window.Stickers?.code(m.texte) || window.Stickers?.estMien(m) ? "Autocollant" : m.genre === "image" ? "Photo" : m.genre === "audio" ? "Message vocal" : m.texte.slice(0, 100);
 
   function annulerReponse() { reponse = ""; el$("reponse").hidden = true; }
   function fermerActions() { el$("actions").hidden = true; el$("actions").replaceChildren(); }
@@ -1206,10 +1208,12 @@ try {
 
   function creerBulle(id, m, moi) {
     const bulle = creer("div", undefined, m.uid === moi ? "bulle" : "bulle recu");
+    if (window.Stickers?.code(m.texte) || window.Stickers?.estMien(m)) bulle.classList.add("autocollant");
     if (m.reponse) bulle.append(creer("div", m.reponse, "citation"));
     if (m.genre === "image" && m.media?.startsWith("data:image/")) {
-      const i = creer("img"); i.src = m.media; i.alt = "Photo"; i.tabIndex = 0;
-      i.onclick = () => { el$("grand").querySelector("img").src = m.media; el$("grand").hidden = false; };
+      const i = creer("img"); i.src = m.media; i.alt = window.Stickers?.estMien(m) ? "Autocollant" : "Photo"; i.tabIndex = 0;
+      if (window.Stickers?.estMien(m)) i.className = "moi";
+      i.onclick = () => { if (window.Stickers?.estMien(m)) return; el$("grand").querySelector("img").src = m.media; el$("grand").hidden = false; };
       i.onkeydown = (e) => { if (e.key === "Enter") i.onclick(); };
       bulle.append(i);
     } else if (m.genre === "audio" && m.media?.startsWith("data:audio/")) {
@@ -1217,6 +1221,8 @@ try {
     }
     const texte = creer("div", "", "texte");
     if (!m.genre) bulle.append(texte);
+    const idSticker = window.Stickers?.code(m.texte);
+    if (idSticker) texte.append(window.Stickers.rendre(idSticker));
     const meta = creer("div", undefined, "meta");
     const reactions = creer("span", "", "reactions"), heure = creer("span"), coche = creer("span");
     const plus = creer("button", "⌄"); plus.type = "button"; plus.setAttribute("aria-label", "Options du message");
@@ -1248,7 +1254,7 @@ try {
       if (!bulles.has(doc.id)) { bulles.set(doc.id, creerBulle(doc.id, m, moi)); nouveau = true; }
       const b = bulles.get(doc.id);
       gardes.add(doc.id);
-      b.texte.textContent = m.texte;
+      if (!window.Stickers?.code(m.texte) && !window.Stickers?.estMien(m)) b.texte.textContent = m.texte;
       b.heure.textContent = (m.modifie ? "modifié " : "") + date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
       b.reactions.textContent = Object.values(m.reactions || {}).filter((x) => emojis.includes(x)).join("");
       if (m.uid === moi) {
@@ -1444,7 +1450,7 @@ try {
       const moi = auth.currentUser.uid, lui = actif.surnom || nomPartenaire || "Ta moitié", moiNom = lire("profil", null)?.moi || "Moi";
       const lignes = r.docs.map((d) => d.data({ serverTimestamps: "estimate" })).map((m) => {
         const quand = m.date?.toDate ? m.date.toDate().toLocaleString("fr-FR") : "";
-        const contenu = m.genre === "image" ? "[photo]" : m.genre === "audio" ? "[vocal]" : m.genre === "video" ? "[vidéo]" : m.texte || "";
+        const contenu = window.Stickers?.code(m.texte) || window.Stickers?.estMien(m) ? "[autocollant]" : m.genre === "image" ? "[photo]" : m.genre === "audio" ? "[vocal]" : m.genre === "video" ? "[vidéo]" : m.texte || "";
         return "[" + quand + "] " + (m.uid === moi ? moiNom : lui) + " : " + contenu;
       });
       const blob = new Blob(["Entre Nous : notre discussion\n\n" + lignes.join("\n") + "\n"], { type: "text/plain;charset=utf-8" });
@@ -1558,6 +1564,17 @@ try {
     notifier("message");
   }
   el$("envoyerPhoto").onclick = () => el$("photoChat").click();
+  // Autocollants : plateau au-dessus de la barre d'écriture
+  const plateauChat = window.Stickers?.plateau({
+    envoyerCode: (id) => window.envoyer("[[s:" + id + "]]", true),
+    envoyerPhoto: (url) => {
+      if (!code) return etat("Connecte d'abord le chat.");
+      suivreEnvoi(F.addDoc(F.collection(db, "couples", code, "messages"), { uid: auth.currentUser.uid, texte: "[[mine]]", genre: "image", media: url, date: F.serverTimestamp() }));
+      notifier("message");
+    }
+  });
+  if (plateauChat) { el$("envoi").before(plateauChat); el$("btnStickers").onclick = () => { plateauChat.hidden = !plateauChat.hidden; if (!plateauChat.hidden) plateauChat.rafraichir(); }; }
+
   el$("photoChat").onchange = () => {
     const fichier = el$("photoChat").files[0];
     if (!fichier) return;

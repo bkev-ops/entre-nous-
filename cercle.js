@@ -368,7 +368,7 @@ try {
     if (c) $("saisie").focus();
   }
   $("annulerCitation").onclick = () => citer(null);
-  const apercu = (m) => (m.genre === "image" ? "📷 Photo" : m.genre === "audio" ? "🎤 Vocal" : m.genre === "sondage" ? "📊 Sondage" : m.texte).slice(0, 100);
+  const apercu = (m) => (window.Stickers?.code(m.texte) || window.Stickers?.estMien(m) ? "😊 Autocollant" : m.genre === "image" ? "📷 Photo" : m.genre === "audio" ? "🎤 Vocal" : m.genre === "sondage" ? "📊 Sondage" : m.texte).slice(0, 100);
   const fermerActions = () => { $("actions").hidden = true; $("actions").replaceChildren(); };
   function agrandir(src) {
     const z = $("loupe"), i = el("img"); i.src = src; i.alt = "Photo en grand";
@@ -407,7 +407,10 @@ try {
       c.append(el("b", String(m.reponse.nom)), el("span", String(m.reponse.texte)));
       b.append(c);
     }
-    if (m.genre === "image" && estImage(m.media)) { const i = el("img"); i.src = m.media; i.alt = "Photo"; i.onclick = () => agrandir(m.media); b.append(i); }
+    const idSticker = window.Stickers?.code(m.texte);
+    if (idSticker) { b.classList.add("autocollant"); b.append(window.Stickers.rendre(idSticker)); }
+    else if (m.genre === "image" && estImage(m.media) && window.Stickers?.estMien(m)) { b.classList.add("autocollant"); const i = el("img"); i.src = m.media; i.alt = "Autocollant"; i.className = "moi"; b.append(i); }
+    else if (m.genre === "image" && estImage(m.media)) { const i = el("img"); i.src = m.media; i.alt = "Photo"; i.onclick = () => agrandir(m.media); b.append(i); }
     else if (m.genre === "audio" && estAudio(m.media)) { const a = el("audio"); a.src = m.media; a.controls = true; b.append(a, window.vitesseVocale(a)); }
     else if (m.genre === "sondage") b.append(sondage(infos, id, m));
     else b.append(el("div", m.texte));
@@ -541,6 +544,11 @@ try {
       return true;
     } catch (e) { alert("Message non envoyé" + (e?.code ? " (" + e.code + ")" : "") + ". Vérifie ta connexion puis réessaie."); return false; }
   }
+  const plateauSalle = window.Stickers?.plateau({
+    envoyerCode: (id) => envoyerSalle({ texte: "[[s:" + id + "]]" }),
+    envoyerPhoto: (url) => envoyerSalle({ texte: "[[mine]]", genre: "image", media: url })
+  });
+  if (plateauSalle) { $("barre").before(plateauSalle); $("stickSalle").onclick = () => { plateauSalle.hidden = !plateauSalle.hidden; if (!plateauSalle.hidden) plateauSalle.rafraichir(); }; }
   $("barre").onsubmit = (e) => {
     e.preventDefault();
     if (annulerVocal.actif()) return annulerVocal.envoyer();
