@@ -25,12 +25,14 @@
     { id: "chaud", icone: "😏", nom: "Complices", items: [
       ["clin", "😉", "Clin d'œil", "#ffd43b", "#e67700"], ["hmm", "😏", "Hmm...", "#ffa94d", "#d9480f"], ["rdv", "🌙", "Rendez-vous ce soir ?", "#845ef7", "#5f3dc4"],
       ["calinsoir", "🫂", "Câlin ce soir", "#f783ac", "#a61e4d"], ["massage", "💆", "Un massage ?", "#63e6be", "#087f5b"], ["manque2", "🔥", "Tu me rends fou/folle", "#ff6b6b", "#a61e4d"],
-      ["bisous", "💋", "Bisous partout", "#ff6b81", "#c2255c"], ["lit", "🛏️", "Viens près de moi", "#b197fc", "#5f3dc4"], ["diable", "😈", "Petit(e) coquin(e)", "#cc5de8", "#862e9c"]] },
-    { id: "pack1", icone: "🎭", nom: "Pack 1", image: true, items: [["lo001"], ["lo002"], ["lo003"], ["lo004"], ["lo005"], ["lo006"], ["lo007"], ["lo008"], ["lo009"], ["lo010"], ["lo011"], ["lo012"], ["lo013"], ["lo014"], ["lo015"], ["lo016"], ["lo017"], ["lo018"], ["lo019"], ["lo020"], ["lo021"], ["lo022"], ["lo023"], ["lo024"], ["lo025"], ["lo026"], ["lo027"], ["lo028"], ["lo029"], ["lo030"], ["lo031"], ["lo032"], ["lo033"], ["lo034"], ["lo035"], ["lo036"], ["lo037"], ["lo038"], ["lo039"], ["lo040"], ["lo041"], ["lo042"], ["lo043"], ["lo044"], ["lo045"], ["lo046"], ["lo047"], ["lo048"], ["lo049"], ["lo050"], ["lo051"], ["lo052"], ["lo053"], ["lo054"], ["lo055"], ["lo056"], ["lo057"], ["lo058"], ["lo059"], ["lo060"], ["lo061"], ["lo062"], ["lo063"], ["lo064"], ["lo065"], ["lo066"], ["lo067"], ["lo068"], ["lo069"], ["lo070"], ["lo071"], ["lo072"], ["lo073"], ["lo074"], ["lo075"], ["lo076"], ["lo077"], ["lo078"], ["lo079"], ["lo080"], ["lo081"], ["lo082"], ["lo083"], ["lo084"], ["lo085"], ["lo086"], ["lo087"], ["lo088"], ["lo089"], ["lo090"], ["lo091"], ["lo092"], ["lo093"], ["lo094"], ["lo095"], ["lo096"], ["lo097"], ["lo098"], ["lo099"], ["lo100"], ["lo101"], ["lo102"], ["lo103"], ["lo104"], ["lo105"], ["lo106"], ["lo107"], ["lo108"], ["lo109"], ["lo110"], ["lo111"], ["lo112"], ["lo113"], ["lo114"], ["lo115"], ["lo116"], ["lo117"], ["lo118"], ["lo119"], ["lo120"], ["lo121"], ["lo122"], ["lo123"], ["lo124"]] },
-    { id: "pack2", icone: "✨", nom: "Pack 2", image: true, items: [["vv001"], ["vv002"], ["vv003"], ["vv004"], ["vv005"], ["vv006"], ["vv007"], ["vv008"], ["vv009"], ["vv010"], ["vv011"], ["vv012"], ["vv013"], ["vv014"], ["vv015"], ["vv016"], ["vv017"], ["vv018"], ["vv019"], ["vv020"], ["vv021"], ["vv022"], ["vv023"], ["vv024"], ["vv025"], ["vv026"], ["vv027"], ["vv028"], ["vv029"], ["vv030"], ["vv031"], ["vv032"], ["vv033"], ["vv034"], ["vv035"], ["vv036"], ["vv037"], ["vv038"], ["vv039"], ["vv040"], ["vv041"], ["vv042"], ["vv043"], ["vv044"], ["vv045"], ["vv046"], ["vv047"], ["vv048"], ["vv049"], ["vv050"], ["vv051"], ["vv052"], ["vv053"], ["vv054"], ["vv055"], ["vv056"], ["vv057"], ["vv058"], ["vv059"], ["vv060"], ["vv061"], ["vv062"], ["vv063"], ["vv064"], ["vv065"], ["vv066"], ["vv067"], ["vv068"], ["vv069"], ["vv070"], ["vv071"], ["vv072"], ["vv073"], ["vv074"], ["vv075"], ["vv076"], ["vv077"], ["vv078"], ["vv079"], ["vv080"], ["vv081"], ["vv082"], ["vv083"], ["vv084"], ["vv085"], ["vv086"], ["vv087"], ["vv088"], ["vv089"], ["vv090"], ["vv091"], ["vv092"], ["vv093"], ["vv094"], ["vv095"], ["vv096"], ["vv097"], ["vv098"], ["vv099"], ["vv100"], ["vv101"], ["vv102"], ["vv103"], ["vv104"], ["vv105"], ["vv106"], ["vv107"], ["vv108"], ["vv109"], ["vv110"], ["vv111"], ["vv112"], ["vv113"], ["vv114"], ["vv115"], ["vv116"], ["vv117"], ["vv118"], ["vv119"], ["vv120"], ["vv121"], ["vv122"], ["vv123"], ["vv124"], ["vv125"], ["vv126"], ["vv127"], ["vv128"], ["vv129"], ["vv130"], ["vv131"], ["vv132"], ["vv133"], ["vv134"], ["vv135"], ["vv136"], ["vv137"], ["vv138"], ["vv139"], ["vv140"], ["vv141"], ["vv142"], ["vv143"], ["vv144"], ["vv145"], ["vv146"], ["vv147"], ["vv148"], ["vv149"], ["vv150"], ["vv151"], ["vv152"], ["vv153"], ["vv154"], ["vv155"], ["vv156"], ["vv157"], ["vv158"], ["vv159"], ["vv160"], ["vv161"], ["vv162"], ["vv163"], ["vv164"], ["vv165"], ["vv166"], ["vv167"], ["vv168"], ["vv169"], ["vv170"]] }
+      ["bisous", "💋", "Bisous partout", "#ff6b81", "#c2255c"], ["lit", "🛏️", "Viens près de moi", "#b197fc", "#5f3dc4"], ["diable", "😈", "Petit(e) coquin(e)", "#cc5de8", "#862e9c"]] }
   ];
+  // Packs d'images : un petit fichier st-XX.js par pack, chargé seulement quand on l'ouvre
+  [["lo", "LO", 124], ["vv", "VV", 170], ["mo", "Mo", 148], ["gg", "GG", 122], ["bv", "BV", 130], ["bk", "BK", 131]].forEach(([c, nom, n]) => {
+    PACKS.push({ id: "img" + c, icone: nom, nom: "Pack " + nom, image: true, code: c, items: Array.from({ length: n }, (_, i) => [c + String(i + 1).padStart(3, "0")]) });
+  });
   const index = {};
-  PACKS.forEach((p) => p.items.forEach(([id, e, l, c1, c2]) => { index[id] = p.image ? { id, img: "stickers/" + id + ".webp", l: "Autocollant" } : { id, e, l, c1, c2 }; }));
+  PACKS.forEach((p) => p.items.forEach(([id, e, l, c1, c2]) => { index[id] = p.image ? { id, img: true, l: "Autocollant" } : { id, e, l, c1, c2 }; }));
 
   const css = document.createElement("style");
   css.textContent = `
@@ -64,17 +66,18 @@
   const ecrire = (cle, v) => { try { localStorage.setItem(cle, JSON.stringify(v)); return true; } catch { return false; } };
   const turn = (id) => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 7; return (h - 3) * 1.6 + "deg"; };
 
-  // Les images des autocollants sont dans un seul fichier, chargé seulement quand on en a besoin
-  let chargement = null;
-  function donnees(fin) {
-    if (window.STICKERS_DATA) return fin();
-    if (!chargement) { chargement = []; const sc = document.createElement("script"); sc.src = "stickers-data.js"; sc.onload = () => { chargement.splice(0).forEach((f) => f()); }; sc.onerror = () => { chargement = null; }; document.head.append(sc); }
-    chargement.push(fin);
+  // Les images d'un pack sont dans un seul petit fichier st-XX.js, chargé seulement quand on en a besoin
+  const charges = {};
+  function donnees(id, fin) {
+    if (window.STICKERS_DATA && window.STICKERS_DATA[id]) return fin();
+    const c = id.slice(0, 2);
+    if (!charges[c]) { charges[c] = []; const sc = document.createElement("script"); sc.src = "st-" + c + ".js"; sc.onload = () => { charges[c].splice(0).forEach((f) => f()); }; sc.onerror = () => { delete charges[c]; }; document.head.append(sc); }
+    charges[c].push(fin);
   }
   function rendre(id) {
     const s = index[id]; if (!s) return null;
     const d = document.createElement("div"); d.className = "sticker"; d.setAttribute("role", "img"); d.setAttribute("aria-label", "Autocollant : " + s.l);
-    if (s.img) { d.classList.add("st-img"); const im = document.createElement("img"); im.alt = ""; im.decoding = "async"; donnees(() => { im.src = window.STICKERS_DATA[id]; }); d.append(im); return d; }
+    if (s.img) { d.classList.add("st-img"); const im = document.createElement("img"); im.alt = ""; im.decoding = "async"; donnees(id, () => { im.src = window.STICKERS_DATA[id]; }); d.append(im); return d; }
     d.style.setProperty("--c1", s.c1); d.style.setProperty("--c2", s.c2); d.style.setProperty("--r", turn(id));
     const e = document.createElement("span"); e.className = "st-e"; e.textContent = s.e;
     const l = document.createElement("span"); l.className = "st-l"; l.textContent = s.l;
