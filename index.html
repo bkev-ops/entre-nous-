@@ -1710,6 +1710,7 @@ try {
       const n = { ...moi, [champ]: moi[champ] === valeur ? "" : valeur, d: Date.now() };
       sauverLocal("etatMoi", n);
       publier("etat_" + auth.currentUser.uid, n);
+      if (n[champ]) notifier("humeur"); // prévenir l'autre qu'une humeur ou un statut vient de changer
       majEtat();
     };
     const rang = (items) => { const d = el("div"); d.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"; d.append(...items); return d; };
@@ -1962,7 +1963,11 @@ try {
       const r = await F.getDocs(F.collection(db, "couples", salon, "push"));
       const autre = r.docs.find((d) => d.id !== moi.uid);
       if (!autre) return;
-      await fetch(url, { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + await moi.getIdToken(), "Content-Type": "application/json" }, body: JSON.stringify({ abonnement: JSON.parse(autre.data().abo), type, ...(rythme ? { rythme } : {}) }) });
+      const envoi = (t) => fetch(url, { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + moi_jeton, "Content-Type": "application/json" }, body: JSON.stringify({ abonnement: JSON.parse(autre.data().abo), type: t, ...(rythme ? { rythme } : {}) }) });
+      const moi_jeton = await moi.getIdToken();
+      // « jeu » et « humeur » : si le serveur ne les connaît pas encore, on retombe sur un message normal
+      const r2 = await envoi(type);
+      if (!r2.ok && (type === "jeu" || type === "humeur")) await envoi("message");
     } catch {}
   }
   async function couperPush() {
@@ -2151,9 +2156,13 @@ try {
   function vider(s, zone) { zone.remove(); return s; }
 
   // ===== Invitations à jouer =====
-  let arretInvitation = null, derniereInvitation = 0;
+  let arretInvitation = null, derniereInvitation = 0, derniereAlerteJeu = 0;
   window.inviter = (id) => {
-    if (code && id !== "gages" && (abonneMoi() || !payants.includes(id))) F.setDoc(F.doc(db, "couples", code, "partage", "invitation"), { v: JSON.stringify({ jeu: id, t: Date.now() }), par: auth.currentUser.uid }).catch(() => {});
+    if (code && id !== "gages" && (abonneMoi() || !payants.includes(id))) {
+      F.setDoc(F.doc(db, "couples", code, "partage", "invitation"), { v: JSON.stringify({ jeu: id, t: Date.now() }), par: auth.currentUser.uid }).catch(() => {});
+      // L'autre est prévenu même si l'application est fermée (une seule alerte par minute)
+      if (Date.now() - derniereAlerteJeu > 60000) { derniereAlerteJeu = Date.now(); notifier("jeu"); }
+    }
   };
   function suivreInvitations() {
     arretInvitation?.();

@@ -40,6 +40,8 @@ const AVIS = {
   message: ["Nouveau message 💌", "messages"],
   cercle: ["Nouveau message dans le Cercle 🌍", "cercle"],
   manques: ["Tu manques à quelqu'un 🥺", "manques"],
+  jeu: ["🎲 Ta moitié veut jouer avec toi : ouvre l'application", "jeu"],
+  humeur: ["💭 Ta moitié a partagé son humeur ou son statut", "humeur"],
   coeur: ["Tu as reçu un battement de cœur 💓", "coeur"],
   appel: ["📞 Appel entrant : ouvre vite l'application", "appel"],
   test: ["✅ Les notifications fonctionnent", "test"]
