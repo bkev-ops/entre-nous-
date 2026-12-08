@@ -1,0 +1,78 @@
+/* Style moderne et épuré : chargé après les styles de la page, il ne change que l'apparence (aucune logique). */
+:root { --a:#b4235a; --b:#5b1648; --texte:#2d0f22; }
+:root:not(#_) {
+  --fond: color-mix(in srgb, var(--a) 3%, #f6f6f9);
+  --doux: color-mix(in srgb, var(--a) 9%, #f1f1f5);
+  --surf: #ffffff; --ligne: #e6e6ec; --recu: #ececf1; --ombre: 0 1px 2px rgba(20,20,40,.06);
+}
+:root[data-theme=sombre]:not(#_) { --fond:#111114; --doux:#26262c; --surf:#1a1a1f; --ligne:#2b2b32; --recu:#2a2a31; --texte:#f1f1f5; --ombre:none; }
+body { background:var(--fond) !important; color:var(--texte); -webkit-font-smoothing:antialiased; }
+h1, h2, .serif { font-family:inherit; letter-spacing:-.02em; }
+h1 { font-size:28px; font-weight:700; margin:6px 0 16px; } h2 { font-size:17px; font-weight:700; margin:24px 0 8px; }
+
+/* Cartes et champs */
+.carte, figure, details.rubrique, .tuiles button, .feuille { background:var(--surf); border:1px solid var(--ligne); box-shadow:var(--ombre); }
+.carte { border-radius:18px; } .carte.vide { border:0; background:none; }
+input, select, textarea { background:var(--surf); border:1px solid var(--ligne); border-radius:14px; color:inherit; }
+input:focus, select:focus, textarea:focus { outline:2px solid color-mix(in srgb, var(--a) 45%, transparent); outline-offset:0; border-color:var(--a); }
+label { font-weight:600; font-size:13px; opacity:.85; }
+
+/* Boutons */
+button, .bouton { border-radius:14px; font-weight:600; letter-spacing:0; transition:transform .12s, opacity .12s; }
+button:active { transform:scale(.97); }
+button.clair, .choix button, .clair { background:color-mix(in srgb, var(--a) 10%, var(--surf)); color:var(--a); }
+.choix button { border-radius:999px; } .choix button.actif { background:var(--a); color:#fff; }
+:root[data-theme=sombre] button.clair, :root[data-theme=sombre] .choix button:not(.actif) { background:var(--doux); color:var(--texte); }
+
+/* Accueil */
+.hero { border-radius:24px; box-shadow:0 12px 28px -16px var(--b); }
+.hero strong { font-family:inherit; font-weight:700; letter-spacing:-.03em; font-size:64px; }
+.avatars span { font-family:inherit; border-color:rgba(255,255,255,.55); }
+
+/* Barre du bas : pleine largeur, icônes sobres */
+nav { left:0; right:0; bottom:0; max-width:none; border-radius:0; padding:6px 8px calc(6px + env(safe-area-inset-bottom)); background:var(--surf); border-top:1px solid var(--ligne); box-shadow:none; }
+nav button { color:var(--texte); opacity:.55; border-radius:12px; font-weight:500; }
+nav button.actif { background:none; color:var(--a); opacity:1; font-weight:700; }
+:root[data-theme=sombre] nav button.actif { color:var(--a); }
+#musiqueFlottante { bottom:76px; right:12px; width:44px; height:44px; font-size:18px; background:var(--surf); color:var(--a); border:1px solid var(--ligne); box-shadow:0 4px 14px -6px rgba(20,20,40,.35); }
+
+/* Chat : en-tête clair, bulles nettes */
+.entete { background:var(--surf); color:var(--texte); border-bottom:1px solid var(--ligne); }
+.entete button { color:var(--texte); } .entete small { opacity:.6; }
+.rond, .entete .avatar { background:var(--doux); color:var(--a); border:0; }
+#conversation, #salle { background:var(--fond); }
+#messages .bulle, #fils .bulle:not(.jeu) { border-radius:18px 18px 4px 18px; font-size:15.5px; line-height:1.4; }
+#messages .bulle.recu, #fils .bulle:not(.mienne):not(.jeu) { background:var(--recu); color:var(--texte); border-radius:18px 18px 18px 4px; }
+#messages .bulle:not(.recu), #fils .bulle.mienne { background:var(--a); color:#fff; }
+.bulle.jeu { background:var(--doux); color:var(--a); }
+.jourSep { background:none; opacity:.55; font-weight:600; }
+.reactions { background:var(--surf); border:1px solid var(--ligne); }
+.barre, #barre { background:var(--surf); border-top:1px solid var(--ligne); padding:8px 10px calc(8px + env(safe-area-inset-bottom)); }
+#conversation .barre input, #barre input[type=text] { background:var(--doux); border:0; border-radius:22px; height:44px; }
+.barre button { width:44px; height:44px; }
+.barre button.clair, #barre button.clair { background:none; color:var(--texte); opacity:.75; }
+#barreVocal, #barreVocalSalle { background:var(--doux); }
+#panneau, #actions, #citation, .bandeau { background:var(--doux); }
+
+/* Jeux, listes, rubriques */
+.tuiles button { border-radius:18px; box-shadow:none; font-weight:600; font-size:14px; min-height:92px; }
+.tuiles span { font-size:28px; margin-bottom:2px; }
+details.rubrique { border-radius:16px; box-shadow:none; }
+.liste-outils button { border-top:1px solid var(--ligne); }
+.rubrique summary { font-weight:600; }
+.petit { opacity:.65; }
+#album figure, figure { border-radius:16px; box-shadow:none; } figure img { border-radius:10px; }
+.grille-actions button, .rapide button, .grille-bas button { border-radius:16px; }
+
+/* Cercle */
+.tuile.ajout, button.tuile.ajout { background:var(--surf); }
+.avatar { background-color:var(--b); }
+
+/* Fenêtres plein écran et cartes de jeux */
+#verrou, #fiche, #dessin { background-color:var(--fond); }
+#verrou { background:linear-gradient(160deg,var(--a),var(--b)); }
+.jtInfo, .avCarte, .avHist { border:1px solid var(--ligne); box-shadow:none; }
+@media (prefers-reduced-motion: reduce) { button { transition:none; } }
+/* Thème sombre : mêmes surfaces neutres partout */
+:root[data-theme=sombre] :is(.carte, figure, nav, input, select, textarea, details.rubrique, .tuiles button, .feuille, .toile) { background:var(--surf); }
+:root[data-theme=sombre] .bulle.recu, :root[data-theme=sombre] #fils .bulle:not(.mienne):not(.jeu) { background:var(--recu); }
