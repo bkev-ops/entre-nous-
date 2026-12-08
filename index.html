@@ -1982,7 +1982,7 @@ try {
       t.set(ref, { v: JSON.stringify(j), par: moi });
     });
   }
-  window.dessinerLudo = window.creerLudo?.({ F, db, auth, code: () => code, signaler });
+  window.dessinerLudo = window.creerLudo?.({ F, db, auth, mode: "couple", ref: () => code ? F.doc(db, "couples", code, "partage", "ludo") : null, nom: () => actif.surnom || nomPartenaire || "Ta moitié", signaler });
   window.dessinerGrille = (id, s) => {
     suivi?.(); suivi = null;
     const info = document.createElement("p"); info.className = "carte"; info.setAttribute("role", "status");

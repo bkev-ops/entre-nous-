@@ -621,6 +621,18 @@ try {
     "Action": ["Imite un membre du groupe dans un vocal", "Chante dix secondes dans un vocal", "Envoie une photo de la chose la plus drôle près de toi", "Écris un compliment pour chaque personne", "Raconte une blague", "Parle avec un accent dans un vocal"]
   };
   const hasard = (t) => t[Math.floor(Math.random() * t.length)];
+  // Ludo du groupe : plein écran par-dessus la discussion ; 2 à 4 joueurs, on peut remplacer quelqu'un qui part
+  function ouvrirLudo(g) {
+    document.getElementById("ludoCercle")?.remove();
+    const fond = el("div"); fond.id = "ludoCercle";
+    fond.style.cssText = "position:fixed;inset:0;z-index:30;overflow:auto;padding:12px 12px 40px;background:" + getComputedStyle(document.body).backgroundColor;
+    const zone = el("div");
+    const dessiner = window.creerLudo({ F, db, auth, mode: "groupe", ref: () => F.doc(db, "groupes", g.id, "partie", "ludo"), nom: (u) => u === moi ? "Toi" : nom(u), signaler: () => alert("Action impossible pour le moment. Vérifie ta connexion."), annoncer: (t) => envoyerSalle({ texte: t }) });
+    const retour = bouton("← Retour au groupe", () => { dessiner.arreter(); fond.remove(); }, "clair");
+    fond.append(retour, el("h2", "🎲 Ludo · " + g.nom), zone);
+    document.body.append(fond);
+    dessiner(zone);
+  }
   function outilsGroupe(g) {
     const sondageBouton = bouton("📊 Sondage", () => {
       const q = prompt("Ta question ?")?.trim().slice(0, 120);
@@ -629,7 +641,8 @@ try {
       if (o.length < 2) return alert("Il faut au moins 2 choix.");
       envoyerSalle({ genre: "sondage", texte: JSON.stringify({ q, o }) });
     }, "clair");
-    return [sondageBouton, ...Object.keys(jeux).map((type) => bouton(type, () => {
+    const ludoBouton = bouton("🎲 Ludo", () => ouvrirLudo(g), "clair");
+    return [ludoBouton, sondageBouton, ...Object.keys(jeux).map((type) => bouton(type, () => {
       const cible = hasard(g.membres);
       envoyerSalle({ genre: "jeu", texte: "🎲 " + type + " pour " + (cible === moi ? profil.pseudo : nom(cible)) + " : " + hasard(jeux[type]) });
     }, "clair"))];

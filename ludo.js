@@ -1,15 +1,20 @@
-// Ludo à deux : chacun 4 pions, un dé partagé, 6 pour sortir un pion, capture en tombant sur un pion adverse.
-// La partie est un petit texte JSON dans couples/{code}/partage/ludo ; chaque coup est vérifié dans une transaction.
+// Ludo : 2 joueurs (couple) ou 2 à 4 joueurs (groupe du Cercle), au tour par tour.
+// La partie est un petit texte JSON dans un document partagé ; chaque coup est vérifié dans une transaction.
 (function () {
   const PISTE = [[6,1],[6,2],[6,3],[6,4],[6,5],[5,6],[4,6],[3,6],[2,6],[1,6],[0,6],[0,7],[0,8],[1,8],[2,8],[3,8],[4,8],[5,8],[6,9],[6,10],[6,11],[6,12],[6,13],[6,14],[7,14],[8,14],[8,13],[8,12],[8,11],[8,10],[8,9],[9,8],[10,8],[11,8],[12,8],[13,8],[14,8],[14,7],[14,6],[13,6],[12,6],[11,6],[10,6],[9,6],[8,5],[8,4],[8,3],[8,2],[8,1],[8,0],[7,0],[6,0]];
-  const DEPART = [0, 26];
-  const COULOIR = [[[7,1],[7,2],[7,3],[7,4],[7,5]], [[7,13],[7,12],[7,11],[7,10],[7,9]]];
-  const ARRIVEE = [[7,6],[7,8]];
-  const BASE = [[[2,2],[2,3],[3,2],[3,3]], [[11,11],[11,12],[12,11],[12,12]]];
+  // Sièges dans le sens des aiguilles d'une montre : rouge (haut gauche), vert (haut droite), jaune (bas droite), bleu (bas gauche)
+  const DEPART = [0, 13, 26, 39];
+  const COULOIR = [[[7,1],[7,2],[7,3],[7,4],[7,5]], [[1,7],[2,7],[3,7],[4,7],[5,7]], [[7,13],[7,12],[7,11],[7,10],[7,9]], [[13,7],[12,7],[11,7],[10,7],[9,7]]];
+  const ARRIVEE = [[7,6],[6,7],[7,8],[8,7]];
+  const BASE = [[[2,2],[2,3],[3,2],[3,3]], [[2,11],[2,12],[3,11],[3,12]], [[11,11],[11,12],[12,11],[12,12]], [[11,2],[11,3],[12,2],[12,3]]];
+  const ZONE = [[0,0],[0,9],[9,9],[9,0]];
   const SURES = [0, 8, 13, 21, 26, 34, 39, 47];
-  const COULEURS = ["#e03131", "#f59f00"], TEINTES = ["#ffe3e3", "#fff3bf"], NOMS = ["🔴", "🟡"], DES = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+  const COULEURS = ["#e8261b", "#16c172", "#f5c800", "#1c9be6"], FONCE = ["#9c130b", "#0b7a45", "#b08c00", "#0b62a0"];
+  const NOMS = ["Rouge", "Vert", "Jaune", "Bleu"], ROND = ["🔴", "🟢", "🟡", "🔵"], DES = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 
-  const neuf = () => ({ j: ["", ""], p: [[-1, -1, -1, -1], [-1, -1, -1, -1]], t: 0, d: 0, der: 0, msg: "", gagne: -1, n: 0 });
+  const vide = () => [0, 1, 2, 3].map(() => [-1, -1, -1, -1]);
+  const neuf = (mode) => ({ mode, etat: mode === "couple" ? "jeu" : "salon", j: ["", "", "", ""], act: mode === "couple" ? [0, 2] : [], p: vide(), t: mode === "couple" ? 0 : -1, d: 0, dd: [0, 0, 0, 0], msg: "", gagne: -1, n: 0 });
+  const suivant = (e, s) => e.act[(e.act.indexOf(s) + 1) % e.act.length];
   // Un pion à -1 est à la base, 0 à 50 sur la piste, 51 à 55 dans le couloir, 56 à l'arrivée
   const legal = (e, i, k, d) => { const q = e.p[i][k]; return q === -1 ? d === 6 : q === 56 ? false : q + d <= 56; };
   const peutBouger = (e, i, d) => e.p[i].some((_, k) => legal(e, i, k, d));
@@ -17,138 +22,214 @@
     const q = e.p[i][k], nq = q === -1 ? 0 : q + d; let capture = false;
     e.p[i][k] = nq;
     if (nq <= 50) {
-      const a = (DEPART[i] + nq) % 52, o = 1 - i;
-      if (!SURES.includes(a)) e.p[o].forEach((r, m) => { if (r >= 0 && r <= 50 && (DEPART[o] + r) % 52 === a) { e.p[o][m] = -1; capture = true; } });
+      const a = (DEPART[i] + nq) % 52;
+      if (!SURES.includes(a)) e.act.forEach((o) => { if (o !== i) e.p[o].forEach((r, m) => { if (r >= 0 && r <= 50 && (DEPART[o] + r) % 52 === a) { e.p[o][m] = -1; capture = true; } }); });
     }
     return { capture, arrive: nq === 56 };
   }
-  // Un seul pas de la partie : renvoie l'état modifié ou null si le coup est refusé
-  function jouer(e, moi, action, k, de) {
-    if (e.gagne >= 0) return null;
-    let i = e.j.indexOf(moi);
-    if (i < 0) { if (!e.j[0]) i = 0; else if (!e.j[1]) i = 1; else return null; }
-    if (e.t !== i) return null;
-    const suite = JSON.parse(JSON.stringify(e));
-    if (!suite.j[i]) suite.j[i] = moi;
+  // Un coup : renvoie la nouvelle partie, ou null si le coup est refusé
+  function jouer(e, moi, action, arg, de) {
+    const s = JSON.parse(JSON.stringify(e)), mon = s.j.indexOf(moi), groupe = s.mode === "groupe";
+    if (action === "rejoindre") { if (!groupe || s.etat !== "salon" || mon >= 0 || !(arg >= 0 && arg < 4) || s.j[arg]) return null; s.j[arg] = moi; return s; }
+    if (action === "quitter") {
+      if (!groupe || mon < 0) return null;
+      s.j[mon] = "";
+      if (s.j.every((x) => !x)) return neuf("groupe");
+      if (s.etat === "jeu" && s.t === mon) s.d = 0;
+      return s;
+    }
+    if (action === "demarrer") {
+      if (!groupe || s.etat !== "salon" || mon < 0) return null;
+      const act = [0, 1, 2, 3].filter((i) => s.j[i]); if (act.length < 2) return null;
+      s.act = act; s.t = act[0]; s.etat = "jeu"; s.p = vide(); s.d = 0; s.dd = [0, 0, 0, 0]; s.gagne = -1; s.msg = ""; return s;
+    }
+    if (action === "remplacer") { if (!groupe || s.etat !== "jeu" || mon >= 0 || !s.act.includes(arg) || s.j[arg]) return null; s.j[arg] = moi; return s; }
+    if (action === "passer") { if (s.etat !== "jeu" || s.j[s.t]) return null; s.d = 0; s.t = suivant(s, s.t); return s; }
+    if (action === "rejouer") {
+      if (s.etat === "jeu" && groupe) return null;
+      if (!groupe) { const n = neuf("couple"); n.j = [s.j[2], "", s.j[0], ""]; return n; }
+      if (mon < 0) return null;
+      const n = neuf("groupe"); n.j = s.j.slice(); return n;
+    }
+    if (s.etat !== "jeu") return null;
+    let i = mon;
+    if (i < 0) { if (groupe) return null; i = !s.j[0] ? 0 : !s.j[2] ? 2 : -1; if (i < 0) return null; s.j[i] = moi; }
+    if (s.t !== i) return null;
     if (action === "lancer") {
-      if (suite.d) return null;
-      suite.der = de; suite.n++;
-      if (peutBouger(suite, i, de)) { suite.d = de; suite.msg = ""; } else { suite.t = 1 - i; suite.d = 0; suite.msg = "aucun"; }
-      return suite;
+      if (s.d) return null;
+      s.dd[i] = de; s.n++;
+      if (peutBouger(s, i, de)) { s.d = de; s.msg = ""; } else { s.t = suivant(s, i); s.d = 0; s.msg = "aucun"; s.msgDe = i; }
+      return s;
     }
     if (action === "pion") {
-      if (!suite.d || !legal(suite, i, k, suite.d)) return null;
-      const d = suite.d, r = appliquer(suite, i, k, d);
-      suite.d = 0; suite.msg = r.capture ? "capture" : r.arrive ? "arrive" : "";
-      if (suite.p[i].every((x) => x === 56)) suite.gagne = i;
-      else if (!(d === 6 || r.capture || r.arrive)) suite.t = 1 - i;
-      return suite;
+      if (!s.d || !legal(s, i, arg, s.d)) return null;
+      const d = s.d, r = appliquer(s, i, arg, d);
+      s.d = 0; s.msg = r.capture ? "capture" : r.arrive ? "arrive" : ""; s.msgDe = i;
+      if (s.p[i].every((x) => x === 56)) { s.gagne = i; s.etat = "fin"; }
+      else if (!(d === 6 || r.capture || r.arrive)) s.t = suivant(s, i);
+      return s;
     }
     return null;
   }
+  // Une ancienne partie (autre format) est simplement remplacée par une nouvelle
+  const lirePartie = (doc, mode) => { try { const e = doc.exists() ? JSON.parse(doc.data().v) : null; if (e && Array.isArray(e.act) && e.p?.length === 4 && e.mode === mode) return e; } catch {} return neuf(mode); };
   const des = () => 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 6);
-  window.LudoRegles = { neuf, legal, jouer, appliquer, PISTE, SURES };
+  window.LudoRegles = { neuf, legal, jouer, appliquer, suivant };
 
   const css = document.createElement("style");
   css.textContent = `
-  .ludo { display:grid; grid-template-columns:repeat(15,1fr); aspect-ratio:1; gap:1px; background:#7a4a60; padding:3px; border-radius:14px; margin:10px 0; }
-  .ludo .c { position:relative; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; align-content:center; background:#fff; border-radius:3px; font-size:9px; line-height:1; }
-  .ludo .c.v { background:transparent; } .ludo .c.s::before { content:"★"; position:absolute; font-size:11px; opacity:.28; }
-  .ludo .pion { width:80%; aspect-ratio:1; border-radius:50%; border:2px solid #fff; box-shadow:0 1px 3px #0007; padding:0; min-height:0; font:700 9px system-ui,sans-serif; color:#fff; z-index:1; cursor:default; display:flex; align-items:center; justify-content:center; }
+  .ludoZone { max-width:520px; margin:0 auto; }
+  .ludoSieges { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0; }
+  .ludoSiege { min-width:0; overflow:hidden; display:flex; align-items:center; gap:6px; padding:6px; border-radius:16px; background:#1b2a5a; color:#fff; border:3px solid transparent; min-height:58px; position:relative; }
+  .ludoSiege.vide { opacity:.45; } .ludoSiege.cache { visibility:hidden; }
+  .ludoSiege.actif { border-color:#fff; box-shadow:0 0 0 3px var(--c), 0 0 18px var(--c); animation:ludoCadre 1s infinite; }
+  @keyframes ludoCadre { 50% { box-shadow:0 0 0 3px var(--c), 0 0 4px var(--c); } }
+  .ludoSiege .avatar { width:34px; height:34px; border-radius:10px; background:var(--c); display:flex; align-items:center; justify-content:center; font:800 18px system-ui,sans-serif; color:#fff; flex:none; border:2px solid #fff6; }
+  .ludoSiege .nom { flex:1; min-width:0; font:600 13px/1.2 system-ui,sans-serif; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ludoSiege .nom small { display:block; opacity:.7; font-weight:500; }
+  .ludoSiege .de { width:40px; height:40px; border-radius:10px; background:#f6f6f6; color:#222; display:flex; align-items:center; justify-content:center; font-size:34px; line-height:1; flex:none; border:0; padding:0; min-height:0; }
+  .ludoSiege .de.pret { background:#fff; outline:3px solid #ffd43b; cursor:pointer; animation:ludoPulse .8s infinite; }
+  .ludoSiege .de.roule { animation:ludoRoule .5s; }
+  @keyframes ludoRoule { 0% { transform:rotate(0) scale(.5); } 60% { transform:rotate(360deg) scale(1.25); } 100% { transform:rotate(360deg) scale(1); } }
+  .ludoSiege .prendre { min-height:34px; padding:0 10px; font-size:12px; border-radius:12px; background:var(--c); color:#fff; flex:none; }
+  .ludo { position:relative; display:grid; grid-template-columns:repeat(15,1fr); aspect-ratio:1; background:#fff; border:3px solid #1b2a5a; border-radius:6px; overflow:hidden; }
+  .ludo .c { position:relative; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; align-content:center; box-shadow:inset 0 0 0 .5px #b9bccb; font-size:9px; line-height:1; }
+  .ludo .c.nu { box-shadow:none; }
+  .ludo .c.etoile::before { content:"★"; position:absolute; font-size:13px; color:#1b2a5a; opacity:.35; }
+  .ludo .c.siege::after { content:""; position:absolute; width:78%; height:78%; border-radius:50%; background:var(--f); box-shadow:inset 0 0 0 2px #fff4; }
+  .ludo .centre { position:absolute; left:40%; top:40%; width:20%; height:20%; background:conic-gradient(from -45deg, ${COULEURS[1]} 0 25%, ${COULEURS[2]} 25% 50%, ${COULEURS[3]} 50% 75%, ${COULEURS[0]} 75% 100%); clip-path:none; pointer-events:none; box-shadow:0 0 0 1px #1b2a5a55; }
+  .ludo .c.off { filter:grayscale(1) opacity(.45); }
+  .ludo .pion { position:relative; z-index:2; width:84%; height:auto; aspect-ratio:1; align-self:center; flex:none; border-radius:50%; border:2px solid var(--f); background:radial-gradient(circle at 35% 30%, #fff9 0 22%, transparent 45%), var(--c); box-shadow:0 2px 3px #0008; padding:0; min-height:0; font:800 9px system-ui,sans-serif; color:#fff; text-shadow:0 1px 1px #0008; display:flex; align-items:center; justify-content:center; cursor:default; }
   .ludo .c.plusieurs .pion { width:46%; border-width:1px; font-size:0; }
-  .ludo .pion.bouge { cursor:pointer; animation:ludoPulse .8s infinite; outline:3px solid #2b8a3e; }
+  .ludo .pion.bouge { cursor:pointer; animation:ludoPulse .8s infinite; outline:3px solid #fff; z-index:3; }
   @keyframes ludoPulse { 50% { transform:scale(1.18); } }
-  .ludoDe { display:flex; align-items:center; gap:12px; justify-content:center; margin:6px 0; }
-  .ludoDe .face { font-size:64px; line-height:1; }
-  .ludoDe .face.roule { animation:ludoRoule .5s; }
-  @keyframes ludoRoule { 0% { transform:rotate(0) scale(.6); } 60% { transform:rotate(360deg) scale(1.2); } 100% { transform:rotate(360deg) scale(1); } }
-  .ludoChoix { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin:6px 0; }
+  .ludoBas { margin-top:8px; text-align:center; }
+  .ludoBas .info { background:#fff; border-radius:14px; padding:10px 12px; margin:0 0 8px; font-size:14px; }
+  [data-theme=sombre] .ludoBas .info { background:#251a21; }
+  .ludoChoix, .ludoActions { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin:6px 0; }
   .ludoChoix button { min-width:64px; }
   `;
   document.head.append(css);
 
-  window.creerLudo = ({ F, db, auth, code, signaler }) => {
+  // ctx : { F, db, auth, ref: () => document partagé, mode: "couple" | "groupe", nom: (uid) => texte, signaler, annoncer?: (texte) => void }
+  window.creerLudo = (ctx) => {
+    const { F, db, auth, signaler } = ctx;
     let suivi = null;
-    async function agir(action, k) {
-      const moi = auth.currentUser.uid, ref = F.doc(db, "couples", code(), "partage", "ludo");
-      const de = action === "lancer" ? des() : 0;
+    async function agir(action, arg) {
+      const ref = ctx.ref(), moi = auth.currentUser.uid, de = action === "lancer" ? des() : 0;
       await F.runTransaction(db, async (t) => {
         const doc = await t.get(ref);
-        const e = doc.exists() ? JSON.parse(doc.data().v) : neuf();
-        const suite = jouer(e, moi, action, k, de);
+        const e = lirePartie(doc, ctx.mode);
+        const suite = jouer(e, moi, action, arg, de);
         if (suite) t.set(ref, { v: JSON.stringify(suite), par: moi });
       });
     }
-    return (s) => {
+    const dessiner = (s) => {
       suivi?.(); suivi = null;
-      const info = document.createElement("p"); info.className = "carte"; info.setAttribute("role", "status");
-      s.append(info);
-      if (!code()) return info.textContent = "Connecte-toi d'abord dans l'onglet Chat pour jouer à deux.";
-      const salon = code(), plateau = document.createElement("div"), zoneDe = document.createElement("div"), choix = document.createElement("div"), rejouer = document.createElement("button");
-      plateau.className = "ludo"; zoneDe.className = "ludoDe"; choix.className = "ludoChoix";
-      rejouer.type = "button"; rejouer.className = "large clair"; rejouer.textContent = "Nouvelle partie";
-      // Fond du plateau (fixe)
+      const zone = document.createElement("div"); zone.className = "ludoZone"; s.append(zone);
+      if (!ctx.ref()) { const p = document.createElement("p"); p.className = "carte"; p.textContent = "Connecte-toi d'abord pour jouer."; zone.append(p); return; }
+      const haut = document.createElement("div"), bas = document.createElement("div"), plateau = document.createElement("div"), pied = document.createElement("div");
+      haut.className = bas.className = "ludoSieges"; plateau.className = "ludo"; pied.className = "ludoBas";
+      // Fond du plateau (fixe) : bases, piste, couloirs, étoiles
       const cellules = {};
-      const type = Array.from({ length: 15 }, () => Array(15).fill(""));
-      PISTE.forEach(([y, x]) => type[y][x] = "t");
-      COULOIR.forEach((l, i) => l.forEach(([y, x]) => type[y][x] = "h" + i));
-      ARRIVEE.forEach(([y, x], i) => type[y][x] = "h" + i);
-      for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) type[y][x] = "b0";
-      for (let y = 9; y < 15; y++) for (let x = 9; x < 15; x++) type[y][x] = "b1";
-      for (let y = 0; y < 15; y++) for (let x = 0; x < 15; x++) {
-        const c = document.createElement("div"); c.className = "c"; const tp = type[y][x];
-        if (!tp) c.classList.add("v");
-        else if (tp[0] === "h" || tp[0] === "b") c.style.background = TEINTES[+tp[1]];
-        cellules[y + "," + x] = c; plateau.append(c);
+      for (let y = 0; y < 15; y++) for (let x = 0; x < 15; x++) { const c = document.createElement("div"); c.className = "c nu"; cellules[y + "," + x] = c; plateau.append(c); }
+      const regler = (y, x, fond, classe) => { const c = cellules[y + "," + x]; c.classList.remove("nu"); if (fond) c.style.background = fond; if (classe) c.classList.add(classe); return c; };
+      for (let i = 0; i < 4; i++) {
+        const [y0, x0] = ZONE[i];
+        for (let y = y0; y < y0 + 6; y++) for (let x = x0; x < x0 + 6; x++) { const dedans = y > y0 && y < y0 + 5 && x > x0 && x < x0 + 5; const c = regler(y, x, dedans ? "#fff" : COULEURS[i], "grise"); c.classList.add("nu"); c.dataset.s = i; }
+        BASE[i].forEach(([y, x]) => { const c = cellules[y + "," + x]; c.classList.add("siege", "grise"); c.style.setProperty("--f", FONCE[i]); c.dataset.s = i; });
+        COULOIR[i].forEach(([y, x]) => { regler(y, x, COULEURS[i], "grise").dataset.s = i; });
+        regler(ARRIVEE[i][0], ARRIVEE[i][1], COULEURS[i], "grise").dataset.s = i;
       }
-      PISTE.forEach(([y, x], a) => { const c = cellules[y + "," + x]; if (SURES.includes(a)) c.classList.add("s"); if (a === DEPART[0]) c.style.background = "#ffa8a8"; if (a === DEPART[1]) c.style.background = "#ffe066"; });
-      BASE.forEach((l, i) => l.forEach(([y, x]) => { cellules[y + "," + x].style.background = "#fff"; cellules[y + "," + x].style.boxShadow = "inset 0 0 0 2px " + COULEURS[i]; }));
-      s.append(plateau, zoneDe, choix, rejouer);
-      rejouer.onclick = () => {
-        if (!confirm("Recommencer la partie pour vous deux ?")) return;
-        F.runTransaction(db, async (t) => {
-          const ref = F.doc(db, "couples", salon, "partage", "ludo"), doc = await t.get(ref), e = doc.exists() ? JSON.parse(doc.data().v) : neuf(), n = neuf();
-          n.j = [e.j[1] || "", e.j[0] || ""]; // l'autre personne commence
-          t.set(ref, { v: JSON.stringify(n), par: auth.currentUser.uid });
-        }).catch(signaler);
-      };
-      let derniereN = -1;
+      PISTE.forEach(([y, x], a) => { const c = regler(y, x, "#fff"); if (SURES.includes(a)) c.classList.add("etoile"); const d = DEPART.indexOf(a); if (d >= 0) { c.style.background = COULEURS[d]; c.classList.add("grise"); c.dataset.s = d; } });
+      const centre = document.createElement("div"); centre.className = "centre"; plateau.append(centre);
+      const infoBas = document.createElement("p"); infoBas.className = "info"; infoBas.setAttribute("role", "status");
+      const choix = document.createElement("div"), actions = document.createElement("div"); choix.className = "ludoChoix"; actions.className = "ludoActions";
+      pied.append(infoBas, choix, actions);
+      // Disposition : rouge/vert en haut, bleu/jaune en bas (comme sur un vrai plateau)
+      zone.append(haut, plateau, bas, pied);
+      const panneaux = [0, 1, 3, 2].map((i) => { const d = document.createElement("div"); d.className = "ludoSiege"; return d; });
+      haut.append(panneaux[0], panneaux[1]); bas.append(panneaux[2], panneaux[3]);
+      const panneau = (i) => panneaux[[0, 1, 3, 2].indexOf(i)];
       const place = (i, k, q) => q === -1 ? BASE[i][k] : q <= 50 ? PISTE[(DEPART[i] + q) % 52] : q <= 55 ? COULOIR[i][q - 51] : ARRIVEE[i];
-      suivi = F.onSnapshot(F.doc(db, "couples", salon, "partage", "ludo"), (doc) => {
-        const e = doc.exists() ? JSON.parse(doc.data().v) : neuf(), moi = auth.currentUser?.uid;
-        const mon = e.j.indexOf(moi);
-        const monTour = e.gagne < 0 && (mon === e.t || (mon < 0 && ((!e.j[0] && e.t === 0) || (e.j[0] && !e.j[1] && e.t === 1))));
-        const idx = mon >= 0 ? mon : (!e.j[0] ? 0 : 1);
-        // Message d'état
+      let derniereN = -1;
+      const bouton = (texte, f, classe) => { const b = document.createElement("button"); b.type = "button"; b.textContent = texte; if (classe) b.className = classe; b.onclick = f; return b; };
+      const faire = (action, arg) => agir(action, arg).catch(signaler);
+
+      suivi = F.onSnapshot(ctx.ref(), (doc) => {
+        const e = lirePartie(doc, ctx.mode), moi = auth.currentUser?.uid;
+        const mon = e.j.indexOf(moi), groupe = e.mode === "groupe", enJeu = e.etat === "jeu";
+        const monTour = enJeu && mon >= 0 && e.t === mon || (enJeu && mon < 0 && !groupe && ((!e.j[0] && e.t === 0) || (e.j[0] && !e.j[2] && e.t === 2)));
+        const idx = mon >= 0 ? mon : (!groupe ? (!e.j[0] ? 0 : 2) : -1);
+        // Les couleurs qui ne jouent pas sont grisées
+        const joue = (i) => groupe ? (e.etat === "salon" ? true : e.act.includes(i)) : (i === 0 || i === 2);
+        Object.values(cellules).forEach((c) => { if (c.dataset.s !== undefined) c.classList.toggle("off", !joue(+c.dataset.s)); });
+        // Sièges (nom, dé, place libre)
+        [0, 1, 2, 3].forEach((i) => {
+          const p = panneau(i); p.replaceChildren();
+          const utilise = groupe ? true : (i === 0 || i === 2);
+          p.classList.toggle("cache", !utilise);
+          if (!utilise) return;
+          const actif = enJeu && e.t === i && e.gagne < 0, occupe = !!e.j[i], present = enJeu ? e.act.includes(i) : true;
+          p.classList.toggle("actif", actif); p.classList.toggle("vide", !occupe && !(!groupe)); p.style.setProperty("--c", COULEURS[i]);
+          if (enJeu && !present) p.classList.add("vide");
+          const av = document.createElement("div"); av.className = "avatar";
+          const nom = e.j[i] === moi ? "Toi" : e.j[i] ? ctx.nom(e.j[i]) : (!groupe ? "Place libre" : "Place libre");
+          av.textContent = e.j[i] ? nom.charAt(0).toUpperCase() : "?";
+          const n = document.createElement("div"); n.className = "nom"; n.textContent = nom; const sm = document.createElement("small"); sm.textContent = NOMS[i]; n.append(sm);
+          p.append(av, n);
+          if (!occupe && groupe && mon < 0 && ((e.etat === "salon") || (enJeu && present))) p.append(bouton(enJeu ? "Remplacer" : "S'asseoir", () => {
+            if (e.etat === "salon" && !e.j.some(Boolean)) ctx.annoncer?.("🎲 Partie de Ludo ! Ouvre « 🎲 Ludo » pour t'asseoir (jusqu'à 4 joueurs).");
+            faire(enJeu ? "remplacer" : "rejoindre", i);
+          }, "prendre"));
+          else {
+            const de = document.createElement("button"); de.type = "button"; de.className = "de"; de.textContent = DES[e.dd[i]] || "🎲"; de.setAttribute("aria-label", "Dé " + NOMS[i]);
+            if (e.n !== derniereN && derniereN !== -1 && e.dd[i] && e.msgDe === undefined) de.classList.add("roule");
+            if (actif && monTour && !e.d && i === idx) { de.classList.add("pret"); de.textContent = "🎲"; de.onclick = () => faire("lancer"); }
+            p.append(de);
+          }
+        });
+        // Pions
+        Object.values(cellules).forEach((c) => { c.querySelectorAll(".pion").forEach((x) => x.remove()); c.classList.remove("plusieurs"); });
+        const movibles = [];
+        const jouant = enJeu || e.etat === "fin" ? e.act : [];
+        e.p.forEach((pions, i) => {
+          const montrer = jouant.includes(i) || (!groupe && (i === 0 || i === 2));
+          if (!montrer && !(groupe && e.etat === "salon")) return;
+          if (groupe && e.etat === "salon" && !e.j[i]) return;
+          pions.forEach((q, k) => {
+            const [y, x] = place(i, k, q), c = cellules[y + "," + x];
+            const b = document.createElement("button"); b.type = "button"; b.className = "pion"; b.style.setProperty("--c", COULEURS[i]); b.style.setProperty("--f", FONCE[i]); b.textContent = String(k + 1);
+            b.setAttribute("aria-label", NOMS[i] + " pion " + (k + 1));
+            if (i === idx && monTour && e.d && legal(e, i, k, e.d)) { b.classList.add("bouge"); b.onclick = () => faire("pion", k); movibles.push(k); }
+            c.append(b);
+          });
+        });
+        Object.values(cellules).forEach((c) => { if (c.querySelectorAll(".pion").length > 1) c.classList.add("plusieurs"); });
+        derniereN = e.n;
+        // Message
         let texte;
-        if (e.gagne >= 0) texte = e.j[e.gagne] === moi ? "Tu as gagné ! 🎉 Tous tes pions sont arrivés." : "Ta moitié a gagné cette partie 👏";
-        else if (monTour) texte = e.d ? "Choisis le pion à avancer de " + e.d + "." : "À toi de jouer : lance le dé 🎲";
-        else texte = "Au tour de ta moitié...";
+        if (groupe && e.etat === "salon") texte = e.j.some(Boolean) ? "Salon : " + e.j.filter(Boolean).length + " joueur(s) assis. Il en faut au moins 2 pour commencer." : "Personne n'est assis. Touche « S'asseoir » sur ta couleur pour lancer une partie.";
+        else if (e.etat === "fin") texte = (e.j[e.gagne] === moi ? "Tu as gagné ! 🎉" : (e.j[e.gagne] ? ctx.nom(e.j[e.gagne]) : NOMS[e.gagne]) + " a gagné 👏") + " Tous ses pions sont arrivés.";
+        else if (!e.j[e.t] && groupe) texte = "La place " + ROND[e.t] + " " + NOMS[e.t] + " est libre : quelqu'un peut la remplacer.";
+        else if (monTour) texte = e.d ? "Choisis le pion à avancer de " + e.d + "." : "À toi de jouer : touche le dé 🎲";
+        else texte = "Au tour de " + (e.j[e.t] ? ctx.nom(e.j[e.t]) : "ta moitié") + " " + ROND[e.t] + "...";
         if (e.msg === "capture") texte += " 💥 Un pion a été renvoyé à la base !";
         if (e.msg === "aucun") texte += " Aucun pion ne pouvait bouger.";
         if (e.msg === "arrive") texte += " 🏁 Un pion est arrivé !";
-        info.textContent = texte + "  Tu joues " + NOMS[idx];
-        // Pions
-        Object.values(cellules).forEach((c) => { c.querySelectorAll(".pion").forEach((p) => p.remove()); c.classList.remove("plusieurs"); });
-        const movibles = [];
-        e.p.forEach((pions, i) => pions.forEach((q, k) => {
-          const [y, x] = place(i, k, q), c = cellules[y + "," + x];
-          const b = document.createElement("button"); b.type = "button"; b.className = "pion"; b.style.background = COULEURS[i]; b.textContent = String(k + 1);
-          b.setAttribute("aria-label", NOMS[i] + " pion " + (k + 1));
-          if (i === idx && monTour && e.d && legal(e, i, k, e.d)) { b.classList.add("bouge"); b.onclick = () => agir("pion", k).catch(signaler); movibles.push(k); }
-          c.append(b);
-        }));
-        Object.values(cellules).forEach((c) => { if (c.querySelectorAll(".pion").length > 1) c.classList.add("plusieurs"); });
-        // Dé
-        zoneDe.replaceChildren();
-        const face = document.createElement("span"); face.className = "face"; face.textContent = DES[e.der] || "🎲";
-        if (e.n !== derniereN && derniereN !== -1 && e.der) face.classList.add("roule");
-        derniereN = e.n;
-        zoneDe.append(face);
-        if (monTour && !e.d) { const l = document.createElement("button"); l.type = "button"; l.className = "large"; l.textContent = "🎲 Lancer le dé"; l.onclick = () => { l.disabled = true; agir("lancer").catch((er) => { l.disabled = false; signaler(er); }); }; zoneDe.append(l); }
-        // Gros boutons pour choisir un pion (les pions sont petits sur un téléphone)
-        choix.replaceChildren(...movibles.map((k) => { const b = document.createElement("button"); b.type = "button"; b.textContent = "Pion " + (k + 1); b.onclick = () => agir("pion", k).catch(signaler); return b; }));
+        infoBas.textContent = texte;
+        // Boutons
+        choix.replaceChildren(...movibles.map((k) => bouton("Pion " + (k + 1), () => faire("pion", k))));
+        actions.replaceChildren();
+        if (monTour && !e.d) actions.append(bouton("🎲 Lancer le dé", () => faire("lancer"), "large"));
+        if (groupe && e.etat === "salon" && mon >= 0) actions.append(bouton("▶ Commencer la partie", () => { faire("demarrer"); ctx.annoncer?.("🎲 La partie de Ludo commence ! Les places libres pourront être reprises."); }, "large"), bouton("Me lever", () => faire("quitter"), "clair"));
+        if (groupe && enJeu && mon >= 0) actions.append(bouton("Quitter la partie", () => { if (confirm("Quitter la partie ? Quelqu'un d'autre pourra prendre ta place avec tes pions.")) faire("quitter"); }, "clair"));
+        if (groupe && enJeu && !e.j[e.t]) actions.append(bouton("Passer son tour", () => faire("passer"), "clair"));
+        if (e.etat === "fin" && (mon >= 0 || !groupe)) actions.append(bouton("Nouvelle partie", () => faire("rejouer"), "large"));
+        if (!groupe && enJeu) actions.append(bouton("Recommencer", () => { if (confirm("Recommencer la partie pour vous deux ?")) agir("rejouer").catch(signaler); }, "clair"));
       }, signaler);
     };
+    dessiner.arreter = () => { suivi?.(); suivi = null; };
+    return dessiner;
   };
 })();
