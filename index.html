@@ -185,6 +185,7 @@
     <input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off">
     <button class="large clair">Ouvrir</button>
   </form>
+  <button type="button" class="clair" id="bioPin" hidden>👆 Utiliser l'empreinte ou le visage</button>
   <button type="button" class="clair" id="oubliPin">Code oublié</button>
   <p id="erreur" role="alert"></p>
 </div>
@@ -239,6 +240,7 @@
     <div class="carte" id="serie" hidden></div>
     <div class="duo"><button class="large" type="button" id="pense">Je pense à toi ❤</button>
     <button class="large clair" type="button" id="manques">Tu me manques 🥺</button></div>
+    <button class="large clair" type="button" id="arrive" style="margin-top:8px">✅ Je suis bien arrivé(e)</button>
     <p class="petit" id="penseEtat" role="status"></p>
     <div class="carte" id="rappelAbo" hidden></div>
     <div class="carte" id="raccourcis"></div>
@@ -290,6 +292,7 @@
           <div class="texte-code"><small>Ton code, à donner seulement à ta moitié</small><b id="monCode"></b></div>
           <button type="button" id="copierCode" aria-label="Copier le code">Copier</button>
           <button type="button" id="inviterWa" aria-label="Inviter par WhatsApp">📲</button>
+          <button type="button" id="copierLien" aria-label="Copier le lien d'invitation">🔗</button>
         </div>
         <p class="titre-section">Messages rapides</p>
         <div id="rapides"></div>
@@ -373,6 +376,8 @@
       <p class="petit" id="etatPin"></p>
       <button class="large">Activer le code</button>
       <button class="large clair" type="button" id="retirer">Retirer le code</button>
+      <button class="large clair" type="button" id="bioActiver" hidden>👆 Activer l'empreinte ou le visage</button>
+      <p class="petit" id="etatBio" role="status"></p>
       <p class="petit">Ce code cache l'écran, mais ne chiffre pas les données.</p>
     </form>
     <div class="carte"><b>Économie de données</b><p class="petit">Moins de messages chargés, photos plus petites, moins de mises à jour en arrière-plan. Utile quand le forfait est limité.</p><button class="large clair" type="button" id="eco">Économie de données : non</button></div>
@@ -539,6 +544,9 @@ function majMensiversaire() {
   const reste = cible - aujourdhui();
   $("mensiversaire").textContent = reste === 0 ? "C'est votre mensiversaire aujourd'hui !" : "Prochain mensiversaire dans " + reste + " jour(s)";
 }
+$("arrive").onclick = () => {
+  $("penseEtat").textContent = envoyer(MSG_ARRIVE) ? "Message envoyé dans le chat." : "Connecte d'abord le chat (onglet Chat).";
+};
 $("pense").onclick = () => {
   $("penseEtat").textContent = envoyer("Je pense à toi ❤") ? "Envoyé dans le chat." : "Connecte d'abord le chat (onglet Chat).";
 };
@@ -552,7 +560,8 @@ function majRetrouvailles() {
 $("retrouvailles").onchange = () => { sauver("retrouvailles", { d: $("retrouvailles").value }); majRetrouvailles(); };
 
 function envoyer() { return false; }
-$("rapides").replaceChildren(...["Je t'aime", "Tu me manques", "Bonne nuit"].map((t) => bouton(t, () => envoyer(t))));
+const MSG_ARRIVE = "✅ Je suis bien arrivé(e) !";
+$("rapides").replaceChildren(...["Je t'aime", "Tu me manques", "Bonne nuit"].map((t) => bouton(t, () => envoyer(t))), bouton("✅ Bien arrivé(e)", () => envoyer(MSG_ARRIVE)));
 $("envoi").onsubmit = (e) => {
   e.preventDefault();
   const t = $("texte").value.trim();
@@ -610,7 +619,7 @@ function theme(nom) {
   }
 }
 
-const majPin = () => $("etatPin").textContent = lire("pin", null) ? "Code activé." : "Aucun code.";
+const majPin = () => { $("etatPin").textContent = lire("pin", null) ? "Code activé." : "Aucun code."; window.majBio?.(); };
 // Le code n'est plus enregistré en clair (les anciens codes restent acceptés)
 async function empreinte(code, sel) {
   const cle = await crypto.subtle.importKey("raw", new TextEncoder().encode(code), "PBKDF2", false, ["deriveBits"]);
@@ -644,7 +653,7 @@ async function codeOublie(nom, erreur, apres) {
   if (!mdp) return;
   erreur.textContent = "Vérification...";
   if (!await window.verifierMotDePasse(mdp)) return erreur.textContent = "Impossible de vérifier : mot de passe incorrect, pas d'Internet ou aucun compte connecté.";
-  sauver(nom, null); sauver(nom + "Essais", { n: 0, jusqua: 0 }); erreur.textContent = ""; apres();
+  sauver(nom, null); if (nom === "pin") sauver("bio", null); sauver(nom + "Essais", { n: 0, jusqua: 0 }); erreur.textContent = ""; apres();
   alert("Code retiré. Tu peux en choisir un nouveau.");
 }
 $("code").onsubmit = async (e) => {
@@ -656,7 +665,7 @@ $("retirer").onclick = async () => {
     const saisie = prompt("Entre le code actuel pour le retirer");
     if (saisie === null || !await verifierCode("pin", saisie, $("etatPin"))) return;
   }
-  sauver("pin", null); majPin();
+  sauver("pin", null); sauver("bio", null); majPin();
 };
 $("deverrouiller").onsubmit = async (e) => {
   e.preventDefault();
@@ -665,6 +674,43 @@ $("deverrouiller").onsubmit = async (e) => {
   if (await verifierCode("pin", saisie, $("erreur"))) $("verrou").hidden = true;
 };
 $("oubliPin").onclick = () => codeOublie("pin", $("erreur"), () => { $("verrou").hidden = true; majPin(); });
+
+// Déverrouillage par empreinte ou visage (WebAuthn). Pratique, mais le code reste le secours : tout reste sur ce téléphone.
+let bioOk = !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext);
+try { window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable?.().then((ok) => { if (!ok) bioOk = false; window.majBio?.(); }).catch(() => {}); } catch {}
+const bioVersTexte = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const bioVersBytes = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+window.majBio = () => {
+  const actif = !!lire("bio", null) && !!lire("pin", null);
+  $("bioActiver").hidden = !bioOk || !lire("pin", null);
+  $("bioActiver").textContent = actif ? "🗑️ Retirer l'empreinte ou le visage" : "👆 Activer l'empreinte ou le visage";
+  $("etatBio").textContent = actif ? "Empreinte ou visage activé." : "";
+  $("bioPin").hidden = !actif;
+};
+$("bioActiver").onclick = async () => {
+  if (lire("bio", null)) { sauver("bio", null); return window.majBio(); }
+  try {
+    const cred = await navigator.credentials.create({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: "Entre Nous" },
+      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "entre-nous", displayName: "Entre Nous" },
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required" }, timeout: 60000 } });
+    sauver("bio", bioVersTexte(cred.rawId));
+  } catch { $("etatBio").textContent = "Impossible d'activer l'empreinte sur cet appareil."; return; }
+  window.majBio();
+};
+async function deverrouillerBio() {
+  const id = lire("bio", null);
+  if (!id || $("verrou").hidden) return;
+  try {
+    await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)),
+      allowCredentials: [{ type: "public-key", id: bioVersBytes(id), transports: ["internal"] }], userVerification: "required", timeout: 60000 } });
+    $("verrou").hidden = true;
+  } catch {}
+}
+$("bioPin").onclick = deverrouillerBio;
+new MutationObserver(() => { window.majBio(); if (!$("verrou").hidden) deverrouillerBio(); }).observe($("verrou"), { attributes: true, attributeFilter: ["hidden"] });
+setTimeout(() => { window.majBio(); if (!$("verrou").hidden) deverrouillerBio(); }, 300);
 // Reverrouillage après une minute hors de l'application
 let parti = 0;
 document.addEventListener("visibilitychange", () => {
@@ -972,6 +1018,56 @@ window.etude?.({ outil, outils, el, bouton, champ, formulaire, lire, sauver });
 outil("photojour", "Nous deux", "📷 Photo du jour à deux", (s) => window.dessinerPhotoJour ? window.dessinerPhotoJour(s) : s.append(el("p", "Chargement...")));
 outil("stats", "Nous deux", "📊 Nos statistiques", (s) => window.dessinerStats ? window.dessinerStats(s) : s.append(el("p", "Chargement...")));
 outil("distance", "Nous deux", "🌍 Longue distance", (s) => window.dessinerDistance ? window.dessinerDistance(s) : s.append(el("p", "Chargement...")));
+// Regarder ensemble : un départ commun, calculé sur une heure absolue (marche aussi entre deux fuseaux horaires)
+outil("seance", "Nous deux", "🎬 Regarder ensemble", (s) => {
+  const zone = el("div", undefined, "carte");
+  s.append(zone);
+  const heure = (t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const nouvelle = () => {
+    clearInterval(s._tic);
+    zone.replaceChildren();
+    const titre = champ("Film ou série (facultatif)"); titre.required = false; titre.maxLength = 60;
+    const delai = el("select"); delai.setAttribute("aria-label", "Début de la séance"); delai.style.marginTop = "8px";
+    [[2, "Dans 2 minutes"], [5, "Dans 5 minutes"], [10, "Dans 10 minutes"], [30, "Dans 30 minutes"], [0, "À une heure précise…"]].forEach(([m, t]) => { const o = el("option", t); o.value = m; delai.append(o); });
+    const precise = el("input"); precise.type = "time"; precise.hidden = true; precise.style.marginTop = "8px"; precise.setAttribute("aria-label", "Heure de début");
+    delai.onchange = () => { precise.hidden = delai.value !== "0"; };
+    const retour = el("p", "", "petit");
+    const lancer = bouton("🎬 Proposer la séance", () => {
+      let a;
+      if (delai.value === "0") {
+        if (!precise.value) { retour.textContent = "Choisis une heure."; return; }
+        const [h, m] = precise.value.split(":").map(Number), d = new Date();
+        d.setHours(h, m, 0, 0);
+        if (d.getTime() < Date.now() - 60000) d.setDate(d.getDate() + 1);
+        a = d.getTime();
+      } else a = Date.now() + Number(delai.value) * 60000;
+      sauver("seance", { t: titre.value.trim().slice(0, 60), a, d: Date.now() });
+      compte();
+    }, "large");
+    zone.append(el("b", "Lancez la même vidéo en même temps"), el("p", "Chacun ouvre son film ou sa série (Netflix, YouTube…) en pause. Un compte à rebours commun vous dit quand appuyer sur lecture.", "petit"), titre, delai, precise, lancer, retour);
+  };
+  const compte = () => {
+    clearInterval(s._tic);
+    const se = lire("seance", null);
+    if (!se || typeof se.a !== "number" || Date.now() > se.a + 4 * 3600000) return nouvelle();
+    zone.replaceChildren();
+    const grand = el("div", "", "serif"); grand.style.cssText = "font-size:46px;text-align:center;margin:14px 0";
+    const info = el("p", "Début à " + heure(se.a) + " (ton heure)", "petit"); info.style.textAlign = "center";
+    zone.append(el("b", "🎬 " + (se.t || "Séance à deux")), info, grand,
+      el("p", "Mets ta vidéo en pause, prête à démarrer. Au top, appuyez sur lecture en même temps 💞", "petit"),
+      bouton("Annuler la séance", () => { sauver("seance", null); nouvelle(); }, "clair"));
+    let vibre = false;
+    const tic = () => {
+      const reste = se.a - Date.now();
+      if (reste > 3000) { const sec = Math.ceil(reste / 1000); grand.textContent = Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); }
+      else if (reste > 0) grand.textContent = String(Math.ceil(reste / 1000));
+      else { grand.textContent = "▶️ LECTURE !"; if (!vibre) { vibre = true; try { navigator.vibrate?.([300, 100, 300]); } catch {} } }
+      if (!s.isConnected || s.hidden) clearInterval(s._tic);
+    };
+    tic(); s._tic = setInterval(tic, 250);
+  };
+  compte();
+});
 const menuPlus = el("section"); menuPlus.id = "plus"; menuPlus.hidden = true;
 menuPlus.append(el("h1", "Plus"), bouton("🌍 Espace Cercle : amis et statuts", () => window.ouvrirCercle(), "large"));
 const iconesRubriques = { "Nous deux": "💞", "Surprises": "🎁", "Idées": "💡", "Organisation": "🗂️", "Étude": "📚", "Bien-être": "🧘", "Application": "⚙️" };
@@ -987,6 +1083,24 @@ const iconesRubriques = { "Nous deux": "💞", "Surprises": "🎁", "Idées": "�
   menuPlus.append(rubrique);
 });
 document.querySelector("main").append(menuPlus);
+outil("avis", "Application", "💬 Donner mon avis", (s) => {
+  const carte = el("div", undefined, "carte");
+  const zone = el("textarea"); zone.maxLength = 300; zone.rows = 5; zone.placeholder = "Ce que tu aimes, ce qui manque, un souci rencontré…"; zone.setAttribute("aria-label", "Ton avis");
+  const retour = el("p", "", "petit");
+  const envoi = bouton("Envoyer mon avis", async () => {
+    const t = zone.value.trim();
+    if (!t) { retour.textContent = "Écris quelques mots d'abord."; return; }
+    envoi.disabled = true; retour.textContent = "Envoi…";
+    try {
+      const ok = await window.envoyerAvis?.(t);
+      retour.textContent = ok ? "Merci, ton avis est bien arrivé 💌" : "Connecte d'abord le chat.";
+      if (ok) zone.value = "";
+    } catch { retour.textContent = "Envoi impossible : vérifie ta connexion."; }
+    envoi.disabled = false;
+  }, "large");
+  carte.append(el("p", "Ton message arrive directement chez le créateur de l'application. Dis-lui ce qui te plaît, ce qui manque ou ce qui ne marche pas."), zone, envoi, retour);
+  s.append(carte);
+});
 window.initialiserPlus?.({ el, bouton, lire, sauver, outils });
 
 // ===== Onglet Jeux =====
@@ -1323,6 +1437,7 @@ try {
     monLu = null; dejaVus = null;
     ecouterMessages(c);
     const sur = (f) => { try { const r = f(); r?.catch?.((e) => console.error(e)); } catch (e) { console.error(e); } };
+    sur(() => majEtat());
     sur(() => synchroniser(c));
     sur(() => suivreJeu());
     sur(() => suivreInvitations());
@@ -1332,6 +1447,7 @@ try {
     sur(() => suivreAlbum());
     sur(() => majSouvenirs());
     sur(() => suivreSignaux());
+    sur(() => suivreArrivee(c));
     // L'espace affiché a sa propre pastille : la cloche ne montre que le reste
     outilsCloche.then((cl) => cl.demarrer(F, db, auth.currentUser.uid, { couples: true, saufCouple: c, cercle: true })).catch(() => {});
     activerPush().catch(() => {});
@@ -1367,13 +1483,20 @@ try {
 
   // ===== Inviter, série et récap =====
   const lienSite = () => location.origin + location.pathname.replace(/[^/]*$/, "") + "bienvenue.html";
+  const lienInvitation = () => location.origin + location.pathname.replace(/[^/]*$/, "") + "?code=" + code;
   function inviterWa() {
     if (!code) return afficher("chat");
-    const lienDirect = location.origin + location.pathname.replace(/[^/]*$/, "") + "?code=" + code;
+    const lienDirect = lienInvitation();
     const texte = "Rejoins-moi sur Entre Nous 💕 notre petit espace privé à deux.\nOuvre ce lien et crée ton compte : tu seras connecté(e) à moi tout de suite 👇\n" + lienDirect + "\n(Au cas où, mon code : " + code + ")";
     window.open("https://wa.me/?text=" + encodeURIComponent(texte), "_blank", "noopener");
   }
   el$("inviterWa").onclick = el$("inviterAccueil").onclick = inviterWa;
+  el$("copierLien").onclick = () => {
+    if (!code) return;
+    const b = el$("copierLien");
+    navigator.clipboard.writeText(lienInvitation()).then(() => { b.textContent = "✓"; setTimeout(() => b.textContent = "🔗", 1800); })
+      .catch(() => prompt("Copie ce lien :", lienInvitation()));
+  };
   el$("copierCode").onclick = () => navigator.clipboard.writeText(el$("monCode").textContent).then(() => { el$("copierCode").textContent = "Copié ✓"; setTimeout(() => el$("copierCode").textContent = "Copier", 1800); }).catch(() => {});
 
   const jourDe = (d) => d.toLocaleDateString("fr-CA");
@@ -1471,6 +1594,12 @@ try {
     promesse.then(() => { clearTimeout(lent); if (el$("etatEntete").textContent.startsWith("⏳")) majPresence(); })
       .catch((e) => { clearTimeout(lent); signaler(e); alert("Message non envoyé" + (e?.code ? " (" + e.code + ")" : "") + "."); });
   }
+  // Les avis arrivent dans la collection « signalements » (lisible seulement dans la console Firebase), avec type = « avis »
+  window.envoyerAvis = async (texte) => {
+    if (!auth.currentUser) return false;
+    await F.addDoc(F.collection(db, "signalements"), { de: auth.currentUser.uid, type: "avis", motif: String(texte).trim().slice(0, 300), date: F.serverTimestamp() });
+    return true;
+  };
   window.envoyer = (texte, silencieux) => {
     if (!code) return false;
     const message = { uid: auth.currentUser.uid, texte, date: F.serverTimestamp() };
@@ -1496,7 +1625,7 @@ try {
 
   // ===== Partage entre les deux téléphones =====
   // Les idées de cadeaux et « Ce que ma moitié aime » restent privés
-  const partagees = ["dates", "envies", "gratitude", "promesses", "courses", "taches", "notes", "films", "lieux", "chansons", "lettres", "quiz", "epargne", "gages", "retrouvailles"];
+  const partagees = ["dates", "envies", "gratitude", "promesses", "courses", "taches", "notes", "films", "lieux", "chansons", "lettres", "quiz", "epargne", "gages", "retrouvailles", "seance"];
   const sauverLocal = window.sauver;
   let arretPartage = null;
   const publier = (nom, valeur) => F.setDoc(F.doc(db, "couples", code, "partage", nom), { v: JSON.stringify(valeur), par: auth.currentUser.uid }).catch(signaler);
@@ -1507,6 +1636,51 @@ try {
     if (code && nom === "profil") { publierNom(); majNom(); }
     return true;
   };
+
+  // ===== Humeur et statut du jour =====
+  const HUMEURS = [["😊", "Joyeux(se)"], ["🥰", "Câlin"], ["😌", "Calme"], ["😔", "Triste"], ["😤", "Stressé(e)"], ["🤒", "Pas en forme"]];
+  const STATUTS = [["dispo", "✅", "Disponible", "disponible"], ["occupe", "💼", "Occupé(e)", "occupé(e)"], ["dort", "😴", "Je dors", "dort"], ["route", "🚗", "En route", "en route"], ["nd", "🔕", "Ne pas déranger", "ne pas déranger"]];
+  const etatPropre = (v) => {
+    const m = HUMEURS.some((x) => x[0] === v?.m) ? v.m : "";
+    const s = STATUTS.some((x) => x[0] === v?.s) ? v.s : "";
+    return { m, s, d: Number(v?.d) > 0 ? Number(v.d) : 0 };
+  };
+  const depuis = (ts) => {
+    const d = new Date(ts), h = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    return d.toDateString() === new Date().toDateString() ? "depuis " + h : "le " + d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " à " + h;
+  };
+  let carteEtat = null;
+  function majEtat() {
+    const hero = document.querySelector("#accueil .hero");
+    if (!hero) return;
+    if (!carteEtat) { carteEtat = el("div", undefined, "carte"); carteEtat.id = "etatCouple"; hero.after(carteEtat); }
+    carteEtat.hidden = !code;
+    if (!code) return;
+    const moi = etatPropre(lire("etatMoi", null)), autre = etatPropre(lire("etatAutre", null));
+    const choisir = (champ, valeur) => {
+      const n = { ...moi, [champ]: moi[champ] === valeur ? "" : valeur, d: Date.now() };
+      sauverLocal("etatMoi", n);
+      publier("etat_" + auth.currentUser.uid, n);
+      majEtat();
+    };
+    const rang = (items) => { const d = el("div"); d.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"; d.append(...items); return d; };
+    const choix = (texte, actif, action, titre) => {
+      const b = bouton(texte, action, "clair");
+      b.setAttribute("aria-pressed", String(actif)); if (titre) b.title = titre;
+      b.style.opacity = actif ? "1" : ".55"; if (actif) b.style.outline = "2px solid var(--a)";
+      return b;
+    };
+    const st = STATUTS.find((x) => x[0] === autre.s);
+    const ligne = autre.m || autre.s
+      ? [autre.m, st ? st[1] + " " + st[3] : ""].filter(Boolean).join(" · ") + (autre.d ? " · " + depuis(autre.d) : "")
+      : "pas encore partagé";
+    const haut = el("p", (nomPartenaire || "Ta moitié") + " : " + ligne);
+    if (autre.d && Date.now() - autre.d > 86400000) haut.style.opacity = ".6";
+    carteEtat.replaceChildren(el("b", "Humeur et statut"), haut,
+      el("p", "Toi, en ce moment :", "petit"),
+      rang(HUMEURS.map(([e, t]) => choix(e, moi.m === e, () => choisir("m", e), t))),
+      rang(STATUTS.map(([id, e, t]) => choix(e + " " + t, moi.s === id, () => choisir("s", id)))));
+  }
 
   function rafraichir(nom) {
     if (nom === "dates") dates = lire("dates", []);
@@ -1535,6 +1709,11 @@ try {
         }
         if (d.id.startsWith("photo_")) {
           if (d.id !== "photo_" + auth.currentUser.uid) { poserPhoto("i2", valeur); poserPhoto("initiale", valeur); if (estImage(valeur)) sauverLocal("photoAutre", valeur); }
+          return;
+        }
+        if (d.id.startsWith("etat_")) {
+          if (valeur && typeof valeur === "object") sauverLocal(d.id === "etat_" + auth.currentUser.uid ? "etatMoi" : "etatAutre", etatPropre(valeur));
+          majEtat();
           return;
         }
         if (d.id.startsWith("bio_")) {
@@ -2474,6 +2653,22 @@ try {
     const c = Array.from(crypto.getRandomValues(new Uint8Array(10)), (n) => lettres[n % 32]).join("");
     try { await F.setDoc(F.doc(db, "couples", c), { membres: [auth.currentUser.uid] }); ouvrir(c); } catch (e) { signaler(e); }
   };
+  // Message de bienvenue : une seule fois, quand la deuxième personne rejoint l'espace
+  let arretCouple = null;
+  function suivreArrivee(c) {
+    arretCouple?.(); arretCouple = null;
+    const cleAttente = prefixeDe(actif.id) + "attente_" + c;
+    arretCouple = F.onSnapshot(F.doc(db, "couples", c), (d) => {
+      const nombre = (d.data()?.membres || []).length;
+      let attente = false;
+      try { attente = localStorage.getItem(cleAttente) === "1"; } catch {}
+      if (nombre < 2) { try { localStorage.setItem(cleAttente, "1"); } catch {} return; }
+      arretCouple?.(); arretCouple = null;
+      if (!attente || code !== c) return;
+      try { localStorage.removeItem(cleAttente); } catch {}
+      annonce("🎉 Vous êtes connectés ! Commence par dire bonjour à ta moitié.", [["💬 Dire bonjour", () => afficher("chat")], ["🎮 Jouer", () => afficher("jeux")], ["📸 Photos", () => afficher("souvenirs")]]);
+    }, () => {});
+  }
   // Rejoint l'espace d'un code (saisi à la main, ou venant d'un lien d'invitation si auto est vrai)
   async function rejoindreAvec(c, auto) {
     const echec = (message) => {
@@ -2485,7 +2680,10 @@ try {
       const ref = F.doc(db, "couples", c);
       const doc = await F.getDoc(ref);
       if (!doc.exists()) return echec("Code introuvable.");
-      if (!doc.data().membres.includes(auth.currentUser.uid)) await F.updateDoc(ref, { membres: F.arrayUnion(auth.currentUser.uid) });
+      if (!doc.data().membres.includes(auth.currentUser.uid)) {
+        await F.updateDoc(ref, { membres: F.arrayUnion(auth.currentUser.uid) });
+        try { localStorage.setItem(prefixeDe(actif.id) + "attente_" + c, "1"); } catch {}
+      }
       ouvrir(c);
     } catch (err) {
       if (auto) echec("Ce lien ne fonctionne plus : l'espace est peut-être déjà complet. Demande un nouveau lien ou entre un autre code.");
