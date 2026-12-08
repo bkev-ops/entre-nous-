@@ -1,4 +1,4 @@
-const CACHE = "entre-nous-v2";
+const CACHE = "entre-nous-v4";
 const FICHIERS = ["./", "index.html", "cercle.html", "bienvenue.html", "cercle.js", "commun.js","cartes.js","etude.js","plus.js", "langue.js", "stickers.js", "ludo.js", "cloche.js", "effacer.js", "confidentialite.html", "manifest.json", "icone-192.png"];
 
 self.addEventListener("install", (e) => {
@@ -6,7 +6,10 @@ self.addEventListener("install", (e) => {
   // Un fichier absent ne doit pas empêcher la mise en cache des autres
   e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(FICHIERS.map((f) => c.add(f)))));
 });
-self.addEventListener("activate", (e) => e.waitUntil(clients.claim()));
+self.addEventListener("activate", (e) => e.waitUntil(
+  // Supprime les anciennes versions du cache, puis prend le contrôle des pages ouvertes
+  caches.keys().then((noms) => Promise.all(noms.filter((n) => n !== CACHE).map((n) => caches.delete(n)))).then(() => clients.claim())
+));
 
 // Réseau d'abord (pour recevoir les mises à jour), copie locale si hors connexion
 self.addEventListener("fetch", (e) => {
@@ -37,16 +40,17 @@ const AVIS = {
   message: ["Nouveau message 💌", "messages"],
   cercle: ["Nouveau message dans le Cercle 🌍", "cercle"],
   manques: ["Tu manques à quelqu'un 🥺", "manques"],
+  coeur: ["Tu as reçu un battement de cœur 💓", "coeur"],
   appel: ["📞 Appel entrant : ouvre vite l'application", "appel"],
   test: ["✅ Les notifications fonctionnent", "test"]
 };
 self.addEventListener("push", (e) => {
-  let type = "message";
-  try { type = e.data.json().type; } catch {}
+  let type = "message", rythme = null;
+  try { const d = e.data.json(); type = d.type; rythme = Array.isArray(d.rythme) ? d.rythme : null; } catch {}
   const [corps, tag] = AVIS[type] || AVIS.message;
   e.waitUntil(clients.matchAll({ type: "window" }).then((pages) => {
     // Inutile si l'application est déjà à l'écran
     if (type !== "test" && pages.some((p) => p.visibilityState === "visible" && p.focused)) return;
-    return self.registration.showNotification("Entre Nous", { body: corps, icon: "icone-192.png", tag, renotify: true, requireInteraction: type === "appel", actions: type === "message" ? [{ action: "reply", type: "text", title: "Répondre", placeholder: "Ta réponse..." }] : [], vibrate: type === "appel" ? [600, 300, 600, 300, 600] : [200] });
+    return self.registration.showNotification("Entre Nous", { body: corps, icon: "icone-192.png", tag, renotify: true, requireInteraction: type === "appel", actions: type === "message" ? [{ action: "reply", type: "text", title: "Répondre", placeholder: "Ta réponse..." }] : [], vibrate: type === "appel" ? [600, 300, 600, 300, 600] : type === "coeur" && rythme && rythme.length ? rythme : [200] });
   }));
 });

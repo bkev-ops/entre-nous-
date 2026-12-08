@@ -175,6 +175,14 @@
   #loupe { position:fixed; inset:0; z-index:3; background:#000e; display:grid; place-items:center; }
   #loupe img { max-width:100%; max-height:100vh; }
   [hidden] { display:none !important; }
+.coeur-grand { display:block; margin:18px auto; width:150px; height:150px; border-radius:50%; border:0; font-size:72px; line-height:1; background:color-mix(in srgb,var(--a) 14%,white); box-shadow:0 8px 24px rgba(0,0,0,.12); cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+.coeur-grand.bat { animation:battement .35s ease-out; }
+@keyframes battement { 0% { transform:scale(1); } 35% { transform:scale(1.22); } 100% { transform:scale(1); } }
+#coeurFlash { position:fixed; inset:0; z-index:60; display:none; place-items:center; pointer-events:none; background:rgba(0,0,0,.18); }
+#coeurFlash.visible { display:grid; }
+#coeurFlash span { display:inline-block; font-size:120px; transition:transform .12s ease-out; }
+#coeurFlash.bat span { transform:scale(1.4); }
+@media (prefers-reduced-motion: reduce) { .coeur-grand.bat { animation:none; } #coeurFlash.bat span { transform:none; } }
 </style>
 </head>
 <body>
@@ -241,6 +249,7 @@
     <div class="duo"><button class="large" type="button" id="pense">Je pense à toi ❤</button>
     <button class="large clair" type="button" id="manques">Tu me manques 🥺</button></div>
     <button class="large clair" type="button" id="arrive" style="margin-top:8px">✅ Je suis bien arrivé(e)</button>
+    <button class="large clair" type="button" id="coeurAccueil" style="margin-top:8px">💓 Envoyer un battement de cœur</button>
     <p class="petit" id="penseEtat" role="status"></p>
     <div class="carte" id="rappelAbo" hidden></div>
     <div class="carte" id="raccourcis"></div>
@@ -1083,6 +1092,46 @@ const iconesRubriques = { "Nous deux": "💞", "Surprises": "🎁", "Idées": "�
   menuPlus.append(rubrique);
 });
 document.querySelector("main").append(menuPlus);
+// ===== Battement de cœur : un rythme tapé ici fait vibrer le téléphone de l'autre personne =====
+const RYTHMES = [["💓 Battement", [120, 100, 200]], ["💕 Je t'aime (3 coups)", [90, 140, 90, 140, 90]], ["🌙 Bonne nuit (lent)", [400, 300, 400]]];
+window.battreCoeur = (rythme) => {
+  let f = document.getElementById("coeurFlash");
+  if (!f) { f = el("div"); f.id = "coeurFlash"; f.setAttribute("aria-hidden", "true"); f.append(el("span", "❤️")); document.body.append(f); }
+  f.className = "visible";
+  let t = 0;
+  rythme.forEach((d, i) => { if (i % 2 === 0) { setTimeout(() => f.classList.add("bat"), t); setTimeout(() => f.classList.remove("bat"), t + d); } t += d; });
+  setTimeout(() => { f.className = ""; }, t + 700);
+};
+outil("coeur", "Nous deux", "💓 Battement de cœur", (s) => {
+  const carte = el("div", undefined, "carte");
+  const coeur = el("button", "❤️", "coeur-grand"); coeur.type = "button"; coeur.setAttribute("aria-label", "Taper un rythme");
+  const retour = el("p", "Tape un rythme sur le cœur : ta moitié le sentira vibrer sur son téléphone.", "petit"); retour.setAttribute("role", "status");
+  let taps = [], minuteur = null;
+  const envoyerRythme = (r) => {
+    const ok = window.envoyerCoeur?.(r);
+    retour.textContent = ok === true ? "Envoyé 💓" : ok === "attente" ? "Patiente quelques secondes avant le prochain." : "Connecte d'abord le chat (onglet Chat).";
+  };
+  const fin = () => {
+    clearTimeout(minuteur);
+    const t = taps; taps = [];
+    if (!t.length) return;
+    let r = RYTHMES[0][1];
+    if (t.length > 1) { r = []; t.forEach((x, i) => { r.push(90); if (i < t.length - 1) r.push(Math.min(900, Math.max(60, t[i + 1] - x - 90))); }); }
+    envoyerRythme(r);
+  };
+  coeur.onclick = () => {
+    navigator.vibrate?.(60);
+    coeur.classList.remove("bat"); void coeur.offsetWidth; coeur.classList.add("bat");
+    taps.push(Date.now());
+    if (taps.length >= 8) return fin();
+    clearTimeout(minuteur); minuteur = setTimeout(fin, 1300);
+  };
+  const rapides = el("div", undefined, "liste-outils");
+  rapides.append(...RYTHMES.map(([nom, r]) => bouton(nom, () => envoyerRythme(r), "clair")));
+  carte.append(coeur, retour);
+  s.append(carte, el("p", "Ou envoie un rythme tout prêt :", "petit"), rapides, el("p", "Marche surtout sur Android. Si ta moitié est en « Je dors » ou « Ne pas déranger », son téléphone ne vibre pas.", "petit"));
+});
+document.getElementById("coeurAccueil").onclick = () => outils.find((o) => o.id === "coeur")?.ouvrir();
 outil("avis", "Application", "💬 Donner mon avis", (s) => {
   const carte = el("div", undefined, "carte");
   const zone = el("textarea"); zone.maxLength = 300; zone.rows = 5; zone.placeholder = "Ce que tu aimes, ce qui manque, un souci rencontré…"; zone.setAttribute("aria-label", "Ton avis");
@@ -1905,7 +1954,7 @@ try {
     return true;
   }
   // N'envoie que le type : ni le texte, ni le nom, ni l'espace
-  async function notifier(type) {
+  async function notifier(type, rythme) {
     try {
       const salon = code, moi = auth.currentUser;
       const url = salon && await adresseNotif();
@@ -1913,7 +1962,7 @@ try {
       const r = await F.getDocs(F.collection(db, "couples", salon, "push"));
       const autre = r.docs.find((d) => d.id !== moi.uid);
       if (!autre) return;
-      await fetch(url, { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + await moi.getIdToken(), "Content-Type": "application/json" }, body: JSON.stringify({ abonnement: JSON.parse(autre.data().abo), type }) });
+      await fetch(url, { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + await moi.getIdToken(), "Content-Type": "application/json" }, body: JSON.stringify({ abonnement: JSON.parse(autre.data().abo), type, ...(rythme ? { rythme } : {}) }) });
     } catch {}
   }
   async function couperPush() {
@@ -3100,6 +3149,14 @@ try {
     }, () => {});
     arretsSignaux = [
       suiviTheme,
+      suivre("coeur", (v) => {
+        const r = nettoyerRythme(v.r);
+        if (!r) return;
+        // En « Je dors » ou « Ne pas déranger » : ni vibration ni écran qui bat
+        if (["nd", "dort"].includes(etatPropre(lire("etatMoi", null)).s)) return toast("💓 " + quiMEcrit() + " a pensé à toi (en silence)");
+        navigator.vibrate?.(r); window.battreCoeur?.(r);
+        toast("💓 " + quiMEcrit() + " t'envoie un battement de cœur");
+      }),
       suivre("manques", () => {
         pluie();
         navigator.vibrate?.([300, 150, 300, 150, 600]);
@@ -3120,7 +3177,21 @@ try {
       })
     ];
   }
-  el$("manques").onclick = () => {
+  // ===== Battement de cœur : envoi =====
+const nettoyerRythme = (r) => Array.isArray(r) && r.length >= 1 && r.length <= 15 && r.every((n) => Number.isFinite(n) && n >= 20 && n <= 1000) && r.reduce((a, b) => a + b, 0) <= 8000 ? r.map(Math.round) : null;
+let dernierCoeur = 0, dernierPushCoeur = 0;
+window.envoyerCoeur = (rythme) => {
+  if (!code || !auth.currentUser) return false;
+  const r = nettoyerRythme(rythme), maintenant = Date.now();
+  if (!r) return false;
+  if (maintenant - dernierCoeur < 4000) return "attente";
+  dernierCoeur = maintenant;
+  publier("coeur", { t: maintenant, r });
+  if (maintenant - dernierPushCoeur > 15000) { dernierPushCoeur = maintenant; notifier("coeur", r); }
+  navigator.vibrate?.(r); window.battreCoeur?.(r);
+  return true;
+};
+el$("manques").onclick = () => {
     if (!code) return el$("penseEtat").textContent = "Connecte d'abord le chat (onglet Chat).";
     publier("manques", { t: Date.now() });
     window.envoyer("Tu me manques 🥺", true);
