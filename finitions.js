@@ -10,20 +10,6 @@
     if (b && b.matches(".large, nav button, #boutonEnvoi, .choix button, .tuiles button, .rapide button, .duo button")) navigator.vibrate?.(8);
   }, true);
 
-  // ===== Écran de chargement (squelette) du chat =====
-  function squelette() {
-    const m = document.getElementById("messages"); if (!m || document.getElementById("squeletteChat")) return;
-    const s = el("div"); s.id = "squeletteChat"; s.setAttribute("aria-hidden", "true");
-    [60, 40, 70, 50].forEach((w, i) => { const b = el("div", null, "sq-bulle" + (i % 2 ? " moi" : "")); b.style.width = w + "%"; s.append(b); });
-    m.before(s);
-    const fin = () => { s.remove(); obs.disconnect(); };
-    const obs = new MutationObserver(() => { if (m.children.length) fin(); });
-    obs.observe(m, { childList: true });
-    setTimeout(fin, 2500);
-  }
-  const chat = document.getElementById("chat");
-  if (chat) new MutationObserver(() => { if (!chat.hidden) squelette(); }).observe(chat, { attributes: true, attributeFilter: ["hidden"] });
-
   // ===== Tour guidé =====
   const ETAPES = [
     ["💬", "Votre chat privé", "Messages, vocaux, photos, autocollants. Glisse un message vers la droite pour répondre, épingle les plus importants, et envoie des photos en « vue unique »."],

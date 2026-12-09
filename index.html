@@ -297,6 +297,7 @@
         <button type="button" id="chercher" aria-label="Rechercher">🔍</button>
         <button type="button" id="menuChat" aria-label="Options du chat" aria-expanded="false">⋮</button>
       </div>
+      <div id="fondMenu" hidden></div>
       <div id="panneau" hidden>
         <div class="carte-code">
           <div class="texte-code"><small>Ton code, à donner seulement à ta moitié</small><b id="monCode"></b></div>
@@ -1316,11 +1317,14 @@ if (profil) {
   try {
     const outilAvant = outils.find((o) => o.id === pageAvant && !["abonnement", "roue"].includes(o.id));
     if (outilAvant) outilAvant.ouvrir();
-    else if (pageAvant && pageAvant !== "profil" && document.querySelector('nav button[data-page="' + pageAvant + '"]')) afficher(pageAvant);
+    else if (pageAvant && pageAvant !== "accueil" && pageAvant !== "profil" && document.querySelector('nav button[data-page="' + pageAvant + '"]')) afficher(pageAvant);
+    // Ouverture directe sur la conversation (plus de première page) dès qu'un chat a déjà été ouvert
+    else if (localStorage.getItem("chatOuvert") === "1" && localStorage.getItem("ouvrirDirect") !== "0") afficher("chat");
   } catch {}
   if (localStorage.getItem("cercleOuvert") === "1") window.ouvrirCercle();
 } else afficher("profil");
 memoriserPage = true;
+new MutationObserver(() => { if (!$("conversation").hidden) try { localStorage.setItem("chatOuvert", "1"); } catch {} }).observe($("conversation"), { attributes: true, attributeFilter: ["hidden"] });
 </script>
 <script type="module">
 const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
@@ -1776,8 +1780,11 @@ try {
   el$("quitter").onclick = () => afficher("accueil");
   el$("menuChat").onclick = () => {
     el$("panneau").hidden = !el$("panneau").hidden;
+    el$("fondMenu").hidden = el$("panneau").hidden;
     el$("menuChat").setAttribute("aria-expanded", !el$("panneau").hidden);
   };
+  el$("fondMenu").onclick = () => { el$("panneau").hidden = true; el$("fondMenu").hidden = true; };
+  el$("panneau").addEventListener("click", (e) => { if (e.target.closest("button")) setTimeout(() => { if (el$("panneau").hidden) el$("fondMenu").hidden = true; }, 0); });
 
   // ===== Partage entre les deux téléphones =====
   // Les idées de cadeaux et « Ce que ma moitié aime » restent privés
