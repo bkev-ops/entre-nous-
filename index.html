@@ -1373,6 +1373,7 @@ try {
   };
   const resume = (m) => window.Stickers?.code(m.texte) || window.Stickers?.estMien(m) ? "Autocollant" : m.genre === "image" ? "Photo" : m.genre === "audio" ? "Message vocal" : m.texte.slice(0, 100);
 
+  function repondreA(m) { reponse = resume(m); el$("reponseTexte").textContent = "Réponse à : " + reponse; el$("reponse").hidden = false; el$("texte").focus(); navigator.vibrate?.(15); }
   function annulerReponse() { reponse = ""; el$("reponse").hidden = true; }
   function fermerActions() { el$("actions").hidden = true; el$("actions").replaceChildren(); }
   function montrerActions(id, m) {
@@ -1384,7 +1385,9 @@ try {
       choix.append(b);
     };
     emojis.forEach((x) => action(x, () => F.updateDoc(refMessage(id), { ["reactions." + moi]: m.reactions?.[moi] === x ? F.deleteField() : x }).catch(signaler)));
-    action("Répondre", () => { reponse = resume(m); el$("reponseTexte").textContent = "Réponse à : " + reponse; el$("reponse").hidden = false; el$("texte").focus(); });
+    action("Répondre", () => repondreA(m));
+    const epingle = epingles.some((p) => p.id === id);
+    action(epingle ? "📌 Désépingler" : "📌 Épingler", () => basculerEpingle(id, m));
     if (m.uid === moi && !m.genre) action("Modifier", () => {
       const t = prompt("Modifier le message", m.texte)?.trim().slice(0, 500);
       if (t && t !== m.texte) F.updateDoc(refMessage(id), { texte: t, modifie: true }).catch(signaler);
@@ -1394,11 +1397,27 @@ try {
     zone.replaceChildren(choix); zone.hidden = false;
   }
 
+  const vueParMoi = (m, moi) => m?.reactions?.[moi] === "👁";
+  const vueParAutre = (m) => Object.entries(m?.reactions || {}).some(([u, v]) => v === "👁" && u !== m.uid);
+  function majUneFois(bulle, m, moi) {
+    const b = bulle._une; if (!b) return; b._m = m;
+    const vue = m.uid === moi ? vueParAutre(m) : vueParMoi(m, moi);
+    b.disabled = m.uid === moi || vue;
+    b.textContent = m.uid === moi ? (vue ? "👁 Photo vue" : "📷 Photo à vue unique (pas encore vue)") : (vue ? "👁 Photo déjà vue" : "📷 Photo à voir une fois : touche pour ouvrir");
+  }
   function creerBulle(id, m, moi) {
     const bulle = creer("div", undefined, m.uid === moi ? "bulle" : "bulle recu");
     if (window.Stickers?.code(m.texte) || window.Stickers?.estMien(m)) bulle.classList.add("autocollant");
     if (m.reponse) bulle.append(creer("div", m.reponse, "citation"));
-    if (m.genre === "image" && m.media?.startsWith("data:image/")) {
+    if (m.genre === "image" && m.texte === "[[1x]]" && m.media?.startsWith("data:image/")) {
+      const b = creer("button", "", "clair"); b.type = "button"; b.style.cssText = "display:block;margin:2px 0;font-size:14px;min-height:44px";
+      b.onclick = () => {
+        if (m.uid === moi || vueParMoi(b._m, moi)) return;
+        el$("grand").querySelector("img").src = m.media; el$("grand").hidden = false;
+        F.updateDoc(refMessage(id), { ["reactions." + moi]: "👁" }).catch(signaler);
+      };
+      bulle._une = b; bulle.append(b);
+    } else if (m.genre === "image" && m.media?.startsWith("data:image/")) {
       const i = creer("img"); i.src = m.media; i.alt = window.Stickers?.estMien(m) ? "Autocollant" : "Photo"; i.tabIndex = 0;
       if (window.Stickers?.estMien(m)) i.className = "moi";
       i.onclick = () => { if (window.Stickers?.estMien(m)) return; el$("grand").querySelector("img").src = m.media; el$("grand").hidden = false; };
@@ -1427,19 +1446,28 @@ try {
     let nouveau = false, jourAvant = "", position = 0;
     const gardes = new Set();
     const dernierMien = [...docs].reverse().find((d) => d.data().uid === moi)?.id;
+    const premierNonLu = seuil > 0 ? docs.find((d) => { const x = d.data({ serverTimestamps: "estimate" }); return x.uid !== moi && x.date && x.date.toDate().getTime() > seuil; })?.id : null;
     const placer = (noeud) => {
       if (zone.children[position] !== noeud) zone.insertBefore(noeud, zone.children[position] || null);
       position++;
     };
     docs.forEach((doc) => {
       const m = doc.data({ serverTimestamps: "estimate" });
+      if (ephemere > 0 && Date.now() - m.date.toDate().getTime() > ephemere * 3600000) {
+        if (m.uid === moi && !purges.has(doc.id)) { purges.add(doc.id); F.deleteDoc(refMessage(doc.id)).catch(() => purges.delete(doc.id)); }
+        return;
+      }
       const date = m.date.toDate(), leJour = date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
       if (leJour !== jourAvant) {
         const cle = "jour" + leJour;
         if (!bulles.has(cle)) bulles.set(cle, { bulle: creer("div", leJour, "jourSep") });
         gardes.add(cle); placer(bulles.get(cle).bulle); jourAvant = leJour;
       }
-      if (!bulles.has(doc.id)) { bulles.set(doc.id, creerBulle(doc.id, m, moi)); nouveau = true; }
+      if (doc.id === premierNonLu) {
+        if (!bulles.has("nouveaux")) bulles.set("nouveaux", { bulle: creer("div", "Nouveaux messages", "jourSep") });
+        gardes.add("nouveaux"); placer(bulles.get("nouveaux").bulle);
+      }
+      if (!bulles.has(doc.id)) { bulles.set(doc.id, creerBulle(doc.id, m, moi)); nouveau = true; if (m.uid !== moi && !enBas && !premierChargement) { nvMsg++; majNv(); } }
       const b = bulles.get(doc.id);
       gardes.add(doc.id);
       if (!window.Stickers?.code(m.texte) && !window.Stickers?.estMien(m)) b.texte.textContent = m.texte;
@@ -1454,13 +1482,64 @@ try {
         if (lu && doc.id === dernierMien) b.heure.textContent += " · vu " + new Date(luParAutre).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
       }
       b.plus.onclick = () => montrerActions(doc.id, m);
+      b.bulle._m = m; if (!b.bulle._glisse) attacherGlisse(b.bulle);
+      majUneFois(b.bulle, m, moi);
       placer(b.bulle);
     });
     for (const [cle, b] of bulles) if (!gardes.has(cle)) { b.bulle.remove(); bulles.delete(cle); }
     if (nouveau && (enBas || docs.at(-1)?.data().uid === moi)) descendre();
+    premierChargement = false;
+    majEpingles();
     filtrer();
     marquerLu();
   }
+  // ===== Chat : répondre en glissant, messages épinglés, messages éphémères, nouveaux messages =====
+  let epingles = [], ephemere = 0, seuil = 0, premierChargement = true, nvMsg = 0, tourEpingle = 0;
+  const purges = new Set();
+  const lireSeuil = (c) => { try { return Number(localStorage.getItem("luChat_" + c)) || 0; } catch { return 0; } };
+  function attacherGlisse(bulle) {
+    bulle._glisse = true; bulle.style.touchAction = "pan-y";
+    let x0 = 0, y0 = 0, dx = 0, actif = false;
+    bulle.addEventListener("touchstart", (e) => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; dx = 0; actif = true; bulle.style.transition = "none"; }, { passive: true });
+    bulle.addEventListener("touchmove", (e) => {
+      if (!actif) return; const t = e.touches[0]; dx = t.clientX - x0; const dy = Math.abs(t.clientY - y0);
+      if (dy > 30 || dx < 0) { bulle.style.transform = ""; return; }
+      bulle.style.transform = "translateX(" + Math.min(dx, 70) + "px)";
+    }, { passive: true });
+    const fin = () => { if (!actif) return; actif = false; bulle.style.transition = "transform .2s"; bulle.style.transform = ""; if (dx > 55 && bulle._m) repondreA(bulle._m); dx = 0; };
+    bulle.addEventListener("touchend", fin); bulle.addEventListener("touchcancel", fin);
+  }
+  // Messages épinglés : visibles des deux côtés, en haut de la conversation
+  function majEpingles() {
+    let z = el$("epingle");
+    if (!z) { z = creer("div", undefined, "bandeau"); z.id = "epingle"; z.style.cursor = "pointer"; el$("messages").before(z); }
+    z.hidden = !epingles.length; if (!epingles.length) return;
+    const p = epingles[tourEpingle % epingles.length];
+    z.replaceChildren(creer("span", "📌 " + (epingles.length > 1 ? "(" + (tourEpingle % epingles.length + 1) + "/" + epingles.length + ") " : "") + p.t));
+    const x = creer("button", "✕"); x.type = "button"; x.setAttribute("aria-label", "Retirer l'épingle");
+    x.onclick = (e) => { e.stopPropagation(); epingles = epingles.filter((q) => q.id !== p.id); publier("epingles", { l: epingles }); majEpingles(); };
+    z.append(x);
+    z.onclick = () => { bulles.get(p.id)?.bulle.scrollIntoView({ block: "center", behavior: "smooth" }); tourEpingle++; setTimeout(majEpingles, 600); };
+  }
+  function basculerEpingle(id, m) {
+    epingles = epingles.some((p) => p.id === id) ? epingles.filter((p) => p.id !== id) : [...epingles, { id, t: (window.Stickers?.code(m.texte) ? "Autocollant" : resume(m)).slice(0, 60) }].slice(-3);
+    publier("epingles", { l: epingles }); majEpingles();
+  }
+  const optionsEphemere = [[0, "désactivés"], [24, "24 heures"], [168, "7 jours"]];
+  function majEphemere() {
+    let b = el$("btnEphemere");
+    if (!b) { b = creer("button", "", "clair"); b.type = "button"; b.id = "btnEphemere"; b.style.cssText = "width:100%;margin-top:10px"; el$("panneau").append(b);
+      b.onclick = () => { const i = optionsEphemere.findIndex((o) => o[0] === ephemere); ephemere = optionsEphemere[(i + 1) % optionsEphemere.length][0]; publier("ephemere", { h: ephemere }); majEphemere(); dessinerMessages(); }; }
+    b.textContent = "⏳ Messages éphémères : " + optionsEphemere.find((o) => o[0] === ephemere)[1];
+  }
+  function majNv() {
+    let b = el$("nvMsg");
+    if (!b) { b = creer("button", "", ""); b.type = "button"; b.id = "nvMsg"; b.style.cssText = "position:absolute;right:14px;bottom:84px;z-index:5;border-radius:999px;box-shadow:0 6px 16px -6px #0007"; b.onclick = () => { nvMsg = 0; majNv(); descendre(); }; el$("conversation").append(b); }
+    b.hidden = nvMsg < 1; b.textContent = "↓ " + nvMsg + " nouveau" + (nvMsg > 1 ? "x" : "");
+  }
+  el$("messages").addEventListener("scroll", () => { const z = el$("messages"); if (z.scrollHeight - z.scrollTop - z.clientHeight < 80 && nvMsg) { nvMsg = 0; majNv(); } }, { passive: true });
+  setTimeout(majEphemere, 0);
+
   function filtrer() {
     const mot = el$("recherche").hidden ? "" : el$("mot").value.trim().toLowerCase();
     const garder = new Set(docs.filter((d) => d.data().texte?.toLowerCase().includes(mot)).map((d) => bulles.get(d.id)?.bulle));
@@ -1477,10 +1556,10 @@ try {
     if (!code || document.hidden || el$("chat").hidden || !el$("verrou").hidden) return;
     const recu = [...docs].reverse().find((d) => d.data().uid !== auth.currentUser.uid);
     if (!recu || recu.id === dernierVu) return;
-    dernierVu = recu.id;
+    dernierVu = recu.id; try { localStorage.setItem("luChat_" + code, String(Date.now())); } catch {}
     F.setDoc(F.doc(db, "couples", code, "lecture", auth.currentUser.uid), { date: F.serverTimestamp() }).catch(() => dernierVu = "");
   }
-  new MutationObserver(() => { if (!el$("chat").hidden) { descendre(); marquerLu(); } }).observe(el$("chat"), { attributes: true, attributeFilter: ["hidden"] });
+  new MutationObserver(() => { if (!el$("chat").hidden) { descendre(); marquerLu(); } else if (code) seuil = lireSeuil(code); }).observe(el$("chat"), { attributes: true, attributeFilter: ["hidden"] });
   new MutationObserver(() => marquerLu()).observe(el$("verrou"), { attributes: true, attributeFilter: ["hidden"] });
   document.addEventListener("visibilitychange", marquerLu);
 
@@ -1494,7 +1573,7 @@ try {
   const publierNom = () => { const moi = lire("profil", null)?.moi; if (moi) publier("nom_" + auth.currentUser.uid, moi); };
 
   function ouvrir(c) {
-    code = c;
+    code = c; seuil = lireSeuil(c); premierChargement = true; nvMsg = 0;
     try { localStorage.setItem(cle(), c); } catch {}
     el$("monCode").textContent = c;
     voir("conversation"); etat("Chat privé à deux");
@@ -1794,6 +1873,8 @@ try {
           return;
         }
         if (d.id === "score_pfc") { points = valeur.points || {}; redessiner(); return; }
+        if (d.id === "epingles") { epingles = Array.isArray(valeur?.l) ? valeur.l.slice(0, 3) : []; majEpingles(); return; }
+        if (d.id === "ephemere") { ephemere = [0, 24, 168].includes(Number(valeur?.h)) ? Number(valeur.h) : 0; majEphemere(); dessinerMessages(); return; }
         if (d.id === "fond") { sauverLocal("fond", estImage(valeur) ? valeur : null); poserFond(lire("fond", null)); return; }
         if (!partagees.includes(d.id)) return;
         distantes.add(d.id);
@@ -1815,10 +1896,10 @@ try {
   }
 
   // ===== Photos et messages vocaux =====
-  function envoyerMedia(genre, media) {
+  function envoyerMedia(genre, media, uneFois) {
     if (!code) return;
     if (media.length > 700000) return etat("Fichier trop lourd.");
-    suivreEnvoi(F.addDoc(F.collection(db, "couples", code, "messages"), { uid: auth.currentUser.uid, texte: "", genre, media, date: F.serverTimestamp() }));
+    suivreEnvoi(F.addDoc(F.collection(db, "couples", code, "messages"), { uid: auth.currentUser.uid, texte: uneFois ? "[[1x]]" : "", genre, media, date: F.serverTimestamp() }));
     notifier("message");
   }
   el$("envoyerPhoto").onclick = () => el$("photoChat").click();
@@ -1842,7 +1923,8 @@ try {
       const c = document.createElement("canvas");
       c.width = img.width * echelle; c.height = img.height * echelle;
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      envoyerMedia("image", c.toDataURL("image/jpeg", 0.65));
+      const uneFois = confirm("Envoyer cette photo en « vue unique » ? (OK = elle ne pourra être ouverte qu'une fois, Annuler = photo normale)");
+      envoyerMedia("image", c.toDataURL("image/jpeg", 0.65), uneFois);
       URL.revokeObjectURL(img.src);
       el$("photoChat").value = "";
     };
