@@ -116,6 +116,18 @@ try {
   };
   const essayer = (f) => async (...a) => { try { await f(...a); } catch (e) { signaler(e); } };
   const paire = (a, b) => a < b ? a + "_" + b : b + "_" + a;
+  const MAX_GROUPE = 256;
+  const estAdmin = (g, u = moi) => !!g && (g.createur === u || (g.admins || []).includes(u));
+  const lireMuets = () => { try { return JSON.parse(localStorage.getItem("groupesMuets") || "[]"); } catch { return []; } };
+  const estMuet = (id) => lireMuets().includes(id);
+  // Le service worker lit cette liste pour ne pas faire sonner un groupe en silence
+  function basculerMuet(id) {
+    const l = lireMuets(), n = l.includes(id) ? l.filter((x) => x !== id) : [...l, id];
+    try { localStorage.setItem("groupesMuets", JSON.stringify(n)); } catch {}
+    if (window.caches) caches.open("reglages").then(async (c) => { let o = {}; try { o = await (await c.match("reg.json"))?.json() || {}; } catch {} o.groupesMuets = n; await c.put("reg.json", new Response(JSON.stringify(o), { headers: { "Content-Type": "application/json" } })); }).catch(() => {});
+    return n.includes(id);
+  }
+  const resume = (g) => { const n = g.membres.map((u) => u === moi ? "Moi" : nom(u)); return n.length > 6 ? n.slice(0, 6).join(", ") + " et " + (n.length - 6) + " autres" : n.join(", "); };
   const autre = (r) => r.membres.find((u) => u !== moi);
   const nom = (u) => personnes.get(u)?.pseudo || "Membre";
   async function connaitre(u) {
@@ -375,6 +387,42 @@ try {
     z.replaceChildren(i); z.hidden = false; z.onclick = () => z.hidden = true;
   }
 
+  // ----- Messages épinglés (groupe : partagés, réservés aux admins · discussion à deux : sur ce téléphone) -----
+  let arretEpingles = null;
+  const cleEpingles = (infos) => "epingles_c_" + (infos.autre || infos.groupe);
+  const lireEpingles = (infos) => infos.epingles || [];
+  const estEpingle = (infos, id) => lireEpingles(infos).some((p) => p.id === id);
+  function peindreEpingles(infos) {
+    const barre = $("barreEpingle"), l = lireEpingles(infos);
+    if (!l.length) { barre.hidden = true; barre.replaceChildren(); return; }
+    infos.posEp = (infos.posEp || 0) % l.length; const p = l[infos.posEp];
+    barre.hidden = false;
+    const t = bouton("", () => {
+      const o = [...$("fils").children].find((x) => x.dataset.id === p.id);
+      if (o) { o.scrollIntoView({ block: "center" }); o.classList.add("repere"); setTimeout(() => o.classList.remove("repere"), 1200); }
+      infos.posEp = (infos.posEp + 1) % l.length; peindreEpingles(infos);
+    }, "cite");
+    t.append(el("b", "📌 " + (l.length > 1 ? (infos.posEp + 1) + "/" + l.length + " · " : "") + p.nom), el("span", p.texte));
+    barre.replaceChildren(t);
+  }
+  function suivreEpingles(infos) {
+    arretEpingles?.(); arretEpingles = null; infos.epingles = []; infos.posEp = 0;
+    if (infos.groupe) {
+      arretEpingles = F.onSnapshot(F.doc(db, "groupes", infos.groupe, "partie", "epingles"), (d) => {
+        try { infos.epingles = d.exists() ? (JSON.parse(d.data().v).l || []) : []; } catch { infos.epingles = []; }
+        if (salle === infos) peindreEpingles(infos);
+      }, () => {});
+    } else { try { infos.epingles = JSON.parse(localStorage.getItem(cleEpingles(infos)) || "[]"); } catch { infos.epingles = []; } peindreEpingles(infos); }
+  }
+  async function basculerEpingle(infos, id, m) {
+    let l = lireEpingles(infos).slice();
+    if (l.some((p) => p.id === id)) l = l.filter((p) => p.id !== id);
+    else { if (l.length >= 5) return alert("5 messages épinglés au maximum : désépingle-en un d'abord."); l.push({ id, nom: m.uid === moi ? profil.pseudo : nom(m.uid), texte: apercu(m) }); }
+    infos.epingles = l; peindreEpingles(infos);
+    if (infos.groupe) await F.setDoc(F.doc(db, "groupes", infos.groupe, "partie", "epingles"), { v: JSON.stringify({ l }), par: moi }).catch(() => alert("Épinglage refusé : seuls les administrateurs peuvent épingler dans un groupe."));
+    else { try { localStorage.setItem(cleEpingles(infos), JSON.stringify(l)); } catch {} }
+  }
+
   function ouvrirActions(infos, id, m) {
     const ref = F.doc(db, ...infos.chemin, id);
     const mienne = (infos.reactions.get(id) || {})[moi];
@@ -388,8 +436,10 @@ try {
     feuille.append(rang);
     ajouter("↩ Répondre", () => citer({ id, nom: m.uid === moi ? profil.pseudo : nom(m.uid), texte: apercu(m) }));
     if (m.texte) ajouter("📋 Copier", () => navigator.clipboard.writeText(m.texte).catch(() => {}));
-    if (m.uid === moi) ajouter("🗑 Supprimer", essayer(async () => { if (confirm("Supprimer ce message ?")) await F.deleteDoc(ref); }));
-    else ajouter("⚠ Signaler", () => signalerPersonne(m.uid, "message " + infos.chemin.join("/") + "/" + id));
+    const gi = infos.groupe ? groupes.find((x) => x.id === infos.groupe) : null;
+    if (!infos.groupe || estAdmin(gi)) ajouter(estEpingle(infos, id) ? "📌 Désépingler" : "📌 Épingler", () => basculerEpingle(infos, id, m));
+    if (m.uid === moi || estAdmin(gi)) ajouter("🗑 Supprimer", essayer(async () => { if (confirm("Supprimer ce message ?")) await F.deleteDoc(ref); }));
+    if (m.uid !== moi) ajouter("⚠ Signaler", () => signalerPersonne(m.uid, "message " + infos.chemin.join("/") + "/" + id));
     $("actions").replaceChildren(feuille);
     $("actions").hidden = false;
   }
@@ -468,6 +518,7 @@ try {
   let cineGroupe = null;
   function fermerSalle() {
     cineGroupe?.arreter(); cineGroupe = null;
+    arretEpingles?.(); arretEpingles = null; $("barreEpingle").hidden = true;
     arretSalle?.(); arretSalle = null; salle = null; arretsVotes.forEach((a) => a()); arretsVotes = [];
     annulerVocal(); citer(null); fermerActions();
     $("salle").hidden = true; $("fils").replaceChildren(); $("saisie").value = "";
@@ -482,7 +533,7 @@ try {
     fermerSalle(); salle = infos;
     demarrerCine(infos);
     try { localStorage.setItem("salleCercle", infos.autre ? "ami=" + infos.autre : "groupe=" + infos.groupe); } catch {}
-    infos.reactions = new Map();
+    infos.reactions = new Map(); suivreEpingles(infos);
     $("titreSalle").textContent = infos.titre;
     $("titreSalle").onclick = () => infos.autre ? ouvrirFiche(infos.autre) : ficheGroupe(infos.groupe);
     $("avatarSalle").replaceChildren(avatar(infos.autre ? personnes.get(infos.autre) || {} : { pseudo: infos.titre }));
@@ -523,17 +574,17 @@ try {
 
   // Prévient les téléphones des autres (même application fermée) : seulement « nouveau message », jamais le contenu
   let urlNotif = null; const dernierAvis = new Map();
-  async function notifierCercle(destinataires) {
+  async function notifierCercle(destinataires, groupe) {
     try {
       if (urlNotif === null) urlNotif = (await F.getDoc(F.doc(db, "config", "notifications"))).data()?.url || "";
       if (!urlNotif) return;
       const jeton = await auth.currentUser.getIdToken();
-      for (const u of destinataires.filter((x) => x !== moi).slice(0, 10)) {
+      for (const u of destinataires.filter((x) => x !== moi).sort(() => Math.random() - 0.5).slice(0, 40)) {
         if (Date.now() - (dernierAvis.get(u) || 0) < 20000) continue;
         dernierAvis.set(u, Date.now());
         const d = await F.getDoc(F.doc(db, "pushCercle", u)).catch(() => null);
         if (!d?.exists()) continue;
-        const envoi = (type) => fetch(urlNotif, { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + jeton, "Content-Type": "application/json" }, body: JSON.stringify({ abonnement: JSON.parse(d.data().abo), type }) });
+        const envoi = (type) => fetch(urlNotif, { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + jeton, "Content-Type": "application/json" }, body: JSON.stringify({ abonnement: JSON.parse(d.data().abo), type, ...(groupe ? { g: groupe } : {}) }) });
         // Ancien serveur de notifications : il ne connaît pas encore le type « cercle »
         envoi("cercle").then((r) => { if (r.status === 400) envoi("message").catch(() => {}); }).catch(() => {});
       }
@@ -549,7 +600,7 @@ try {
       const envoi = F.addDoc(F.collection(db, ...salle.chemin), { uid: moi, texte: "", date: F.serverTimestamp(), ...donnees, ...(reponse ? { reponse } : {}), ...(salle.ephemere?.() && donnees.genre !== "jeu" ? { expire: Date.now() + 24 * 3600000 } : {}) });
       envoi.finally(() => { clearTimeout(lent); }).then(() => etat("")).catch(() => {});
       await Promise.race([envoi, new Promise((ok) => setTimeout(ok, 12000))]);
-      if (donnees.genre !== "jeu") notifierCercle(salle.autre ? [salle.autre] : salle.membres || []);
+      if (donnees.genre !== "jeu") notifierCercle(salle.autre ? [salle.autre] : salle.membres || [], salle.groupe || "");
       return true;
     } catch (e) { alert("Message non envoyé" + (e?.code ? " (" + e.code + ")" : "") + ". Vérifie ta connexion puis réessaie."); return false; }
   }
@@ -578,7 +629,7 @@ try {
   const annulerVocal = micro($("vocalSalle"), (media) => { if (media.length <= 700000) envoyerSalle({ genre: "audio", media }); }, (t) => alert(t), { barre: $("barreVocalSalle"), chrono: $("chronoSalle"), pause: $("pauseVocalSalle"), poubelle: $("annulerVocalSalle"), masquer: [$("saisie"), $("photoSalle"), $("vocalSalle")] });
 
   // ===== Fiches profil =====
-  function fermerFiche() { $("fiche").hidden = true; $("fiche").replaceChildren(); }
+  function fermerFiche() { ficheG = null; $("fiche").hidden = true; $("fiche").replaceChildren(); }
   function enteteFiche(personne, titre, sousTitre) {
     const rond = avatar(personne); rond.classList.add("geant");
     if (estImage(personne.photo)) rond.onclick = () => agrandir(personne.photo);
@@ -610,18 +661,43 @@ try {
     danger.append(bouton("Bloquer", async () => { await bloquer(u); fermerFiche(); }, "clair"), bouton("Signaler", () => signalerPersonne(u, "profil"), "clair"));
     z.append(danger);
   });
+  let ficheG = null;
   function ficheGroupe(id) {
     const g = groupes.find((x) => x.id === id);
     if (!g) return;
+    ficheG = id;
+    const ref = F.doc(db, "groupes", id), admin = estAdmin(g), createur = g.createur === moi;
+    const recherche = el("input"); recherche.type = "search"; recherche.placeholder = "🔍 Chercher un membre"; recherche.setAttribute("aria-label", "Chercher un membre");
     const liste = el("div", undefined, "carte");
-    g.membres.forEach((u) => {
-      const b = bouton("", () => { if (u !== moi) ouvrirFiche(u); }, "qui ligne");
-      b.append(avatar(ficheDe(u)), el("b", u === moi ? "Moi" : nom(u)));
-      if (u === g.createur) b.append(el("small", "créateur"));
-      liste.append(b);
-    });
-    $("fiche").replaceChildren(enteteFiche({ pseudo: g.nom }, g.nom, g.membres.length + " membre(s)"), liste);
+    let limite = 40;
+    const peindre = async () => {
+      const q = recherche.value.trim().toLowerCase();
+      const ordre = [...g.membres].sort((a, b) => (a === g.createur ? -1 : b === g.createur ? 1 : 0) || ((g.admins || []).includes(b) ? 1 : 0) - ((g.admins || []).includes(a) ? 1 : 0));
+      let vus = ordre.filter((u) => !q || (u === moi ? "moi" : nom(u)).toLowerCase().includes(q));
+      const visibles = vus.slice(0, limite);
+      await Promise.all(visibles.filter((u) => u !== moi && !personnes.has(u)).map(connaitre));
+      liste.replaceChildren(...visibles.map((u) => {
+        const ligne = el("div", undefined, "rang");
+        const b = bouton("", () => { if (u !== moi) ouvrirFiche(u); }, "qui ligne");
+        b.append(avatar(ficheDe(u)), el("b", u === moi ? "Moi" : nom(u)));
+        if (u === g.createur) b.append(el("small", "créateur")); else if ((g.admins || []).includes(u)) b.append(el("small", "admin"));
+        ligne.append(b);
+        if (u !== moi && u !== g.createur) {
+          const estAd = (g.admins || []).includes(u);
+          if (createur) ligne.append(bouton(estAd ? "Retirer admin" : "⭐ Admin", essayer(async () => { await F.updateDoc(ref, { admins: estAd ? g.admins.filter((x) => x !== u) : [...(g.admins || []), u] }); }), "clair"));
+          if (createur || (admin && !estAd)) ligne.append(bouton("Retirer", essayer(async () => { if (confirm("Retirer " + nom(u) + " du groupe ?")) await F.updateDoc(ref, { membres: g.membres.filter((x) => x !== u) }); }), "clair"));
+        }
+        return ligne;
+      }));
+      if (vus.length > limite) liste.append(bouton("Voir plus (" + (vus.length - limite) + ")", () => { limite += 60; peindre(); }, "clair"));
+      if (!vus.length) liste.append(el("p", "Personne ne correspond.", "petit"));
+    };
+    recherche.oninput = () => { limite = 40; peindre(); };
+    const outils = el("div", undefined, "rang centre");
+    outils.append(bouton(estMuet(id) ? "🔔 Réactiver les alertes" : "🔕 Mettre en silence", () => { basculerMuet(id); ficheGroupe(id); }, "clair"));
+    $("fiche").replaceChildren(enteteFiche({ pseudo: g.nom }, g.nom, g.membres.length + " membre(s) · " + (admin ? "tu es " + (createur ? "créateur" : "admin") : "membre")), outils, recherche, liste);
     $("fiche").hidden = false;
+    peindre();
   }
 
   // ----- Groupes -----
@@ -672,14 +748,24 @@ try {
   function dessinerGroupes() {
     const lignes = groupes.map((g) => {
       const ref = F.doc(db, "groupes", g.id), c = el("div", undefined, "carte"), rang = el("div", undefined, "rang");
-      c.append(el("b", g.nom), el("div", g.membres.map((u) => u === moi ? "Moi" : nom(u)).join(", "), "petit"));
+      c.append(el("b", g.nom + (estMuet(g.id) ? " 🔕" : "")), el("div", g.membres.length + " membre" + (g.membres.length > 1 ? "s" : "") + " · " + resume(g), "petit"));
       rang.append(bouton("Ouvrir", () => ouvrirSalle({ titre: g.nom, groupe: g.id, membres: g.membres, chemin: ["groupes", g.id, "messages"], outils: outilsGroupe(g) })));
+      const muet = bouton(estMuet(g.id) ? "🔔 Réactiver" : "🔕 Silence", () => { basculerMuet(g.id); dessinerGroupes(); }, "clair");
+      rang.append(muet);
+      if (estAdmin(g) && g.createur !== moi) {
+        const choix = el("select"); choix.setAttribute("aria-label", "Ajouter un ami");
+        const amis = relations.filter((r) => r.etat === "ami").map(autre).filter((u) => !g.membres.includes(u));
+        choix.append(new Option("Ajouter un ami...", ""), ...amis.map((u) => new Option(nom(u), u)));
+        choix.onchange = essayer(async () => { if (choix.value) await F.updateDoc(ref, { membres: [...g.membres, choix.value] }); });
+        if (amis.length && g.membres.length < MAX_GROUPE) c.append(choix);
+        rang.append(bouton("Quitter", essayer(async () => { if (confirm("Quitter ce groupe ?")) await F.updateDoc(ref, { membres: g.membres.filter((u) => u !== moi) }); }), "clair"));
+      }
       if (g.createur === moi) {
         const choix = el("select"); choix.setAttribute("aria-label", "Ajouter un ami");
         const amis = relations.filter((r) => r.etat === "ami").map(autre).filter((u) => !g.membres.includes(u));
         choix.append(new Option("Ajouter un ami...", ""), ...amis.map((u) => new Option(nom(u), u)));
         choix.onchange = essayer(async () => { if (choix.value) await F.updateDoc(ref, { membres: [...g.membres, choix.value] }); });
-        if (amis.length && g.membres.length < 10) c.append(choix);
+        if (amis.length && g.membres.length < MAX_GROUPE) c.append(choix);
         rang.append(bouton("🔗 Inviter par lien", essayer(async () => {
           const bits = crypto.getRandomValues(new Uint8Array(16));
           const jeton = [...bits].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -697,11 +783,11 @@ try {
           for (const d of m.docs) await F.deleteDoc(F.doc(db, "groupes", g.id, "messages", d.id));
           await F.deleteDoc(ref);
         }), "clair"));
-      } else rang.append(bouton("Quitter", essayer(async () => { if (confirm("Quitter ce groupe ?")) await F.updateDoc(ref, { membres: g.membres.filter((u) => u !== moi) }); }), "clair"));
+      } else if (!estAdmin(g)) rang.append(bouton("Quitter", essayer(async () => { if (confirm("Quitter ce groupe ?")) await F.updateDoc(ref, { membres: g.membres.filter((u) => u !== moi) }); }), "clair"));
       c.append(rang);
       return c;
     });
-    $("listeGroupes").replaceChildren(...(lignes.length ? lignes : [el("p", "Aucun groupe. Crée-en un puis ajoute tes amis (10 personnes maximum).", "petit")]));
+    $("listeGroupes").replaceChildren(...(lignes.length ? lignes : [el("p", "Aucun groupe. Crée-en un, ajoute tes amis ou invite par lien (jusqu'à 256 personnes).", "petit")]));
   }
   $("creerGroupe").onsubmit = essayer(async (e) => {
     e.preventDefault();
@@ -724,7 +810,7 @@ try {
       if (groupes.some((x) => x.id === groupe)) return alert("Tu es déjà dans ce groupe.");
       if (!confirm("Rejoindre le groupe « " + n + " » ?")) return;
       await F.updateDoc(F.doc(db, "groupes", groupe), { membres: F.arrayUnion(moi), invite: jeton });
-    } catch { alert("Impossible de rejoindre : le groupe est peut-être plein (10 personnes) ou le lien a été fermé."); }
+    } catch { alert("Impossible de rejoindre : le groupe est peut-être plein (256 personnes) ou le lien a été fermé."); }
   }
   function suivreLien() {
     const lienGroupe = location.hash.match(/^#rejoindre=([0-9a-f]{16,})$/);
@@ -741,11 +827,12 @@ try {
   function suivre() {
     arrets.push(F.onSnapshot(F.query(F.collection(db, "groupes"), F.where("membres", "array-contains", moi)), essayer(async (r) => {
       const liste = r.docs.map((d) => ({ id: d.id, ...d.data() }));
-      await Promise.all(liste.flatMap((g) => g.membres).filter((u) => u !== moi && !personnes.has(u)).map(connaitre));
+      await Promise.all([...new Set(liste.flatMap((g) => [g.createur, ...(g.admins || []), ...g.membres.slice(0, 20)]))].filter((u) => u && u !== moi && !personnes.has(u)).map(connaitre));
       groupes = liste;
       suivreLien();
       if (salle?.groupe && !groupes.some((g) => g.id === salle.groupe)) fermerSalle();
       dessinerGroupes();
+      if (ficheG) ficheGroupe(ficheG);
     }), signaler));
     arrets.push(F.onSnapshot(F.query(F.collection(db, "relations"), F.where("membres", "array-contains", moi)), essayer(async (r) => {
       const nouvelles = r.docs.map((d) => d.data());
@@ -803,6 +890,7 @@ try {
     profil = nouveau; ouvrir();
   });
   function peindreMoi() {
+    setTimeout(() => window.Succes?.carteLocale($("moi")), 0);
     const rond = avatar(profil); rond.classList.add("geant");
     if (estImage(profil.photo)) rond.onclick = () => agrandir(profil.photo);
     $("maTete").replaceChildren(rond, bouton("📷 Changer la photo", () => $("maPhoto").click(), "clair"));

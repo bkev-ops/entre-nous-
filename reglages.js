@@ -17,7 +17,7 @@
   // Le service worker lit ce fichier pour les heures calmes, les types d'alertes et l'aperçu
   function synchro() {
     if (!window.caches) return;
-    const o = { calme: Reg.get("calme") ? [Reg.get("calmeDe"), Reg.get("calmeA")] : null, types: Reg.get("types"), apercu: Reg.get("apercu") };
+    const o = { calme: Reg.get("calme") ? [Reg.get("calmeDe"), Reg.get("calmeA")] : null, types: Reg.get("types"), apercu: Reg.get("apercu"), groupesMuets: (() => { try { return JSON.parse(localStorage.getItem("groupesMuets") || "[]"); } catch { return []; } })() };
     caches.open("reglages").then((c) => c.put("reg.json", new Response(JSON.stringify(o), { headers: { "Content-Type": "application/json" } }))).catch(() => {});
   }
   synchro();

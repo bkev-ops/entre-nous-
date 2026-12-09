@@ -99,8 +99,26 @@
       },
       arreter() { arrets.forEach((f) => f()); arrets = []; clearInterval(minut); zone?.remove(); zone = null; moi = vide(); autre = vide(); },
       rafraichir() { peindre(); },
+      etat: () => ({ moi, autre }),
+      // Sans couple (Cercle) : les points restent sur ce téléphone
+      local: () => { try { return { ...vide(), ...JSON.parse(localStorage.getItem("pointsCercle") || "{}") }; } catch { return vide(); } },
+      carteLocale(parent) {
+        if (!parent) return; document.getElementById("pointsCercle")?.remove();
+        const s = this.local(), niv = niveau(s.pts), base = 20 * (niv - 1) * (niv - 1), prochain = 20 * niv * niv;
+        const z = el("div", null, "carte"); z.id = "pointsCercle"; z.append(el("b", "🏆 Mes points du Cercle · niveau " + niv), el("p", s.pts + " pts · " + s.parties + " partie(s) · " + s.victoires + " victoire(s)", "petit"));
+        const barre = el("div", null, "sc-barre"); const i = el("i"); i.style.width = Math.min(100, Math.round((s.pts - base) / (prochain - base) * 100)) + "%"; barre.append(i); z.append(barre);
+        const bd = el("div", null, "sc-badges"); BADGES.forEach(([id, ic, t]) => { const x = el("span", ic); x.title = t; if (!s.badges.includes(id)) x.className = "off"; bd.append(x); }); z.append(bd);
+        z.id = "pointsCercle"; z.className = "carte"; z.querySelector(".sc-barre").style.cssText = "height:8px;border-radius:6px;background:#0001;overflow:hidden;margin:8px 0"; i.style.cssText += ";display:block;height:100%;background:#b4235a;border-radius:6px"; bd.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;font-size:22px";
+        bd.querySelectorAll(".off").forEach((x) => { x.style.cssText = "filter:grayscale(1);opacity:.3"; });
+        parent.prepend(z);
+      },
       noter(type, info) {
-        if (!o?.code()) return;
+        if (!o?.code()) {
+          const { s, nouveaux } = appliquer(this.local(), type, info);
+          try { localStorage.setItem("pointsCercle", JSON.stringify(s)); } catch {}
+          nouveaux.forEach((id, k) => { const b = BADGES.find((x) => x[0] === id); setTimeout(() => toast("🎉 Succès débloqué : " + b[1] + " " + b[2]), k * 4300); });
+          return;
+        }
         const { s, nouveaux } = appliquer(moi, type, info); moi = s; publier(); peindre();
         nouveaux.forEach((id, k) => { const b = BADGES.find((x) => x[0] === id); setTimeout(() => toast("🎉 Succès débloqué : " + b[1] + " " + b[2]), k * 4300); });
       },

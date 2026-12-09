@@ -101,6 +101,7 @@
   [data-theme=sombre] .enligne { border-color:#171015; }
   [data-theme=sombre] .bulle button.cite { background:#ffffff14; }
   [hidden] { display:none !important; }
+  #barreEpingle { background:var(--doux,#f6dde5); border-bottom:1px solid var(--ligne,#0001); padding:4px 10px; } #barreEpingle .cite { display:block; width:100%; text-align:left; background:none; border:0; padding:6px 4px; color:inherit; min-height:0; } #barreEpingle b { display:block; font-size:12px; } #barreEpingle span { display:block; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 </style>
 <link rel="stylesheet" href="moderne.css">
 </head>
@@ -174,6 +175,7 @@
 </nav>
 <div id="salle" hidden>
   <div class="entete"><button type="button" class="clair" id="sortir" aria-label="Retour">←</button><span id="avatarSalle"></span><b id="titreSalle"></b><small id="etatSalle" style="color:#1f9d55"></small><span id="outilsSalle"></span></div>
+  <div id="barreEpingle" hidden></div>
   <div id="fils"></div>
   <div id="citation" hidden><span id="citationTexte"></span><button type="button" class="clair" id="annulerCitation" aria-label="Annuler la réponse">✕</button></div>
   <form id="barre">
@@ -199,6 +201,8 @@
 <script src="conquete.js"></script>
 <script src="aventure.js"></script>
 <script src="langue.js"></script>
+<script src="retour.js"></script>
+<script src="succes.js"></script>
 <script src="commun.js"></script>
 <script type="module" src="cercle.js"></script>
 </body>

@@ -455,6 +455,7 @@
 <script src="police.js"></script>
 <script src="reglages.js"></script>
 <script src="bonus2.js"></script>
+<script src="retour.js"></script>
 <script src="jeux.js"></script>
 <script src="dames.js"></script>
 <script src="navale.js"></script>
@@ -1015,9 +1016,8 @@ window.ouvrirCercle = (hash = "") => {
   history.pushState({ cercle: 1 }, "");
   try { localStorage.setItem("cercleOuvert", "1"); } catch {}
 };
-window.fermerCercle = () => { if (history.state?.cercle) history.back(); else retirerCercle(); };
+window.fermerCercle = () => { if (history.state?.cercle) { window.__fermeCercle = true; history.back(); } else retirerCercle(); };
 window.revenirCouple = (hash = "") => { retirerCercle(); if (hash) location.hash = hash; };
-addEventListener("popstate", retirerCercle);
 lecteurMusique.onerror = () => { if (lecteurMusique.src.startsWith("https")) { majMusique(); alert("Ce titre ne peut pas être lu. Choisis-en un autre."); } };
 lecteurMusique.addEventListener("play", () => localStorage.setItem("musiqueJoue", "1"));
 // On reprend là où on en était en revenant du Cercle (le navigateur peut demander un appui)
@@ -1328,7 +1328,7 @@ if (profil) {
     // Ouverture directe sur la conversation (plus de première page) dès qu'un chat a déjà été ouvert
     else if (localStorage.getItem("chatOuvert") === "1" && localStorage.getItem("ouvrirDirect") !== "0") afficher("chat");
   } catch {}
-  if (localStorage.getItem("cercleOuvert") === "1") window.ouvrirCercle();
+  if (localStorage.getItem("cercleOuvert") === "1") setTimeout(() => window.ouvrirCercle(), 0);
 } else afficher("profil");
 memoriserPage = true;
 new MutationObserver(() => { if (!$("conversation").hidden) try { localStorage.setItem("chatOuvert", "1"); } catch {} }).observe($("conversation"), { attributes: true, attributeFilter: ["hidden"] });
@@ -1405,10 +1405,11 @@ try {
     action("Répondre", () => repondreA(m));
     const epingle = epingles.some((p) => p.id === id);
     action(epingle ? "📌 Désépingler" : "📌 Épingler", () => basculerEpingle(id, m));
-    if (m.uid === moi && !m.genre) action("Modifier", () => {
+    if (m.uid === moi && !m.genre && m.texte !== "[[del]]") action("Modifier", () => {
       const t = prompt("Modifier le message", m.texte)?.trim().slice(0, 500);
       if (t && t !== m.texte) F.updateDoc(refMessage(id), { texte: t, modifie: true }).catch(signaler);
     });
+    if (m.uid === moi && !m.genre && m.texte !== "[[del]]") action("🚫 Supprimer pour tous (garder une trace)", () => { if (confirm("Le message sera remplacé par « Message supprimé » chez vous deux.")) F.updateDoc(refMessage(id), { texte: "[[del]]", modifie: true }).catch(signaler); });
     if (m.uid === moi) action("Supprimer pour nous deux", () => { if (confirm("Supprimer ce message pour vous deux ?")) F.deleteDoc(refMessage(id)).catch(signaler); });
     action("Fermer", () => {});
     zone.replaceChildren(choix); zone.hidden = false;
@@ -1442,6 +1443,8 @@ try {
       bulle.append(i);
     } else if (m.genre === "audio" && m.media?.startsWith("data:audio/")) {
       const a = creer("audio"); a.src = m.media; a.controls = true; bulle.append(a, window.vitesseVocale(a));
+      // Le vocal de l'autre : on prévient qu'il a été écouté (une seule fois)
+      a.addEventListener("play", () => { if (m.uid !== moi && bulle._m?.reactions?.[moi] !== "🎧") F.updateDoc(refMessage(id), { ["reactions." + moi]: "🎧" }).catch(() => {}); });
     }
     const texte = creer("div", "", "texte");
     if (!m.genre) bulle.append(texte);
@@ -1487,7 +1490,8 @@ try {
       if (!bulles.has(doc.id)) { bulles.set(doc.id, creerBulle(doc.id, m, moi)); nouveau = true; if (m.uid !== moi && !enBas && !premierChargement) { nvMsg++; majNv(); } }
       const b = bulles.get(doc.id);
       gardes.add(doc.id);
-      if (!window.Stickers?.code(m.texte) && !window.Stickers?.estMien(m)) b.texte.textContent = m.texte;
+      if (!window.Stickers?.code(m.texte) && !window.Stickers?.estMien(m)) b.texte.textContent = m.texte === "[[del]]" ? "🚫 Message supprimé" : m.texte;
+      b.bulle.classList.toggle("supprime", m.texte === "[[del]]"); if (m.texte === "[[del]]") b.bulle.style.opacity = ".7";
       if (window.Sondage?.est(m.texte)) window.Sondage.rendre(b.texte, m, moi, (v) => F.updateDoc(refMessage(doc.id), { ["reactions." + moi]: v === null ? F.deleteField() : v }).catch(signaler), () => nomPartenaire || "Ta moitié");
       b.heure.textContent = (m.modifie ? "modifié " : "") + date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
       b.reactions.textContent = Object.values(m.reactions || {}).filter((x) => emojis.includes(x)).join("");
@@ -1497,6 +1501,7 @@ try {
         b.coche.className = lu ? "lu" : "";
         b.coche.setAttribute("aria-label", attente ? "En cours d'envoi" : lu ? "Vu" : "Envoyé");
         // Comme sur WhatsApp : l'heure à laquelle l'autre a lu le dernier message
+        if (m.genre === "audio" && Object.entries(m.reactions || {}).some(([u, v]) => v === "🎧" && u !== moi)) b.heure.textContent += " · 🎧 écouté";
         if (lu && doc.id === dernierMien) b.heure.textContent += " · vu " + new Date(luParAutre).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
       }
       b.plus.onclick = () => montrerActions(doc.id, m);
@@ -1558,11 +1563,36 @@ try {
   el$("messages").addEventListener("scroll", () => { const z = el$("messages"); if (z.scrollHeight - z.scrollTop - z.clientHeight < 80 && nvMsg) { nvMsg = 0; majNv(); } }, { passive: true });
   setTimeout(majEphemere, 0);
 
+  let filtreType = "tout", filtreDate = "";
   function filtrer() {
     const mot = el$("recherche").hidden ? "" : el$("mot").value.trim().toLowerCase();
-    const garder = new Set(docs.filter((d) => d.data().texte?.toLowerCase().includes(mot)).map((d) => bulles.get(d.id)?.bulle));
-    [...el$("messages").children].forEach((n) => n.style.display = !mot || garder.has(n) ? "" : "none");
+    const type = el$("recherche").hidden ? "tout" : filtreType, jour = el$("recherche").hidden ? "" : filtreDate;
+    const garde = (d) => {
+      const x = d.data({ serverTimestamps: "estimate" });
+      if (mot && !(x.texte || "").toLowerCase().includes(mot)) return false;
+      if (type === "photos" && !(x.genre === "image" && x.texte !== "[[mine]]")) return false;
+      if (type === "vocaux" && x.genre !== "audio") return false;
+      if (type === "liens" && !/https?:\/\/|www\./i.test(x.texte || "")) return false;
+      if (type === "epingles" && !epingles.some((p) => p.id === d.id)) return false;
+      if (jour && (!x.date || x.date.toDate().toLocaleDateString("en-CA") !== jour)) return false;
+      return true;
+    };
+    const actif = mot || type !== "tout" || jour;
+    const garder = new Set(docs.filter(garde).map((d) => bulles.get(d.id)?.bulle));
+    [...el$("messages").children].forEach((n) => n.style.display = !actif || garder.has(n) ? "" : "none");
   }
+  (function filtresRecherche() {
+    const z = document.createElement("div"); z.id = "filtresRecherche"; z.hidden = true; z.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;padding:6px 10px;align-items:center";
+    [["tout", "Tout"], ["photos", "📷 Photos"], ["vocaux", "🎤 Vocaux"], ["liens", "🔗 Liens"], ["epingles", "📌 Épinglés"]].forEach(([k, n]) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "clair"; b.textContent = n; b.dataset.k = k; b.style.cssText = "min-height:34px;padding:0 12px;font-size:13px;border-radius:17px";
+      b.onclick = () => { filtreType = k; peindre(); filtrer(); }; z.append(b);
+    });
+    const d = document.createElement("input"); d.type = "date"; d.setAttribute("aria-label", "Chercher à une date"); d.style.cssText = "width:auto;margin:0;min-height:34px;font-size:13px";
+    d.onchange = () => { filtreDate = d.value; filtrer(); }; z.append(d);
+    const peindre = () => [...z.querySelectorAll("button")].forEach((b) => { b.style.outline = b.dataset.k === filtreType ? "2px solid var(--a,#d6336c)" : ""; });
+    peindre(); el$("recherche").after(z);
+    new MutationObserver(() => { z.hidden = el$("recherche").hidden; if (z.hidden) { filtreType = "tout"; filtreDate = ""; d.value = ""; peindre(); } }).observe(el$("recherche"), { attributes: true, attributeFilter: ["hidden"] });
+  })();
   el$("chercher").onclick = () => { el$("recherche").hidden = false; el$("mot").focus(); };
   el$("mot").oninput = filtrer;
   el$("fermerRecherche").onclick = () => { el$("recherche").hidden = true; el$("mot").value = ""; filtrer(); descendre(); };
@@ -1939,22 +1969,32 @@ try {
   });
   if (plateauChat) { el$("envoi").before(plateauChat); el$("btnStickers").onclick = () => { plateauChat.hidden = !plateauChat.hidden; if (!plateauChat.hidden) plateauChat.rafraichir(); }; }
 
-  el$("photoChat").onchange = () => {
-    const fichier = el$("photoChat").files[0];
-    if (!fichier) return;
+  const preparerPhoto = (fichier) => new Promise((ok, ko) => {
     const img = new Image();
     img.onload = () => {
       const echelle = Math.min(1, 800 / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = img.width * echelle; c.height = img.height * echelle;
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      const uneFois = confirm("Envoyer cette photo en « vue unique » ? (OK = elle ne pourra être ouverte qu'une fois, Annuler = photo normale)");
-      envoyerMedia("image", c.toDataURL("image/jpeg", eco() ? 0.5 : (window.Reg?.qualite() ?? 0.65)), uneFois);
-      URL.revokeObjectURL(img.src);
-      el$("photoChat").value = "";
+      const c = document.createElement("canvas"); c.width = img.width * echelle; c.height = img.height * echelle;
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(img.src);
+      ok(c.toDataURL("image/jpeg", eco() ? 0.5 : (window.Reg?.qualite() ?? 0.65)));
     };
-    img.onerror = () => etat("Cette photo ne peut pas être lue.");
-    img.src = URL.createObjectURL(fichier);
+    img.onerror = () => ko(); img.src = URL.createObjectURL(fichier);
+  });
+  el$("photoChat").multiple = true;
+  el$("photoChat").onchange = async () => {
+    const fichiers = [...el$("photoChat").files].slice(0, 10);
+    el$("photoChat").value = "";
+    if (!fichiers.length) return;
+    try {
+      if (fichiers.length === 1) {
+        const url = await preparerPhoto(fichiers[0]);
+        const uneFois = confirm("Envoyer cette photo en « vue unique » ? (OK = elle ne pourra être ouverte qu'une fois, Annuler = photo normale)");
+        return envoyerMedia("image", url, uneFois);
+      }
+      if (!confirm("Envoyer " + fichiers.length + " photos ?")) return;
+      etat("Envoi de " + fichiers.length + " photos...");
+      for (const f of fichiers) { envoyerMedia("image", await preparerPhoto(f)); await new Promise((r) => setTimeout(r, 250)); }
+      etat("");
+    } catch { etat("Une photo ne peut pas être lue."); }
   };
 
   let enregistreur = null;
@@ -2541,7 +2581,12 @@ try {
   toile.style.touchAction = "none";
   let trace = false, vide = true, couleur = "#b4235a", outilDessin = "crayon", fondDessin = "#ffffff", dernier = null;
   let historique = [], futur = [], tampon = "❤️";
-  const rendre = () => { pinceau.fillStyle = fondDessin; pinceau.fillRect(0, 0, 600, 600); pinceau.drawImage(calque, 0, 0); };
+  let fondImage = null;
+  const rendre = () => {
+    pinceau.fillStyle = fondDessin; pinceau.fillRect(0, 0, 600, 600);
+    if (fondImage) { const e = Math.max(600 / fondImage.width, 600 / fondImage.height), w = fondImage.width * e, h = fondImage.height * e; pinceau.drawImage(fondImage, (600 - w) / 2, (600 - h) / 2, w, h); }
+    pinceau.drawImage(calque, 0, 0);
+  };
   const instantane = () => { historique.push(encre.getImageData(0, 0, 600, 600)); if (historique.length > 15) historique.shift(); futur = []; };
   const effacer = () => { encre.clearRect(0, 0, 600, 600); vide = true; historique = []; futur = []; rendre(); };
   const taille = () => Number(el$("tailleTrait").value);
@@ -2552,7 +2597,7 @@ try {
     encre.globalAlpha = outilDessin === "marqueur" ? 0.35 : 1;
     encre.strokeStyle = couleur;
   };
-  const OUTILS = [["crayon", "✏️ Crayon"], ["marqueur", "🖍 Marqueur"], ["gomme", "🧽 Gomme"], ["tampon", "😍 Tampons"], ["texte", "🔤 Texte"]];
+  const OUTILS = [["crayon", "✏️ Crayon"], ["marqueur", "🖍 Marqueur"], ["gomme", "🧽 Gomme"], ["tampon", "😍 Tampons"], ["texte", "🔤 Texte"], ["ligne", "📏 Ligne"], ["rect", "▭ Carré"], ["cercle", "◯ Cercle"]];
   const montrerOutil = () => {
     [...el$("outilsDessin").children].forEach((b) => b.style.outline = b.dataset.o === outilDessin ? "3px solid #b4235a" : "");
     el$("tampons").hidden = outilDessin !== "tampon";
@@ -2566,8 +2611,14 @@ try {
   el$("couleurLibre").oninput = () => { couleur = el$("couleurLibre").value; if (outilDessin === "gomme") { outilDessin = "crayon"; montrerOutil(); } };
   [["Blanc", "#ffffff"], ["Crème", "#fff3dc"], ["Rose", "#ffd6e5"], ["Ciel", "#cfe8ff"], ["Menthe", "#d4f5e2"], ["Nuit", "#1c1633"]].forEach(([nom, c]) => {
     const b = document.createElement("button"); b.type = "button"; b.textContent = nom; b.style.background = c; b.style.color = nom === "Nuit" ? "#fff" : "#111"; b.style.border = "1px solid #0003";
-    b.onclick = () => { fondDessin = c; rendre(); }; el$("fondsDessin").append(b);
+    b.onclick = () => { fondDessin = c; fondImage = null; rendre(); }; el$("fondsDessin").append(b);
   });
+  (function photoFond() {
+    const f = document.createElement("input"); f.type = "file"; f.accept = "image/*"; f.hidden = true;
+    const b = document.createElement("button"); b.type = "button"; b.textContent = "📷 Photo"; b.onclick = () => f.click();
+    f.onchange = () => { const x = f.files[0]; f.value = ""; if (!x) return; const i = new Image(); i.onload = () => { fondImage = i; vide = false; rendre(); URL.revokeObjectURL(i.src); }; i.src = URL.createObjectURL(x); };
+    el$("fondsDessin").append(b, f);
+  })();
   toile.onpointerdown = (e) => {
     const [x, y] = point(e);
     if (outilDessin === "tampon" || outilDessin === "texte") {
@@ -2577,20 +2628,29 @@ try {
       encre.font = (outilDessin === "texte" ? "700 " : "") + Math.max(24, taille() * 4) + "px system-ui, 'Segoe UI Emoji', sans-serif"; encre.textAlign = "center"; encre.textBaseline = "middle"; encre.fillStyle = couleur;
       encre.fillText(mot, x, y); vide = false; rendre(); return;
     }
+    if (["ligne", "rect", "cercle"].includes(outilDessin)) { instantane(); trace = true; toile.setPointerCapture(e.pointerId); forme = { x, y, base: encre.getImageData(0, 0, 600, 600) }; vide = false; return; }
     instantane(); trace = true; toile.setPointerCapture(e.pointerId); regler(); dernier = [x, y]; vide = false;
     encre.beginPath(); encre.moveTo(x, y); encre.lineTo(x + 0.01, y); encre.stroke(); rendre();
   };
+  let forme = null;
   toile.onpointermove = (e) => {
     if (!trace) return;
+    if (forme) {
+      const [x, y] = point(e); encre.putImageData(forme.base, 0, 0); regler(); encre.beginPath();
+      if (outilDessin === "ligne") { encre.moveTo(forme.x, forme.y); encre.lineTo(x, y); }
+      else if (outilDessin === "rect") encre.rect(forme.x, forme.y, x - forme.x, y - forme.y);
+      else encre.ellipse((forme.x + x) / 2, (forme.y + y) / 2, Math.abs(x - forme.x) / 2, Math.abs(y - forme.y) / 2, 0, 0, Math.PI * 2);
+      encre.stroke(); rendre(); return;
+    }
     const [x, y] = point(e), [px, py] = dernier;
     // Courbe lissée entre les points
     regler(); encre.beginPath(); encre.moveTo(px, py); encre.quadraticCurveTo(px, py, (px + x) / 2, (py + y) / 2); encre.stroke();
     dernier = [(px + x) / 2, (py + y) / 2]; rendre();
   };
-  toile.onpointerup = toile.onpointercancel = () => { trace = false; };
+  toile.onpointerup = toile.onpointercancel = () => { trace = false; forme = null; };
   el$("annulerTrait").onclick = () => { const h = historique.pop(); if (!h) return; futur.push(encre.getImageData(0, 0, 600, 600)); encre.putImageData(h, 0, 0); rendre(); };
   el$("refaireTrait").onclick = () => { const f = futur.pop(); if (!f) return; historique.push(encre.getImageData(0, 0, 600, 600)); encre.putImageData(f, 0, 0); rendre(); };
-  el$("dessiner").onclick = () => { el$("panneau").hidden = true; fondDessin = "#ffffff"; outilDessin = "crayon"; montrerOutil(); effacer(); el$("dessin").hidden = false; };
+  el$("dessiner").onclick = () => { el$("panneau").hidden = true; fondDessin = "#ffffff"; fondImage = null; outilDessin = "crayon"; montrerOutil(); effacer(); el$("dessin").hidden = false; };
   el$("effacerDessin").onclick = () => { if (vide || confirm("Tout effacer ?")) effacer(); };
   el$("fermerDessin").onclick = () => el$("dessin").hidden = true;
   el$("envoyerDessin").onclick = () => {

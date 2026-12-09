@@ -1,5 +1,5 @@
 const CACHE = "entre-nous-v4";
-const FICHIERS = ["./", "index.html", "cercle.html", "bienvenue.html", "cercle.js", "commun.js","cartes.js","etude.js","plus.js", "langue.js", "stickers.js", "ludo.js", "cine.js", "succes.js", "bonus.js", "finitions.js", "police.js", "reglages.js", "bonus2.js", "moderne.css", "jeux.js", "dames.js", "navale.js", "conquete.js", "aventure.js", "cloche.js", "effacer.js", "confidentialite.html", "manifest.json", "icone-192.png"];
+const FICHIERS = ["./", "index.html", "cercle.html", "bienvenue.html", "cercle.js", "commun.js","cartes.js","etude.js","plus.js", "langue.js", "stickers.js", "ludo.js", "cine.js", "succes.js", "bonus.js", "finitions.js", "police.js", "reglages.js", "retour.js", "bonus2.js", "moderne.css", "jeux.js", "dames.js", "navale.js", "conquete.js", "aventure.js", "cloche.js", "effacer.js", "confidentialite.html", "manifest.json", "icone-192.png"];
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
@@ -47,8 +47,8 @@ const AVIS = {
   test: ["✅ Les notifications fonctionnent", "test"]
 };
 self.addEventListener("push", (e) => {
-  let type = "message", rythme = null;
-  try { const d = e.data.json(); type = d.type; rythme = Array.isArray(d.rythme) ? d.rythme : null; } catch {}
+  let type = "message", rythme = null, groupe = "";
+  try { const d = e.data.json(); type = d.type; groupe = typeof d.g === "string" ? d.g : ""; rythme = Array.isArray(d.rythme) ? d.rythme : null; } catch {}
   let [corps, tag] = AVIS[type] || AVIS.message, silencieux = false;
   e.waitUntil(Promise.all([clients.matchAll({ type: "window" }), caches.open("reglages").then((c) => c.match("reg.json")).then((r) => r ? r.json() : {}).catch(() => ({}))]).then(([pages, reg]) => {
     // Inutile si l'application est déjà à l'écran
@@ -56,6 +56,7 @@ self.addEventListener("push", (e) => {
     // Réglages du téléphone : types coupés, heures calmes, aperçu
     if (type !== "test" && type !== "appel") {
       // Type coupé : on ouvre puis on referme aussitôt (le navigateur exige une alerte à chaque push)
+      if (type === "cercle" && groupe && Array.isArray(reg.groupesMuets) && reg.groupesMuets.includes(groupe)) return self.registration.showNotification("Entre Nous", { tag, silent: true }).then(() => self.registration.getNotifications({ tag })).then((l) => l.forEach((n) => n.close()));
       if (reg.types && reg.types[type] === false) return self.registration.showNotification("Entre Nous", { tag, silent: true }).then(() => self.registration.getNotifications({ tag })).then((l) => l.forEach((n) => n.close()));
       if (reg.calme) { const h = new Date().getHours(), [d, f] = reg.calme; if (d < f ? h >= d && h < f : h >= d || h < f) silencieux = true; }
     }
