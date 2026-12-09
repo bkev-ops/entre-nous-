@@ -449,6 +449,8 @@
 <script src="ludo.js"></script>
 <script src="cine.js"></script>
 <script src="succes.js"></script>
+<script src="bonus.js"></script>
+<script src="finitions.js"></script>
 <script src="jeux.js"></script>
 <script src="dames.js"></script>
 <script src="navale.js"></script>
@@ -1045,6 +1047,8 @@ outil("musique", "Application", "🎵 Musique", (s) => {
 window.etude?.({ outil, outils, el, bouton, champ, formulaire, lire, sauver });
 outil("photojour", "Nous deux", "📷 Photo du jour à deux", (s) => window.dessinerPhotoJour ? window.dessinerPhotoJour(s) : s.append(el("p", "Chargement...")));
 outil("stats", "Nous deux", "📊 Nos statistiques", (s) => window.dessinerStats ? window.dessinerStats(s) : s.append(el("p", "Chargement...")));
+outil("playlist", "Nous deux", "🎶 Playlist du couple", (s) => window.dessinerPlaylist ? window.dessinerPlaylist(s) : s.append(el("p", "Chargement...")));
+outil("annee", "Nous deux", "🎁 Notre année", (s) => window.dessinerAnnee ? window.dessinerAnnee(s) : s.append(el("p", "Chargement...")));
 outil("distance", "Nous deux", "🌍 Longue distance", (s) => window.dessinerDistance ? window.dessinerDistance(s) : s.append(el("p", "Chargement...")));
 // Regarder ensemble : un départ commun, calculé sur une heure absolue (marche aussi entre deux fuseaux horaires)
 outil("seance", "Nous deux", "🎬 Regarder ensemble", (s) => {
@@ -1776,7 +1780,7 @@ try {
 
   // ===== Partage entre les deux téléphones =====
   // Les idées de cadeaux et « Ce que ma moitié aime » restent privés
-  const partagees = ["dates", "envies", "gratitude", "promesses", "courses", "taches", "notes", "films", "lieux", "chansons", "lettres", "quiz", "epargne", "gages", "retrouvailles", "seance"];
+  const partagees = ["dates", "envies", "gratitude", "promesses", "courses", "taches", "notes", "films", "lieux", "chansons", "lettres", "quiz", "epargne", "gages", "retrouvailles", "seance", "playlist"];
   const sauverLocal = window.sauver;
   let arretPartage = null;
   const publier = (nom, valeur) => F.setDoc(F.doc(db, "couples", code, "partage", nom), { v: JSON.stringify(valeur), par: auth.currentUser.uid }).catch(signaler);
@@ -1808,6 +1812,9 @@ try {
     carteEtat.hidden = !code;
     if (!code) return;
     const moi = etatPropre(lire("etatMoi", null)), autre = etatPropre(lire("etatAutre", null));
+    // Pastille d'humeur (ou de statut) sur les deux ronds de l'accueil
+    const picto = (x) => x.m || STATUTS.find((t) => t[0] === x.s)?.[1] || "";
+    if (el$("i1")) el$("i1").dataset.h = picto(moi); if (el$("i2")) el$("i2").dataset.h = picto(autre);
     const choisir = (champ, valeur) => {
       const n = { ...moi, [champ]: moi[champ] === valeur ? "" : valeur, d: Date.now() };
       sauverLocal("etatMoi", n);
@@ -3437,6 +3444,14 @@ el$("manques").onclick = () => {
     const rep = new URLSearchParams(location.search).get("rep");
     if (rep) { history.replaceState(null, "", location.pathname + location.hash); reponseRapide(rep.slice(0, 500)); }
   } catch {}
+  window.ecoutePublier = (v) => { if (!code) return false; publier("ecoute", v); return true; };
+  window.anneeDonnees = async () => {
+    if (!code) return {};
+    const debut = new Date(new Date().getFullYear(), 0, 1), res = {};
+    try { if (F.getCountFromServer) res.messages = (await F.getCountFromServer(F.query(F.collection(db, "couples", code, "messages"), F.where("date", ">", debut)))).data().count; } catch {}
+    try { res.photos = (await F.getDocs(F.query(F.collection(db, "couples", code, "album"), F.where("date", ">", debut)))).docs.length; } catch {}
+    return res;
+  };
   window.themePublier = (id) => { if (!code) return false; publier("theme", { id, t: Date.now() }); return true; };
   window.etudePublier = (v) => { if (code) publier("etude", v); else return false; };
   window.dessinerEcoute = (s) => {

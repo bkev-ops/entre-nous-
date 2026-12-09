@@ -76,3 +76,22 @@ details.rubrique { border-radius:16px; box-shadow:none; }
 /* Thème sombre : mêmes surfaces neutres partout */
 :root[data-theme=sombre] :is(.carte, figure, nav, input, select, textarea, details.rubrique, .tuiles button, .feuille, .toile) { background:var(--surf); }
 :root[data-theme=sombre] .bulle.recu, :root[data-theme=sombre] #fils .bulle:not(.mienne):not(.jeu) { background:var(--recu); }
+
+/* Finitions : transitions douces, écran de chargement, pastilles d'humeur, tour guidé */
+@keyframes entreePage { from { opacity:0; transform:translateY(8px); } }
+@keyframes entreeBulle { from { opacity:0; transform:scale(.94); } }
+@keyframes briller { 0% { background-position:-200px 0; } 100% { background-position:200px 0; } }
+section:not([hidden]) { animation:entreePage .22s ease-out; }
+#messages .bulle, #fils .bulle { animation:entreeBulle .16s ease-out; }
+#squeletteChat { flex:1; padding:16px 12px; display:flex; flex-direction:column; justify-content:flex-end; gap:10px; overflow:hidden; }
+.sq-bulle { height:44px; border-radius:18px; align-self:flex-start; background:linear-gradient(90deg, var(--doux) 0, color-mix(in srgb, var(--doux) 55%, var(--surf)) 100px, var(--doux) 200px); background-size:400px 100%; animation:briller 1.2s linear infinite; }
+.sq-bulle.moi { align-self:flex-end; }
+.avatars span { position:relative; overflow:visible; }
+.avatars span[data-h]:not([data-h=""])::after { content:attr(data-h); position:absolute; right:-6px; bottom:-6px; width:26px; height:26px; border-radius:50%; background:#fff; box-shadow:0 2px 6px rgba(0,0,0,.25); display:grid; place-items:center; font-size:15px; line-height:1; }
+#tourGuide { position:fixed; inset:0; z-index:400; background:rgba(10,10,20,.62); display:flex; align-items:flex-end; justify-content:center; padding:16px; animation:entreePage .25s ease-out; }
+.tg-carte { width:100%; max-width:420px; background:var(--surf,#fff); color:var(--texte,#222); border-radius:24px; padding:24px 22px 18px; text-align:center; box-shadow:0 20px 50px -10px rgba(0,0,0,.5); }
+.tg-ic { font-size:56px; line-height:1.1; } .tg-carte h2 { margin:10px 0 6px; font-size:22px; } .tg-carte p { opacity:.8; margin:0 0 14px; }
+.tg-points { display:flex; gap:6px; justify-content:center; margin-bottom:16px; } .tg-points span { width:8px; height:8px; border-radius:50%; background:var(--ligne,#ddd); } .tg-points span.on { background:var(--a); width:22px; border-radius:4px; }
+.tg-rang { display:flex; gap:10px; } .tg-rang button { flex:1; }
+@media (prefers-reduced-motion: reduce) { section:not([hidden]), #messages .bulle, #fils .bulle, #tourGuide, .sq-bulle { animation:none; } }
+#i1[data-h]:not([data-h=""])::after { left:-6px; right:auto; }
