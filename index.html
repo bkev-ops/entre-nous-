@@ -453,6 +453,8 @@
 <script src="bonus.js"></script>
 <script src="finitions.js"></script>
 <script src="police.js"></script>
+<script src="reglages.js"></script>
+<script src="bonus2.js"></script>
 <script src="jeux.js"></script>
 <script src="dames.js"></script>
 <script src="navale.js"></script>
@@ -622,6 +624,10 @@ $("ajoutDate").onsubmit = (e) => {
   dates.push({ titre: $("titre").value.trim(), quand: $("quand").value });
   dates.sort((a, b) => a.quand.localeCompare(b.quand));
   sauver("dates", dates); e.target.reset(); majListes();
+};
+window.ajouterEnvie = (titre) => {
+  if (!titre || envies.some((x) => x.titre === titre)) return !!titre;
+  envies.push({ titre, fait: false }); const ok = sauver("envies", envies); majListes(); return ok;
 };
 $("ajoutEnvie").onsubmit = (e) => {
   e.preventDefault();
@@ -1050,6 +1056,7 @@ window.etude?.({ outil, outils, el, bouton, champ, formulaire, lire, sauver });
 outil("photojour", "Nous deux", "📷 Photo du jour à deux", (s) => window.dessinerPhotoJour ? window.dessinerPhotoJour(s) : s.append(el("p", "Chargement...")));
 outil("stats", "Nous deux", "📊 Nos statistiques", (s) => window.dessinerStats ? window.dessinerStats(s) : s.append(el("p", "Chargement...")));
 outil("playlist", "Nous deux", "🎶 Playlist du couple", (s) => window.dessinerPlaylist ? window.dessinerPlaylist(s) : s.append(el("p", "Chargement...")));
+outil("sorties", "Nous deux", "📍 Idées de sorties", (s) => window.dessinerSorties ? window.dessinerSorties(s) : s.append(el("p", "Chargement...")));
 outil("annee", "Nous deux", "🎁 Notre année", (s) => window.dessinerAnnee ? window.dessinerAnnee(s) : s.append(el("p", "Chargement...")));
 outil("distance", "Nous deux", "🌍 Longue distance", (s) => window.dessinerDistance ? window.dessinerDistance(s) : s.append(el("p", "Chargement...")));
 // Regarder ensemble : un départ commun, calculé sur une heure absolue (marche aussi entre deux fuseaux horaires)
@@ -1347,6 +1354,7 @@ try {
   try { db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }), experimentalAutoDetectLongPolling: true }); }
   catch { db = F.getFirestore(app); }
   let code = null, arreter = null;
+  window.coupleCode = () => code;
 
   const erreurs = {
     "auth/email-already-in-use": "Ce compte existe déjà : touche « Me connecter ».",
@@ -1480,10 +1488,11 @@ try {
       const b = bulles.get(doc.id);
       gardes.add(doc.id);
       if (!window.Stickers?.code(m.texte) && !window.Stickers?.estMien(m)) b.texte.textContent = m.texte;
+      if (window.Sondage?.est(m.texte)) window.Sondage.rendre(b.texte, m, moi, (v) => F.updateDoc(refMessage(doc.id), { ["reactions." + moi]: v === null ? F.deleteField() : v }).catch(signaler), () => nomPartenaire || "Ta moitié");
       b.heure.textContent = (m.modifie ? "modifié " : "") + date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
       b.reactions.textContent = Object.values(m.reactions || {}).filter((x) => emojis.includes(x)).join("");
       if (m.uid === moi) {
-        const attente = doc.metadata?.hasPendingWrites, lu = !attente && luParAutre >= date.getTime();
+        const attente = doc.metadata?.hasPendingWrites, lu = !attente && window.Reg?.get("vu") !== false && luParAutre >= date.getTime();
         b.coche.textContent = attente ? "…" : lu ? "✓✓" : "✓";
         b.coche.className = lu ? "lu" : "";
         b.coche.setAttribute("aria-label", attente ? "En cours d'envoi" : lu ? "Vu" : "Envoyé");
@@ -1562,7 +1571,7 @@ try {
 
   // « Vu » : seulement quand la conversation est vraiment affichée
   function marquerLu() {
-    if (!code || document.hidden || el$("chat").hidden || !el$("verrou").hidden) return;
+    if (!code || document.hidden || el$("chat").hidden || !el$("verrou").hidden || window.Reg?.get("vu") === false) return;
     const recu = [...docs].reverse().find((d) => d.data().uid !== auth.currentUser.uid);
     if (!recu || recu.id === dernierVu) return;
     dernierVu = recu.id; try { localStorage.setItem("luChat_" + code, String(Date.now())); } catch {}
@@ -1775,6 +1784,7 @@ try {
     el$("boutonEnvoi").hidden = !ecrit; el$("vocal").hidden = ecrit;
   };
   el$("texte").addEventListener("input", basculer);
+  el$("texte").addEventListener("keydown", (e) => { if (e.key === "Enter" && window.Reg?.get("entree") === false) e.preventDefault(); });
   el$("envoi").addEventListener("submit", () => queueMicrotask(basculer));
   el$("annulerReponse").onclick = annulerReponse;
   el$("quitter").onclick = () => afficher("accueil");
@@ -1939,7 +1949,7 @@ try {
       c.width = img.width * echelle; c.height = img.height * echelle;
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
       const uneFois = confirm("Envoyer cette photo en « vue unique » ? (OK = elle ne pourra être ouverte qu'une fois, Annuler = photo normale)");
-      envoyerMedia("image", c.toDataURL("image/jpeg", 0.65), uneFois);
+      envoyerMedia("image", c.toDataURL("image/jpeg", eco() ? 0.5 : (window.Reg?.qualite() ?? 0.65)), uneFois);
       URL.revokeObjectURL(img.src);
       el$("photoChat").value = "";
     };
@@ -2485,7 +2495,7 @@ try {
           c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
         }
         URL.revokeObjectURL(img.src);
-        ok(c.toDataURL("image/jpeg", eco() ? 0.5 : 0.65));
+        ok(c.toDataURL("image/jpeg", eco() ? 0.5 : (window.Reg?.qualite() ?? 0.65)));
       };
       img.onerror = () => { alert("Cette photo ne peut pas être lue."); non(); };
       img.src = URL.createObjectURL(fichier);
@@ -2594,19 +2604,20 @@ try {
   let arretPresence = null, presenceAutre = null, minuterie = null, finEcriture = null, jEcris = false;
   const refPresence = () => F.doc(db, "couples", code, "presence", auth.currentUser.uid);
   const signalerPresence = (actif = !document.hidden) => {
-    if (code) F.setDoc(refPresence(), { date: F.serverTimestamp(), actif, ecrit: actif && jEcris }).catch(() => {});
+    if (!code || window.Reg?.get("enLigne") === false) return;
+    F.setDoc(refPresence(), { date: F.serverTimestamp(), actif, ecrit: actif && jEcris && window.Reg?.get("ecrit") !== false }).catch(() => {});
   };
   function majPresence() {
     if (!code || enregistreur) return;
     const p = presenceAutre, quand = p?.date?.toDate();
-    const ligne = p?.actif && Date.now() - quand.getTime() < 90000;
+    const montre = window.Reg?.get("enLigne") !== false, ligne = montre && p?.actif && Date.now() - quand.getTime() < 90000;
     // Bulle « … » en bas de la conversation pendant que l'autre écrit
     let pt = el$("pointsEcrit");
     if (!pt) { pt = document.createElement("div"); pt.id = "pointsEcrit"; pt.className = "bulle recu points"; pt.innerHTML = "<span></span><span></span><span></span>"; pt.setAttribute("aria-label", "écrit..."); }
-    const ecrit = !!(ligne && p.ecrit);
+    const ecrit = !!(ligne && p.ecrit && window.Reg?.get("ecrit") !== false);
     if (ecrit) { const zone = el$("messages"), enBas = zone.scrollHeight - zone.scrollTop - zone.clientHeight < 80; zone.append(pt); if (enBas) zone.scrollTop = zone.scrollHeight; } else pt.remove();
-    el$("etatEntete").textContent = ligne ? (p.ecrit ? "écrit..." : "en ligne")
-      : quand ? "vu le " + quand.toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "Chat privé à deux";
+    el$("etatEntete").textContent = ligne ? (ecrit ? "écrit..." : "en ligne")
+      : quand && montre ? "vu le " + quand.toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "Chat privé à deux";
   }
   function suivrePresence() {
     arretPresence?.(); clearInterval(minuterie);
@@ -2618,6 +2629,7 @@ try {
     minuterie = setInterval(() => { if (!document.hidden) signalerPresence(); majPresence(); }, eco() ? 120000 : 30000);
   }
   document.addEventListener("visibilitychange", () => signalerPresence());
+  window.Reg_majPresence = () => { signalerPresence(); majPresence(); dessinerMessages(); };
   el$("texte").addEventListener("input", () => {
     if (!jEcris) { jEcris = true; signalerPresence(); }
     clearTimeout(finEcriture);
