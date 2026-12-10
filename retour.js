@@ -16,6 +16,7 @@
     if ((e = $(".st-zoom"))) { e.click(); return true; }
     if (visible("#verrou")) return true;                       // écran verrouillé : on ne fait rien
     if ((e = visible("#tourGuide"))) { e.remove(); return true; }
+    if ((e = document.getElementById("histoFond"))) { e.remove(); return true; }
     if ((e = visible("#grand"))) { e.hidden = true; return true; }
     if ((e = visible("#plateauStickers"))) { e.hidden = true; return true; }
     if (visible("#panneau")) { $("#panneau").hidden = true; const f = $("#fondMenu"); if (f) f.hidden = true; return true; }

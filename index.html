@@ -312,6 +312,7 @@
           <button type="button" id="dessiner"><span>🎨</span>Dessiner</button>
           <button type="button" id="choisirFond"><span>🖼️</span>Fond du chat</button>
           <button type="button" id="retirerFond"><span>🧹</span>Retirer le fond</button>
+          <button type="button" id="histoAppels"><span>📞</span>Historique des appels</button>
           <button type="button" id="plusAnciens" hidden><span>🕰️</span>Messages anciens</button>
         </div>
         <input id="fondChat" type="file" accept="image/*" hidden>
@@ -373,6 +374,8 @@
     <h2>À faire ensemble</h2>
     <form id="ajoutEnvie" class="ligne">
       <input id="envie" aria-label="Nouvelle envie" required maxlength="60" placeholder="Voir la mer">
+      <select id="enviePour" aria-label="Pour qui"><option value="nous">👫 Nous deux</option><option value="auteur">👤 Moi</option><option value="autre">💞 Ma moitié</option></select>
+      <input id="envieDelai" type="date" aria-label="À faire avant le (facultatif)" title="À faire avant le (facultatif)">
       <button>Ajouter</button>
     </form>
     <div id="listeEnvies"></div>
@@ -456,6 +459,7 @@
 <script src="reglages.js"></script>
 <script src="bonus2.js"></script>
 <script src="retour.js"></script>
+<script src="bonus3.js"></script>
 <script src="jeux.js"></script>
 <script src="dames.js"></script>
 <script src="navale.js"></script>
@@ -545,6 +549,7 @@ function aujourdhui() { const d = new Date(); return jour(d.getFullYear(), d.get
 const aujourdhuiTexte = () => new Date().toLocaleDateString("en-CA");
 
 function majAccueil() {
+  setTimeout(() => window.majCaps?.(), 0);
   $("noms").textContent = profil.moi + " & " + profil.amour;
   $("i1").textContent = profil.moi.charAt(0).toUpperCase();
   $("i2").textContent = profil.amour.charAt(0).toUpperCase();
@@ -617,7 +622,15 @@ function majListes() {
   majListe("listeEnvies", envies, "envies", (v) => {
     const b = bouton(v.fait ? "Fait : " + v.titre : v.titre, () => { v.fait = !v.fait; sauver("envies", envies); majListes(); }, "clair");
     b.setAttribute("aria-pressed", v.fait);
-    return b;
+    const bloc = el("div"); bloc.append(b);
+    const moiId = window.monUid?.(), autreNom = window.nomDeLAutre?.() || "ta moitié";
+    let pour = "";
+    if (v.pour === "nous") pour = "👫 Nous deux";
+    else if (v.pour && v.par) pour = (v.pour === "auteur") === (v.par === moiId) ? "👤 Moi" : "💞 " + autreNom;
+    const ecart = v.delai ? numero(v.delai) - aujourdhui() : null;
+    const delai = v.delai ? (v.fait ? "" : ecart < 0 ? " · ⚠ en retard de " + -ecart + " j" : ecart === 0 ? " · 📅 aujourd'hui" : " · 📅 dans " + ecart + " j") : "";
+    if (pour || delai) { const t = el("div", pour + delai, "petit"); if (ecart !== null && ecart < 0 && !v.fait) t.style.color = "#c92a2a"; bloc.append(t); }
+    return bloc;
   }, "Ajoutez votre première envie.");
 }
 $("ajoutDate").onsubmit = (e) => {
@@ -626,13 +639,16 @@ $("ajoutDate").onsubmit = (e) => {
   dates.sort((a, b) => a.quand.localeCompare(b.quand));
   sauver("dates", dates); e.target.reset(); majListes();
 };
+window.monUid = () => { try { return window.__monUid || ""; } catch { return ""; } };
+window.nomDeLAutre = () => (typeof nomPartenaire !== "undefined" ? nomPartenaire : "") || "";
 window.ajouterEnvie = (titre) => {
   if (!titre || envies.some((x) => x.titre === titre)) return !!titre;
   envies.push({ titre, fait: false }); const ok = sauver("envies", envies); majListes(); return ok;
 };
 $("ajoutEnvie").onsubmit = (e) => {
   e.preventDefault();
-  envies.push({ titre: $("envie").value.trim(), fait: false });
+  const pour = $("enviePour").value, delai = $("envieDelai").value;
+  envies.push({ titre: $("envie").value.trim(), fait: false, ...(window.monUid?.() ? { par: window.monUid(), pour } : {}), ...(delai ? { delai } : {}) });
   sauver("envies", envies); e.target.reset(); majListes();
 };
 
@@ -821,7 +837,7 @@ jeu("roue", "Idées", "On fait quoi ce soir ?", ["Soirée film", "Promenade", "J
 liste("gages", "Jeux", "Nos gages", "Écrire un gage");
 liste("gratitude", "Bien-être", "Merci pour...", "Merci pour...");
 liste("promesses", "Bien-être", "Nos promesses", "Je promets de...");
-liste("courses", "Organisation", "Courses", "Riz, tomates...");
+outil("courses", "Organisation", "Courses", (s) => window.dessinerCourses ? window.dessinerCourses(s) : s.append(el("p", "Chargement...")));
 liste("taches", "Organisation", "Tâches à partager", "Qui fait quoi ?");
 liste("notes", "Organisation", "Notes", "À retenir");
 liste("films", "Idées", "Films et séries à voir", "Titre");
@@ -1201,7 +1217,7 @@ pageJeux.append(el("h1", "Jeux à deux"), el("p", "Connecte le chat pour jouer e
   const grille = el("div", undefined, "tuiles");
   liste.forEach(([id, signe, nom]) => {
     const b = bouton("", () => { outils.find((o) => o.id === id).ouvrir(); window.inviter?.(id); });
-    b.append(el("span", signe), nom);
+    b.append(el("span", signe), nom); (window.tuilesJeux = window.tuilesJeux || {})[id] = b;
     grille.append(b);
   });
   pageJeux.append(el("h2", titre), grille);
@@ -1355,6 +1371,7 @@ try {
   catch { db = F.getFirestore(app); }
   let code = null, arreter = null;
   window.coupleCode = () => code;
+  window.monUid = () => auth.currentUser?.uid || "";
 
   const erreurs = {
     "auth/email-already-in-use": "Ce compte existe déjà : touche « Me connecter ».",
@@ -1859,6 +1876,7 @@ try {
     if (!carteEtat) { carteEtat = el("div", undefined, "carte"); carteEtat.id = "etatCouple"; hero.after(carteEtat); }
     carteEtat.hidden = !code;
     if (!code) return;
+    window.majDefiJour?.(); window.noterHumeur?.();
     const moi = etatPropre(lire("etatMoi", null)), autre = etatPropre(lire("etatAutre", null));
     // Pastille d'humeur (ou de statut) sur les deux ronds de l'accueil
     const picto = (x) => x.m || STATUTS.find((t) => t[0] === x.s)?.[1] || "";
@@ -1910,6 +1928,7 @@ try {
       resultat.docs.forEach((d) => {
         let valeur;
         try { valeur = JSON.parse(d.data().v); } catch { return; }
+        if (window.noterPartieEnCours?.(d.id, valeur)) return;
         if (d.id.startsWith("nom_")) {
           if (d.id !== "nom_" + auth.currentUser.uid && typeof valeur === "string") { nomPartenaire = valeur.slice(0, 30); sauverLocal("nomAutre", nomPartenaire); majNom(); }
           return;
@@ -2395,6 +2414,33 @@ try {
   window.dessinerConquete = window.creerConquete?.(ctxJeu("conquete"));
   window.dessinerAventure = window.creerAventure?.(ctxJeu("aventure"));
   window.dessinerLudo = window.creerLudo?.({ F, db, auth, mode: "couple", ref: () => code ? F.doc(db, "couples", code, "partage", "ludo") : null, nom: () => actif.surnom || nomPartenaire || "Ta moitié", signaler });
+  // ===== Parties en cours : pastille sur les jeux et carte « Reprendre » sur l'accueil =====
+  const NOMS_JEUX = { ludo: ["🎲", "Ludo"], dames: ["♟️", "Dames"], navale: ["🚢", "Bataille navale"], conquete: ["🗺️", "Conquête"], aventure: ["🧭", "Aventure"], morpion: ["❌", "Morpion"], puissance4: ["🔴", "Puissance 4"], cine: ["🎬", "Mode ciné"] };
+  const jeuxEnCours = {};
+  window.noterPartieEnCours = (id, v) => {
+    if (!NOMS_JEUX[id]) return false;
+    let actif = false;
+    if (["ludo", "dames", "navale", "conquete", "aventure"].includes(id)) actif = v?.etat === "jeu";
+    else if (id === "cine") actif = v?.etat === "cours" || v?.etat === "propose";
+    else actif = Array.isArray(v?.g) && v.g.some(Boolean) && !v.g.every(Boolean) && !gagnant(v.g, formats[id]);
+    if (jeuxEnCours[id] !== actif) { jeuxEnCours[id] = actif; majEnCours(); }
+    return true;
+  };
+  function majEnCours() {
+    for (const [id, b] of Object.entries(window.tuilesJeux || {})) {
+      let p = b.querySelector(".enCours");
+      if (jeuxEnCours[id] && !p) { p = el("small", "▶ en cours", "enCours"); p.style.cssText = "display:block;color:var(--a,#d6336c);font-weight:700;font-size:12px"; b.append(p); }
+      else if (!jeuxEnCours[id] && p) p.remove();
+    }
+    let z = $("reprise"); const liste = Object.keys(jeuxEnCours).filter((k) => jeuxEnCours[k]);
+    if (!z) { z = el("div", undefined, "carte"); z.id = "reprise"; const ref = $("pointsCouple") || $("defiJour"); ref ? ref.before(z) : $("accueil").append(z); }
+    z.hidden = !liste.length; z.replaceChildren();
+    if (!liste.length) return;
+    z.append(el("b", "▶ Partie en cours"));
+    const rang = el("div", undefined, "choix");
+    liste.forEach((id) => rang.append(bouton(NOMS_JEUX[id][0] + " Reprendre " + NOMS_JEUX[id][1], () => outils.find((o) => o.id === id)?.ouvrir(), "clair")));
+    z.append(rang);
+  }
   window.dessinerGrille = (id, s) => {
     suivi?.(); suivi = null;
     const info = document.createElement("p"); info.className = "carte"; info.setAttribute("role", "status");
@@ -2404,13 +2450,21 @@ try {
     grille.className = "grille"; grille.style.gridTemplateColumns = "repeat(" + f.c + ", minmax(0, 1fr))";
     rejouer.type = "button"; rejouer.className = "large"; rejouer.textContent = "Nouvelle partie";
     s.append(grille, rejouer);
+    let finie = false, vainqueurMoi = false;
     rejouer.onclick = () => {
-      if (confirm("Recommencer la partie pour vous deux ?")) F.setDoc(F.doc(db, "couples", salon, "partage", id), { v: JSON.stringify(neuve(id)), par: auth.currentUser.uid }).catch(signaler);
+      if (finie || confirm("Recommencer la partie pour vous deux ?")) {
+        // Revanche : celui qui a perdu commence (le gagnant attend)
+        const n = neuve(id); if (finie && vainqueurMoi) n.dernier = auth.currentUser.uid;
+        F.setDoc(F.doc(db, "couples", salon, "partage", id), { v: JSON.stringify(n), par: auth.currentUser.uid }).catch(signaler);
+      }
     };
     suivi = F.onSnapshot(F.doc(db, "couples", salon, "partage", id), (doc) => {
       const j = doc.exists() ? JSON.parse(doc.data().v) : neuve(id), moi = auth.currentUser?.uid;
       const v = gagnant(j.g, f), plein = j.g.every(Boolean);
       const mien = !j.premier || j.premier === moi ? 1 : 2;
+      if ((v || plein) && j.premier && moi) window.SuccesUne?.("grille:" + id + ":" + j.g.join("") + ":" + moi, "partie", { jeu: id, gagne: !!v && v === mien });
+      finie = !!(v || plein); vainqueurMoi = !!v && v === mien;
+      rejouer.textContent = finie ? "🔁 Revanche" : "Nouvelle partie";
       info.textContent = (v ? (v === mien ? "Tu as gagné ! 🎉" : "Tu as perdu !") : plein ? "Égalité !" : j.dernier === moi ? "Au tour de ta moitié..." : "À toi de jouer") + " Tu joues " + f.signes[mien - 1];
       grille.replaceChildren(...j.g.map((x, i) => {
         const b = document.createElement("button"); b.type = "button";
@@ -2485,6 +2539,7 @@ try {
       const verdict = mien === sien ? "Égalité !" : bat[mien] === sien ? "Tu as gagné !" : "Tu as perdu !";
       resultat = { manche, moi: mien, autre: sien, verdict, gage: mien === sien ? "" : (bat[mien] === sien ? "Gage pour ta moitié : " : "Ton gage : ") + gage };
       precedent = verdict + " " + resultat.gage;
+      window.SuccesUne?.("pfc:" + manche + ":" + moi, "partie", { jeu: "pfc", gagne: mien !== sien && bat[mien] === sien });
       redessiner();
       if (mien !== sien) compter(manche, bat[mien] === sien ? moi : autre).catch(signaler);
     } catch (e) { signaler(e); }
@@ -2699,21 +2754,38 @@ try {
 
   // ===== Album à deux =====
   let arretAlbum = null;
+  let themeAlbum = "tout", photosAlbum = [];
   function suivreAlbum() {
     arretAlbum?.();
-    el$("ajoutCommun").hidden = false; el$("etatCommun").textContent = "Visible par vous deux (40 photos les plus récentes).";
-    const requete = F.query(F.collection(db, "couples", code, "album"), F.orderBy("date"), F.limitToLast(40));
-    arretAlbum = F.onSnapshot(requete, (r) => {
-      el$("albumCommun").replaceChildren(...r.docs.slice().reverse().filter((d) => estImage(d.data().image)).map((d) => {
-        const x = d.data(), f = document.createElement("figure"), i = document.createElement("img"), t = document.createElement("figcaption");
+    el$("ajoutCommun").hidden = false; el$("etatCommun").textContent = "Visible par vous deux (" + (eco() ? 40 : 120) + " photos les plus récentes).";
+    let barre = el$("barreAlbum");
+    if (!barre) { barre = creer("div"); barre.id = "barreAlbum"; barre.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;margin-top:12px"; el$("albumCommun").before(barre); }
+    const requete = F.query(F.collection(db, "couples", code, "album"), F.orderBy("date"), F.limitToLast(eco() ? 40 : 120));
+    const peindre = () => {
+      const themes = [...new Set(photosAlbum.map((p) => p.theme).filter(Boolean))].sort();
+      if (themeAlbum !== "tout" && !themes.includes(themeAlbum)) themeAlbum = "tout";
+      barre.replaceChildren();
+      const puce = (k, n) => { const b = creer("button", n, "clair"); b.type = "button"; b.style.cssText = "min-height:36px;padding:0 14px;border-radius:18px;font-size:14px"; if (themeAlbum === k) b.style.outline = "2px solid var(--a,#d6336c)"; b.onclick = () => { themeAlbum = k; peindre(); }; barre.append(b); };
+      puce("tout", "Tout (" + photosAlbum.length + ")");
+      themes.forEach((t) => puce(t, "📁 " + t + " (" + photosAlbum.filter((p) => p.theme === t).length + ")"));
+      const vues = photosAlbum.filter((p) => themeAlbum === "tout" || p.theme === themeAlbum);
+      const lecture = creer("button", "▶ Diaporama", "clair"); lecture.type = "button"; lecture.style.cssText = "min-height:36px;padding:0 14px;border-radius:18px;font-size:14px;margin-left:auto";
+      lecture.onclick = () => window.lancerDiaporama?.(vues.slice().reverse().map((p) => ({ image: p.image, legende: p.legende }))); barre.append(lecture);
+      el$("albumCommun").replaceChildren(...vues.map((x) => {
+        const f = document.createElement("figure"), i = document.createElement("img"), t = document.createElement("figcaption");
         i.src = x.image; i.alt = x.legende || "Souvenir"; t.textContent = x.legende; f.append(i, t);
+        if (x.theme) { const e = document.createElement("small"); e.textContent = "📁 " + x.theme; e.style.display = "block"; f.append(e); }
         if (x.par === auth.currentUser?.uid) {
           const b = document.createElement("button"); b.type = "button"; b.className = "supprimer"; b.textContent = "Supprimer";
-          b.onclick = () => { if (confirm("Supprimer cette photo pour vous deux ?")) F.deleteDoc(F.doc(db, "couples", code, "album", d.id)).catch(signaler); };
+          b.onclick = () => { if (confirm("Supprimer cette photo pour vous deux ?")) F.deleteDoc(F.doc(db, "couples", code, "album", x.id)).catch(signaler); };
           f.append(b);
         }
         return f;
       }));
+    };
+    arretAlbum = F.onSnapshot(requete, (r) => {
+      photosAlbum = r.docs.slice().reverse().filter((d) => estImage(d.data().image)).map((d) => ({ id: d.id, ...d.data() }));
+      peindre();
     }, signaler);
   }
   el$("ajoutCommun").onclick = () => el$("photoCommune").click();
@@ -2722,7 +2794,12 @@ try {
     if (!f || !code) return;
     const image = await reduire(f, 800);
     const legende = (prompt("Légende (facultative)") || "").slice(0, 60);
-    F.addDoc(F.collection(db, "couples", code, "album"), { par: auth.currentUser.uid, image, legende, date: F.serverTimestamp() })
+    const connus = [...new Set(photosAlbum.map((p) => p.theme).filter(Boolean))];
+    const theme = (prompt("Dans quel album ? (ex. Voyages, Anniversaires, Sorties)" + (connus.length ? "\nDéjà : " + connus.join(", ") : "") + "\nLaisse vide pour ne pas classer.", themeAlbum !== "tout" ? themeAlbum : "") || "").trim().slice(0, 20);
+    const base = { par: auth.currentUser.uid, image, legende, date: F.serverTimestamp() };
+    // Si les nouvelles règles ne sont pas encore publiées, la photo part quand même, sans classement
+    F.addDoc(F.collection(db, "couples", code, "album"), theme ? { ...base, theme } : base)
+      .catch(() => theme ? F.addDoc(F.collection(db, "couples", code, "album"), base).then(() => alert("Photo envoyée, mais sans album : publie les nouvelles règles Firestore.")) : Promise.reject())
       .catch(() => alert("Photo non envoyée. Vérifie la connexion et les règles Firestore."));
     el$("photoCommune").value = "";
   };
@@ -3139,7 +3216,10 @@ try {
   videoAutre.id = "videoAutre"; videoMoi.id = "videoMoi"; videoMoi.muted = true;
   [videoAutre, videoMoi].forEach((v) => { v.autoplay = true; v.playsInline = true; });
   infos.setAttribute("role", "status");
-  zoneAppel.append(videoAutre, videoMoi, infos, commandes);
+  const chronoAppel = creer("div", "", "chronoAppel"), qualiteAppel = creer("div", "", "qualiteAppel");
+  chronoAppel.style.cssText = "position:absolute;top:14px;left:14px;background:#0008;color:#fff;padding:3px 12px;border-radius:14px;font-size:15px;z-index:3"; qualiteAppel.style.cssText = "position:absolute;top:14px;right:14px;background:#0008;color:#fff;padding:3px 12px;border-radius:14px;font-size:13px;z-index:3";
+  chronoAppel.hidden = qualiteAppel.hidden = true;
+  zoneAppel.append(videoAutre, videoMoi, chronoAppel, qualiteAppel, infos, commandes);
   document.body.append(zoneAppel);
   const nomAppel = () => actif.surnom || nomPartenaire || "Ta moitié";
   const boutonAppel = (texte, faire, classe) => { const b = creer("button", texte, classe); b.type = "button"; b.onclick = () => faire(b); return b; };
@@ -3156,7 +3236,17 @@ try {
       if (piste) { piste.enabled = !piste.enabled; b.textContent = piste.enabled ? oui : non; }
     });
     return [couper("audio", "🎙️ Couper le micro", "🔇 Réactiver le micro"),
-      ...(a.video ? [couper("video", "📷 Couper la caméra", "📷 Réactiver la caméra")] : []),
+      ...(a.video ? [couper("video", "📷 Couper la caméra", "📷 Réactiver la caméra"), boutonAppel("🔄 Changer de caméra", async () => {
+        try {
+          a.facing = a.facing === "environment" ? "user" : "environment";
+          const f = await navigator.mediaDevices.getUserMedia({ video: { facingMode: a.facing, width: { ideal: eco() ? 320 : 640 } } });
+          const nouvelle = f.getVideoTracks()[0], envoi = a.pc.getSenders().find((s) => s.track?.kind === "video");
+          await envoi.replaceTrack(nouvelle);
+          a.flux.getVideoTracks().forEach((t) => { t.stop(); a.flux.removeTrack(t); }); a.flux.addTrack(nouvelle);
+          videoMoi.srcObject = a.flux; videoMoi.style.transform = a.facing === "user" ? "scaleX(-1)" : "none";
+        } catch { alert("Impossible de changer de caméra sur ce téléphone."); }
+      })] : []),
+      boutonAppel("🔈 Couper le son de l'autre", (b) => { videoAutre.muted = !videoAutre.muted; b.textContent = videoAutre.muted ? "🔊 Remettre le son de l'autre" : "🔈 Couper le son de l'autre"; }),
       boutonAppel("Raccrocher", () => finAppel(), "rouge")];
   }
 
@@ -3165,13 +3255,78 @@ try {
     const a = appel;
     if (!a) return;
     appel = null;
-    clearTimeout(a.delai); clearTimeout(a.coupure); clearInterval(a.sonnerie); navigator.vibrate?.(0);
+    clearTimeout(a.delai); clearTimeout(a.coupure); clearInterval(a.sonnerie); clearInterval(a.chrono); clearInterval(a.qualite); navigator.vibrate?.(0);
+    chronoAppel.hidden = qualiteAppel.hidden = true; videoAutre.muted = false; videoMoi.style.transform = "";
+    // Historique des appels (sur ce téléphone)
+    if (a.entrant || a.publie) {
+      const etat = a.connecte ? "repondu" : a.entrant ? (message === "Appel manqué." ? "manque" : "refuse") : "sans";
+      try {
+        const l = JSON.parse(localStorage.getItem("histoAppels") || "[]");
+        l.unshift({ t: Date.now(), entrant: !!a.entrant, video: !!a.video, etat, duree: a.connecte ? Math.round((Date.now() - a.connecte) / 1000) : 0 });
+        localStorage.setItem("histoAppels", JSON.stringify(l.slice(0, 60)));
+      } catch {}
+    }
     a.flux?.getTracks().forEach((t) => t.stop());
     a.pc?.close();
     videoAutre.srcObject = videoMoi.srcObject = null;
     if (supprimer && a.publie) F.deleteDoc(a.ref).catch(() => {});
     if (!message) return zoneAppel.hidden = true;
-    montrerAppel(message, [boutonAppel("Fermer", () => zoneAppel.hidden = true)]);
+    const fermer = boutonAppel("Fermer", () => zoneAppel.hidden = true);
+    const rappeler = message === "Appel manqué." || message?.startsWith("Pas de réponse") ? [boutonAppel("📞 Rappeler", () => { zoneAppel.hidden = true; setTimeout(() => appeler(a.video), 200); }, "vert")] : [];
+    montrerAppel(message, [...rappeler, fermer]);
+  }
+  window.lancerAppel = (video) => appeler(!!video);
+  el$("histoAppels").onclick = () => {
+    el$("panneau").hidden = true; el$("fondMenu") && (el$("fondMenu").hidden = true);
+    let l = []; try { l = JSON.parse(localStorage.getItem("histoAppels") || "[]"); } catch {}
+    const fond = creer("div", "", "histoFond"); fond.id = "histoFond";
+    fond.style.cssText = "position:fixed;inset:0;background:#000a;z-index:9999;display:flex;align-items:flex-end;justify-content:center";
+    const f = creer("div", "", "histoFeuille");
+    f.style.cssText = "background:var(--fond,#fff);color:inherit;width:100%;max-width:520px;max-height:80vh;overflow:auto;border-radius:22px 22px 0 0;padding:16px";
+    const t = creer("h3", "📞 Historique des appels"); f.append(t);
+    if (!l.length) f.append(creer("p", "Aucun appel pour le moment."));
+    const TXT = { repondu: "Répondu", manque: "Manqué", refuse: "Refusé", sans: "Sans réponse" };
+    l.forEach((e) => {
+      const d = new Date(e.t), ligne = creer("div", "", "histoLigne");
+      ligne.style.cssText = "display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #8883";
+      const dur = e.duree ? " · " + Math.floor(e.duree / 60) + " min " + (e.duree % 60) + " s" : "";
+      const txt = creer("div", ""); txt.style.flex = "1";
+      txt.innerHTML = "";
+      const b1 = creer("b", (e.entrant ? "↙ " : "↗ ") + (e.video ? "Vidéo" : "Vocal") + " · " + TXT[e.etat]); if (e.etat === "manque") b1.style.color = "#d33";
+      const s = creer("small", d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + dur); s.style.display = "block";
+      txt.append(b1, s);
+      const rap = creer("button", "📞 Rappeler"); rap.type = "button";
+      rap.onclick = () => { fond.remove(); appeler(e.video); };
+      ligne.append(txt, rap); f.append(ligne);
+    });
+    const fer = creer("button", "Fermer"); fer.type = "button"; fer.style.marginTop = "12px"; fer.onclick = () => fond.remove();
+    f.append(fer); fond.append(f); fond.onclick = (ev) => { if (ev.target === fond) fond.remove(); };
+    document.body.append(fond);
+  };
+
+  // Adapte la qualité au réseau : on lit les pertes et le délai vus par l'autre téléphone
+  function surveillerQualite(a) {
+    let niveau = 0, mauvais = 0, bon = 0;
+    const NOMS = ["📶 Réseau bon", "📶 Réseau moyen : image allégée", "📶 Réseau faible : image réduite", "📶 Réseau très faible : vidéo en pause"];
+    a.qualite = setInterval(async () => {
+      if (appel !== a || !a.pc) return;
+      let perte = 0, rtt = 0;
+      try { (await a.pc.getStats()).forEach((r) => { if (r.type === "remote-inbound-rtp") { perte = Math.max(perte, r.fractionLost || 0); rtt = Math.max(rtt, r.roundTripTime || 0); } }); } catch { return; }
+      const voulu = perte > 0.3 || rtt > 2 ? 3 : perte > 0.15 || rtt > 1 ? 2 : perte > 0.05 || rtt > 0.45 ? 1 : 0;
+      if (voulu > niveau) { mauvais++; bon = 0; if (mauvais >= 2) { niveau = voulu; mauvais = 0; } }
+      else if (voulu < niveau) { bon++; mauvais = 0; if (bon >= 3) { niveau = Math.max(voulu, niveau - 1); bon = 0; } }
+      else { mauvais = bon = 0; }
+      for (const s of a.pc.getSenders()) {
+        if (!s.track) continue;
+        try {
+          const p = s.getParameters(); if (!p.encodings?.length) p.encodings = [{}];
+          if (s.track.kind === "video") { p.encodings[0].maxBitrate = [900000, 350000, 120000, 60000][niveau]; p.encodings[0].scaleResolutionDownBy = [1, 1.5, 2.5, 4][niveau];  }
+          else p.encodings[0].maxBitrate = [32000, 24000, 16000, 12000][niveau];
+          await s.setParameters(p);
+        } catch {}
+      }
+      qualiteAppel.hidden = false; qualiteAppel.textContent = NOMS[niveau];
+    }, 5000);
   }
 
   // Le relais fait passer l'appel quand le réseau bloque la liaison directe
@@ -3185,7 +3340,7 @@ try {
     } catch { return []; }
   }
   async function preparer(a) {
-    const flux = await navigator.mediaDevices.getUserMedia({ audio: true, video: a.video ? { facingMode: "user", width: { ideal: 640 } } : false });
+    const flux = await navigator.mediaDevices.getUserMedia({ audio: true, video: a.video ? { facingMode: "user", width: { ideal: eco() ? 320 : 640 } } : false });
     if (appel !== a) { flux.getTracks().forEach((t) => t.stop()); return false; }
     a.flux = flux;
     videoMoi.srcObject = flux; videoMoi.hidden = !a.video;
@@ -3200,7 +3355,14 @@ try {
       if (appel !== a) return;
       const etatLien = a.pc.connectionState;
       clearTimeout(a.coupure);
-      if (etatLien === "connected") { clearTimeout(a.delai); infos.textContent = a.video ? "" : "En appel avec " + nomAppel(); }
+      if (etatLien === "connected") {
+        clearTimeout(a.delai); infos.textContent = a.video ? "" : "En appel avec " + nomAppel();
+        if (!a.connecte) {
+          a.connecte = Date.now(); chronoAppel.hidden = false;
+          const maj = () => { const s = Math.floor((Date.now() - a.connecte) / 1000); chronoAppel.textContent = "⏱ " + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+          maj(); a.chrono = setInterval(maj, 1000); surveillerQualite(a);
+        }
+      }
       if (etatLien === "failed") finAppel("La connexion n'a pas pu s'établir. Certains réseaux mobiles bloquent les appels : essaie en Wi-Fi.");
       if (etatLien === "disconnected") a.coupure = setTimeout(() => finAppel("L'appel a été coupé."), 10000);
     };

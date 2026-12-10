@@ -1,5 +1,5 @@
-const CACHE = "entre-nous-v4";
-const FICHIERS = ["./", "index.html", "cercle.html", "bienvenue.html", "cercle.js", "commun.js","cartes.js","etude.js","plus.js", "langue.js", "stickers.js", "ludo.js", "cine.js", "succes.js", "bonus.js", "finitions.js", "police.js", "reglages.js", "retour.js", "bonus2.js", "moderne.css", "jeux.js", "dames.js", "navale.js", "conquete.js", "aventure.js", "cloche.js", "effacer.js", "confidentialite.html", "manifest.json", "icone-192.png"];
+const CACHE = "entre-nous-v5";
+const FICHIERS = ["./", "index.html", "cercle.html", "bienvenue.html", "cercle.js", "commun.js","cartes.js","etude.js","plus.js", "langue.js", "stickers.js", "ludo.js", "cine.js", "succes.js", "bonus.js", "finitions.js", "police.js", "reglages.js", "retour.js", "bonus3.js", "bonus2.js", "moderne.css", "jeux.js", "dames.js", "navale.js", "conquete.js", "aventure.js", "cloche.js", "effacer.js", "confidentialite.html", "manifest.json", "icone-192.png"];
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();

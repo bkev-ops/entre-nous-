@@ -12,14 +12,14 @@
     ["fidele", "💖", "Fidèle", "Joue 3 jours différents", (s) => s.jours >= 3]
   ];
   const POINTS = { partie: 10, victoire: 15, film: 20, aventure: 20 };
-  const vide = () => ({ pts: 0, parties: 0, victoires: 0, films: 0, aventures: 0, jeux: {}, badges: [], jours: 0, dernierJour: "", jourN: 0, jourMax: 0 });
+  const vide = () => ({ vj: {}, vm: {}, pts: 0, parties: 0, victoires: 0, films: 0, aventures: 0, jeux: {}, badges: [], jours: 0, dernierJour: "", jourN: 0, jourMax: 0 });
   const niveau = (pts) => Math.floor(Math.sqrt(pts / 20)) + 1;
   const NOMS_NIVEAU = ["Nouveaux", "Tourtereaux", "Complices", "Inséparables", "Âmes sœurs", "Légendes"];
   const jourDe = () => new Date().toLocaleDateString("fr-CA");
   function appliquer(s0, type, info) {
     const s = JSON.parse(JSON.stringify({ ...vide(), ...s0 })); const nouveaux = [];
     const j = jourDe(); if (s.dernierJour !== j) { s.dernierJour = j; s.jours++; s.jourN = 0; }
-    if (type === "partie") { s.parties++; s.jourN++; s.jourMax = Math.max(s.jourMax, s.jourN); s.pts += POINTS.partie; if (info?.jeu) s.jeux[info.jeu] = (s.jeux[info.jeu] || 0) + 1; if (info?.gagne) { s.victoires++; s.pts += POINTS.victoire; } }
+    if (type === "partie") { s.parties++; s.jourN++; s.jourMax = Math.max(s.jourMax, s.jourN); s.pts += POINTS.partie; if (info?.jeu) s.jeux[info.jeu] = (s.jeux[info.jeu] || 0) + 1; if (info?.gagne) { s.victoires++; s.pts += POINTS.victoire; s.vj = { ...(s.vj || {}) }; s.vm = { ...(s.vm || {}) }; if (info?.jeu) s.vj[info.jeu] = (s.vj[info.jeu] || 0) + 1; const mk = jourDe().slice(0, 7); s.vm[mk] = (s.vm[mk] || 0) + 1; } }
     else if (type === "film") { s.films++; s.pts += POINTS.film; }
     else if (type === "aventure") { s.aventures++; s.pts += POINTS.aventure; }
     else return { s: s0, nouveaux };
@@ -75,7 +75,8 @@
       const l3 = el("div", resume.join(" · "), "petit"); l3.style.marginTop = "6px";
       const bd = el("div", null, "sc-badges"); BADGES.forEach(([id, ic, t]) => { const s = el("span", ic); s.title = t; if (!moi.badges.includes(id)) s.className = "off"; bd.append(s); });
       const b = el("button", "Voir tous les succès (" + moi.badges.length + "/" + BADGES.length + ")", "clair"); b.type = "button"; b.style.marginTop = "10px"; b.onclick = page;
-      z.append(l1, barre, l2, l3, bd, b);
+      const cl = el("button", "📊 Classement du couple", "clair"); cl.type = "button"; cl.style.marginTop = "8px"; cl.onclick = classement;
+      z.append(l1, barre, l2, l3, bd, b, cl);
     }
     function page() {
       document.getElementById("succesPage")?.remove();
@@ -83,6 +84,28 @@
       const r = el("button", "← Retour", "clair"); r.type = "button"; r.onclick = () => p.remove();
       p.append(r, el("h1", "🏆 Succès"), el("p", "Joue, regarde des films, termine des aventures : chaque action rapporte des points. Tes points : " + moi.pts + ".", "petit"));
       BADGES.forEach(([id, ic, t, d]) => { const ok = moi.badges.includes(id), x = el("div", null, "sc-item" + (ok ? "" : " off")); const m = el("div"); m.append(el("b", t), el("span", d + (ok ? " ✅" : ""), "petit")); x.append(el("span", ic, "ic"), m); p.append(x); });
+      document.body.append(p);
+    }
+    const NOMS_JEUX = { ludo: "Ludo", dames: "Dames", navale: "Bataille navale", conquete: "Conquête", aventure: "Aventure", morpion: "Morpion", puissance4: "Puissance 4", pfc: "Pierre-feuille-ciseaux" };
+    function classement() {
+      document.getElementById("succesPage")?.remove();
+      const p = el("div"); p.id = "succesPage";
+      const r = el("button", "← Retour", "clair"); r.type = "button"; r.onclick = () => p.remove();
+      const nomA = o?.nomAutre?.() || "Ta moitié", mois = jourDe().slice(0, 7);
+      const nomMois = new Date().toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+      p.append(r, el("h1", "📊 Classement du couple"));
+      const a = (moi.vm || {})[mois] || 0, b = (autre.vm || {})[mois] || 0;
+      const trophee = el("div", null, "carte"); trophee.append(el("b", "🏆 Trophée de " + nomMois));
+      trophee.append(el("p", a === b ? (a ? "Égalité : " + a + " victoire(s) chacun" : "Aucune victoire ce mois-ci : à vous de jouer !") : (a > b ? "Toi" : nomA) + " en tête avec " + Math.max(a, b) + " victoire(s) contre " + Math.min(a, b) + "."));
+      p.append(trophee);
+      const jeux = [...new Set([...Object.keys(moi.vj || {}), ...Object.keys(autre.vj || {})])];
+      if (!jeux.length) p.append(el("p", "Pas encore de victoire enregistrée. Jouez, le classement se remplit tout seul !", "petit"));
+      jeux.sort((x, y) => ((moi.vj[y] || 0) + (autre.vj[y] || 0)) - ((moi.vj[x] || 0) + (autre.vj[x] || 0))).forEach((j) => {
+        const x = (moi.vj || {})[j] || 0, y = (autre.vj || {})[j] || 0, t = x + y || 1;
+        const l = el("div", null, "carte"); l.append(el("b", NOMS_JEUX[j] || j), el("p", "Toi " + x + " · " + nomA + " " + y, "petit"));
+        const barre = el("div", null, "sc-barre"); const i = el("i"); i.style.width = Math.round(100 * x / t) + "%"; barre.append(i); barre.style.cssText = "height:8px;border-radius:6px;background:#0002;overflow:hidden"; i.style.cssText += ";display:block;height:100%;background:#b4235a"; l.append(barre); p.append(l);
+      });
+      const tot = el("div", "Total : toi " + moi.victoires + " victoire(s) · " + nomA + " " + autre.victoires, "petit"); p.append(tot);
       document.body.append(p);
     }
     let attente = null;
@@ -122,7 +145,7 @@
         const { s, nouveaux } = appliquer(moi, type, info); moi = s; publier(); peindre();
         nouveaux.forEach((id, k) => { const b = BADGES.find((x) => x[0] === id); setTimeout(() => toast("🎉 Succès débloqué : " + b[1] + " " + b[2]), k * 4300); });
       },
-      page
+      page, classement
     };
   })();
 })();

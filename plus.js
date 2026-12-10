@@ -29,17 +29,29 @@ window.initialiserPlus = (D) => {
     "Prenez 10 minutes pour vous raconter votre journée en détail", "Choisis un endroit du monde et dis pourquoi vous devriez y aller", "Termine la journée en lui disant ce que tu as préféré de lui/elle aujourd'hui"
   ];
   const jours = Math.floor((new Date(jour() + "T12:00").getTime()) / 86400000);
-  const defi = DEFIS[jours % DEFIS.length];
+  // Défis adaptés à l'humeur que tu as choisie (sinon le défi normal du jour)
+  const DEFIS_HUMEUR = {
+    "😔": ["Envoie-lui un message pour dire que tu as besoin d'un câlin virtuel", "Dis-lui une chose qui t'a fait du bien cette semaine", "Demande-lui de te raconter un souvenir heureux de vous deux", "Écoute une chanson douce ensemble, même à distance", "Écris trois choses pour lesquelles tu es reconnaissant(e) aujourd'hui", "Demande-lui un vocal de dix secondes juste pour entendre sa voix"],
+    "😤": ["Respirez ensemble cinq minutes : inspire 4 secondes, expire 6", "Dis-lui ce qui te stresse, sans chercher de solution", "Fais une pause de dix minutes sans téléphone puis écris-lui un mot doux", "Demande-lui de te faire rire avec une blague ou un souvenir drôle", "Marche quinze minutes et envoie-lui une photo de ce que tu vois"],
+    "🤒": ["Demande-lui de t'envoyer un vocal pour te souhaiter bon rétablissement", "Dis-lui ce qui te ferait du bien aujourd'hui (une soupe, du repos, un appel)", "Regardez un film léger ensemble avec le mode ciné", "Choisis une chose agréable que tu feras demain quand tu iras mieux"],
+    "🥰": ["Écris-lui trois raisons pour lesquelles tu l'aimes", "Envoie-lui votre plus belle photo ensemble avec un mot doux", "Dis-lui ce que tu as ressenti la première fois que tu l'as vu(e)", "Prépare-lui une petite surprise ce soir", "Dis « je t'aime » d'une façon originale (vocal, dessin, poème)"],
+    "😊": ["Lancez une partie rapide dans les jeux à deux", "Envoie-lui un selfie avec ton plus grand sourire", "Défiez-vous à Ludo, le perdant fait une promesse", "Racontez-vous le moment le plus drôle de votre semaine", "Chantez ensemble une chanson dans un vocal"],
+    "😌": ["Prenez dix minutes de calme, chacun de son côté, puis racontez-vous comment c'était", "Écoutez la même musique douce en même temps", "Parlez de votre journée idéale du week-end", "Écris une petite lettre à lire plus tard dans l'application"]
+  };
+  const humeurDuJour = () => { try { return lire("etatMoi", null)?.m || ""; } catch { return ""; } };
+  const choisirDefi = () => { const l = DEFIS_HUMEUR[humeurDuJour()]; return l ? l[jours % l.length] : DEFIS[jours % DEFIS.length]; };
+  let defi = choisirDefi();
   const zoneDefi = document.getElementById("defiJour");
   if (zoneDefi) {
     const faits = lire("defisFaits", []);
     const peindre = () => {
       const fait = faits.includes(jour());
       let serie = 0; for (let i = fait ? 0 : 1; faits.includes(jour(new Date(Date.now() - i * 86400000))); i++) serie++;
-      zoneDefi.replaceChildren(el("b", "🎯 Défi du jour"), el("p", defi), bouton(fait ? "✔ Fait aujourd'hui" : "C'est fait ✔", () => { if (!fait) { faits.push(jour()); sauver("defisFaits", faits.slice(-400)); peindre(); } }, fait ? "clair" : ""),
+      defi = choisirDefi();
+      zoneDefi.replaceChildren(el("b", "🎯 Défi du jour" + (DEFIS_HUMEUR[humeurDuJour()] ? " · adapté à ton humeur " + humeurDuJour() : "")), el("p", defi), bouton(fait ? "✔ Fait aujourd'hui" : "C'est fait ✔", () => { if (!fait) { faits.push(jour()); sauver("defisFaits", faits.slice(-400)); peindre(); } }, fait ? "clair" : ""),
         el("small", serie ? "🔥 " + serie + " jour(s) de suite" : "Même défi pour vous deux aujourd'hui."));
     };
-    peindre();
+    peindre(); window.majDefiJour = peindre;
   }
 
   // ===== Prochain compte à rebours sur l'accueil =====

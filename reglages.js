@@ -107,6 +107,30 @@
       } },
     { id: "app", ic: "🎨", t: "Apparence", s: "Couleur, police, taille du texte, animations", mots: "theme couleur sombre police taille animation langue",
       build(p) { deplacer(p, C.themes); const att = setInterval(() => { const c = $("policeCarte"); if (c) { p.append(c); clearInterval(att); } }, 300); setTimeout(() => clearInterval(att), 15000); } },
+    { id: "accueil", ic: "🏠", t: "Accueil", s: "Choisir les cartes et leur ordre", mots: "accueil cartes ordre masquer afficher page principale",
+      build(p) {
+        const A = window.AccueilPerso; if (!A) { addEventListener("load", () => { p.replaceChildren(); SECTIONS.find((x) => x.id === "accueil").build(p); }); return; }
+        const zone = el("div"); p.append(zone);
+        note(p, "Masque ce que tu n'utilises pas et monte les cartes les plus importantes en haut de l'accueil.");
+        const peindre = () => {
+          const { ordre, caches } = A.get();
+          const ids = [...ordre.filter((id) => A.cartes.some((c) => c[0] === id)), ...A.cartes.map((c) => c[0]).filter((id) => !ordre.includes(id))];
+          zone.replaceChildren();
+          ids.forEach((id, i) => {
+            const nom = A.cartes.find((c) => c[0] === id)[1];
+            const l = el("div", null, "regInt"), t = el("div", null, "regTxt"); t.append(el("b", nom));
+            const haut = el("button", "▲", "clair"), bas = el("button", "▼", "clair"); haut.type = bas.type = "button"; haut.style.minWidth = bas.style.minWidth = "40px"; haut.setAttribute("aria-label", "Monter"); bas.setAttribute("aria-label", "Descendre");
+            haut.disabled = i === 0; bas.disabled = i === ids.length - 1;
+            haut.onclick = () => { const n = ids.slice(); [n[i - 1], n[i]] = [n[i], n[i - 1]]; A.set({ ordre: n, caches }); peindre(); };
+            bas.onclick = () => { const n = ids.slice(); [n[i + 1], n[i]] = [n[i], n[i + 1]]; A.set({ ordre: n, caches }); peindre(); };
+            const sw = el("button", null, "interrupteur"); sw.type = "button"; sw.setAttribute("role", "switch"); sw.setAttribute("aria-label", "Afficher " + nom); sw.setAttribute("aria-checked", String(!caches.includes(id)));
+            sw.onclick = () => { const c = caches.includes(id) ? caches.filter((x) => x !== id) : [...caches, id]; A.set({ ordre: ids, caches: c }); peindre(); };
+            l.append(t, haut, bas, sw); zone.append(l);
+          });
+        };
+        peindre();
+        bouton(p, "↺ Remettre l'accueil comme avant", () => { try { localStorage.removeItem("reg_accueil"); } catch {} location.reload(); });
+      } },
     { id: "notif", ic: "🔔", t: "Notifications", s: "Alertes, heures calmes, types, aperçu", mots: "alerte son vibration silence calme nuit aperçu",
       build(p) {
         bouton(p, "🔔 Activer les alertes sur ce téléphone", () => cliquer("alertes"), "");
