@@ -32,7 +32,7 @@
   input,select { width:100%; min-width:0; height:50px; border:1px solid #c9a9b6; border-radius:16px; padding:0 14px; font:inherit; background:#fff; color:inherit; }
   button { min-height:48px; border:0; border-radius:26px; padding:0 20px; background:var(--a); color:#fff; font:600 15px system-ui,sans-serif; cursor:pointer; }
   button.clair { background:var(--doux); color:var(--b); }
-  .large { width:100%; margin-top:16px; }
+  .large { width:100%; margin-top:16px; box-sizing:border-box; max-width:100%; }
   .choix { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
   .choix button { background:var(--doux); color:var(--b); padding:0 16px; }
   .choix button.actif { background:var(--a); color:#fff; }
@@ -3725,7 +3725,7 @@ el$("manques").onclick = () => {
 
   const outilsCloche = import("./cloche.js");
   A.onAuthStateChanged(auth, (utilisateur) => {
-    el$("emailActuel").textContent = utilisateur ? "Adresse actuelle : " + utilisateur.email : "Connecte d'abord le chat.";
+    el$("emailActuel").textContent = utilisateur ? (utilisateur.email ? "Adresse actuelle : " + utilisateur.email : "Connecte d'abord le chat.") : "Connecte d'abord le chat.";
     el$("etatNouvelEmail").textContent = "";
     finAppel(); zoneAppel.hidden = true; arretAppels?.(); arretAppels = null;
     suivreAbo(utilisateur);
