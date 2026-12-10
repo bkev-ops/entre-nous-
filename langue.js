@@ -5,7 +5,7 @@
   const TRADUCTIONS = {
     en: {
       "1 000 FCFA": "1,000 FCFA", "24 heures": "24 hours", "3 jours": "3 days", "6 heures": "6 hours", "7 jours": "7 days",
-      "7 jours d'essai de tout, sans payer": "7 days to try everything, free",
+      "3 jours d'essai de tout, sans payer": "3 days to try everything, free",
       "Annuler la réponse": "Cancel reply", "Annuler le vocal": "Cancel voice message", "Appel vidéo": "Video call", "Appel vocal": "Voice call",
       "Code d'un ami": "A friend's code", "Code à 4 à 6 chiffres": "4 to 6 digit code", "Copier le code": "Copy code",
       "Date des retrouvailles": "Reunion date", "Durée du statut": "Status duration", "Enregistrer un message vocal": "Record a voice message",

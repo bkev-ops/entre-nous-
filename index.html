@@ -3080,7 +3080,7 @@ try {
 
   // ===== Abonnement =====
   // Le téléphone affiche le blocage ; ce sont les règles Firestore qui le font respecter
-  const essaiDuree = 7 * 86400000;
+  const essaiDuree = 3 * 86400000;
   const abo = { fin: null, debut: null, bonus: 0, erreur: false, paiement: null };
   let arretsAbo = [], expiration = null;
   const millis = (t) => t?.toDate ? t.toDate().getTime() : 0;
@@ -3117,7 +3117,7 @@ try {
     const ajouter = (parent, type, texte, classe) => { const e = creer(type, texte, classe); parent.append(e); return e; };
     const action = (parent, texte, faire, classe = "large") => { const b = ajouter(parent, "button", texte, classe); b.type = "button"; b.onclick = faire; return b; };
     const moi = auth.currentUser;
-    if (!moi) return ajouter(s, "p", "Connecte-toi d'abord dans l'onglet Chat. Ensuite tu pourras essayer 7 jours gratuitement.", "carte");
+    if (!moi) return ajouter(s, "p", "Connecte-toi d'abord dans l'onglet Chat. Ensuite tu pourras essayer 3 jours gratuitement.", "carte");
     if (abo.erreur) return ajouter(s, "p", "Impossible de vérifier l'abonnement. Vérifie ta connexion (et, pour le responsable, que les nouvelles règles Firestore sont publiées).", "carte");
     if (!aboConnu()) return ajouter(s, "p", "Vérification de ton abonnement…", "carte");
 
@@ -3125,7 +3125,7 @@ try {
     if (abonneMoi()) ajouter(statut, "p", (abo.fin >= finAcces() ? "✅ Abonnement actif" : abo.bonus >= finAcces() ? "🏷️ Offre promo active" : "🎁 Essai gratuit actif") + " jusqu'au " + quand(finAcces()));
     else {
       ajouter(statut, "p", "🔒 Les jeux et les appels sont réservés aux abonnés. Le chat et ton espace couple restent gratuits.");
-      if (!abo.debut) action(statut, "Essayer 7 jours gratuitement", () => F.setDoc(F.doc(db, "essais", moi.uid), { debut: F.serverTimestamp() }).catch(signaler));
+      if (!abo.debut) action(statut, "Essayer 3 jours gratuitement", () => F.setDoc(F.doc(db, "essais", moi.uid), { debut: F.serverTimestamp() }).catch(signaler));
     }
 
     const payer = ajouter(s, "div", undefined, "carte");

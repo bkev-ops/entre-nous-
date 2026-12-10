@@ -145,7 +145,7 @@ window.initialiserPlus = (D) => {
       const pages = [
         ["💞", "Bienvenue dans Entre Nous", "Un espace privé, rien que pour vous deux : chat, appels, jeux, souvenirs."],
         ["🔑", "Crée ton code", "Dans l'onglet Chat, crée votre code puis envoie-le à ta moitié avec le bouton WhatsApp. Il le saisit, et c'est parti."],
-        ["✨", "Tout est dans « Plus »", "Jeux, étude, photo du jour, défi du jour, musique à deux, le Cercle pour les amis… Tu as 7 jours d'essai de tout."]
+        ["✨", "Tout est dans « Plus »", "Jeux, étude, photo du jour, défi du jour, musique à deux, le Cercle pour les amis… Tu as 3 jours d'essai de tout."]
       ];
       let i = 0;
       const voile = el("div"); voile.id = "tour"; voile.setAttribute("role", "dialog"); voile.setAttribute("aria-label", "Découvrir l'application");
