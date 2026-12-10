@@ -1,6 +1,7 @@
 const base = "https://www.gstatic.com/firebasejs/12.0.0/firebase-";
 const $ = (id) => document.getElementById(id);
-const etat = (t) => $("etat").textContent = t;
+const pret = () => { document.body.classList.remove("attente"); try { parent.postMessage("cerclePret", location.origin); } catch {} };
+const etat = (t) => { $("etat").textContent = t; if (t) pret(); };
 const JOUR = 24 * 3600 * 1000;
 
 function el(type, texte, classe) {
@@ -138,6 +139,7 @@ try {
   }
 
   function afficher(page) {
+    pret();
     if (page && page !== "inscription") try { localStorage.setItem("cerclePage", page); } catch {}
     ["inscription", "statuts", "amis", "groupes", "musique", "moi"].forEach((x) => $(x).hidden = x !== page);
     $("menu").hidden = page === "inscription" || !profil;

@@ -1028,6 +1028,10 @@ window.ouvrirCercle = (hash = "") => {
   cadreCercle = el("iframe"); cadreCercle.id = "cadreCercle"; cadreCercle.title = "Cercle : amis et statuts";
   cadreCercle.allow = "camera; microphone; autoplay";
   cadreCercle.src = "cercle.html" + hash;
+  cadreCercle.style.visibility = "hidden";
+  const cadreCourant = cadreCercle, montrer = () => { cadreCourant.style.visibility = ""; removeEventListener("message", surPret); };
+  const surPret = (e) => { if (e.data === "cerclePret" && e.source === cadreCourant.contentWindow) montrer(); };
+  addEventListener("message", surPret); setTimeout(montrer, 9000);
   document.body.append(cadreCercle); document.body.style.overflow = "hidden";
   history.pushState({ cercle: 1 }, "");
   try { localStorage.setItem("cercleOuvert", "1"); } catch {}

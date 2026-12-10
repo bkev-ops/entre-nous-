@@ -101,11 +101,13 @@
   [data-theme=sombre] .enligne { border-color:#171015; }
   [data-theme=sombre] .bulle button.cite { background:#ffffff14; }
   [hidden] { display:none !important; }
+  body.attente #retourCouple, body.attente h1, body.attente main > p.petit { display:none; }
+  body.attente #etat { display:none; }
   #barreEpingle { background:var(--doux,#f6dde5); border-bottom:1px solid var(--ligne,#0001); padding:4px 10px; } #barreEpingle .cite { display:block; width:100%; text-align:left; background:none; border:0; padding:6px 4px; color:inherit; min-height:0; } #barreEpingle b { display:block; font-size:12px; } #barreEpingle span { display:block; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 </style>
 <link rel="stylesheet" href="moderne.css">
 </head>
-<body>
+<body class="attente"><script>setTimeout(function(){document.body.classList.remove("attente");try{parent.postMessage("cerclePret",location.origin)}catch(e){}},8000)</script>
 <main>
   <a class="bouton clair" id="retourCouple" href="index.html">← Notre couple</a>
   <h1>Cercle</h1>
