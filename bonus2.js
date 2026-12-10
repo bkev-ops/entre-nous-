@@ -97,7 +97,7 @@
       const pad = (n) => String(n).padStart(2, "0"), x = new Date(Date.now() + 3600000);
       d.value = x.getFullYear() + "-" + pad(x.getMonth() + 1) + "-" + pad(x.getDate()) + "T" + pad(x.getHours()) + ":" + pad(x.getMinutes());
       f.append(t, d);
-      f.append(el("p", "Le message part tout seul à l'heure choisie tant que l'application est ouverte, même en arrière-plan. Si le téléphone l'a fermée, il part dès ta prochaine ouverture.", "petit"));
+      const avert = el("p", "⚠️ Important : le message part à l'heure choisie seulement si Entre Nous est ouvert sur ton téléphone à ce moment-là (écran allumé ou appli en arrière-plan récent). Si l'appli est fermée, il partira dès que tu la rouvriras, donc peut-être en retard. Laisse l'appli ouverte pour être sûr·e.", "petit"); avert.style.cssText = "background:#fff4e5;color:#7a4300;padding:10px;border-radius:12px"; f.append(avert);
       const ok = el("button", "Programmer", "large"); ok.type = "button";
       const liste = el("div");
       const peindre = () => {
@@ -105,7 +105,7 @@
         const l = lireProg().filter((y) => y.c === codeActuel());
         if (l.length) liste.append(el("h2", "En attente"));
         l.sort((a, b) => a.at - b.at).forEach((y) => {
-          const r = el("div", null, "carte"); r.append(el("b", heure(y.at)), el("p", y.t));
+          const r = el("div", null, "carte"); r.append(el("b", heure(y.at) + (y.at < Date.now() ? " · ⏳ en retard, part à l'ouverture" : "")), el("p", y.t));
           const s = el("button", "🗑 Annuler l'envoi", "clair"); s.type = "button"; s.onclick = () => { ecrireProg(lireProg().filter((z) => z.id !== y.id)); peindre(); };
           r.append(s); liste.append(r);
         });

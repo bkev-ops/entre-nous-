@@ -123,7 +123,26 @@
       arreter() { arrets.forEach((f) => f()); arrets = []; clearInterval(minut); zone?.remove(); zone = null; moi = vide(); autre = vide(); },
       rafraichir() { peindre(); },
       etat: () => ({ moi, autre }),
-      // Sans couple (Cercle) : les points restent sur ce téléphone
+      // Sans couple (Cercle) : points gardés sur le téléphone ET sauvegardés en ligne (retrouvés si tu changes de téléphone)
+      lierCercle(F, db, uid) {
+        const r = F.doc(db, "points", uid);
+        const envoyer = () => F.setDoc(r, { v: JSON.stringify(this.local()), maj: Date.now() }).catch(() => {});
+        const fusion = (x, y) => {
+          const base = (x.pts || 0) >= (y.pts || 0) ? x : y, m = { ...vide(), ...base };
+          m.badges = [...new Set([...(x.badges || []), ...(y.badges || [])])];
+          for (const k of ["parties", "victoires", "films", "aventures", "jourMax"]) m[k] = Math.max(x[k] || 0, y[k] || 0);
+          for (const k of ["vj", "vm", "jeux"]) { m[k] = { ...(y[k] || {}) }; for (const [c, v] of Object.entries(x[k] || {})) m[k][c] = typeof v === "number" ? Math.max(v, m[k][c] || 0) : v; }
+          return m;
+        };
+        F.getDoc(r).then((d) => {
+          let distant = null; try { distant = d.exists() ? JSON.parse(d.data().v) : null; } catch {}
+          const m = distant ? fusion(this.local(), distant) : this.local();
+          try { localStorage.setItem("pointsCercle", JSON.stringify(m)); } catch {}
+          if (!distant || JSON.stringify(m) !== JSON.stringify(distant)) F.setDoc(r, { v: JSON.stringify(m), maj: Date.now() }).catch(() => {});
+          document.getElementById("pointsCercle") && this.carteLocale(document.getElementById("pointsCercle").parentElement);
+        }).catch(() => {});
+        this.envoyerCercle = envoyer;
+      },
       local: () => { try { return { ...vide(), ...JSON.parse(localStorage.getItem("pointsCercle") || "{}") }; } catch { return vide(); } },
       carteLocale(parent) {
         if (!parent) return; document.getElementById("pointsCercle")?.remove();
@@ -139,6 +158,7 @@
         if (!o?.code()) {
           const { s, nouveaux } = appliquer(this.local(), type, info);
           try { localStorage.setItem("pointsCercle", JSON.stringify(s)); } catch {}
+          this.envoyerCercle?.();
           nouveaux.forEach((id, k) => { const b = BADGES.find((x) => x[0] === id); setTimeout(() => toast("🎉 Succès débloqué : " + b[1] + " " + b[2]), k * 4300); });
           return;
         }

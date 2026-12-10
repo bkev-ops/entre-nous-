@@ -6,7 +6,7 @@
   const el = (t, txt, cl) => { const e = document.createElement(t); if (txt != null) e.textContent = txt; if (cl) e.className = cl; return e; };
 
   // ===== Mémoire des réglages de ce téléphone =====
-  const DEF = { vu: true, ecrit: true, enLigne: true, entree: true, qualite: "normale", apercu: true, calme: false, calmeDe: 22, calmeA: 7,
+  const DEF = { vu: true, ecrit: true, enLigne: true, entree: true, qualite: "normale", delaiVerrou: "60", discret: false, apercu: true, calme: false, calmeDe: 22, calmeA: 7,
     types: { message: true, cercle: true, manques: true, jeu: true, humeur: true, coeur: true } };
   const Reg = {
     get(k, d) { try { const v = localStorage.getItem("reg_" + k); return v == null ? (d !== undefined ? d : DEF[k]) : JSON.parse(v); } catch { return d !== undefined ? d : DEF[k]; } },
@@ -92,7 +92,14 @@
         interrupteur(p, "« Écrit… »", "Montre quand tu es en train d'écrire", "ecrit", (v) => window.Reg_majPresence?.());
         interrupteur(p, "« En ligne » et « Vu le… »", "Montre quand tu es connecté ou ta dernière visite", "enLigne", (v) => window.Reg_majPresence?.());
         note(p, "Comme sur WhatsApp : si tu caches ces infos, tu ne vois pas non plus celles de ta moitié.");
-        titre(p, "Verrouillage"); deplacer(p, C.code); deplacer(p, C.politique);
+        titre(p, "Verrouillage"); deplacer(p, C.code);
+        choix(p, "Verrouiller l'application", "Quand tu quittes l'appli, le code est redemandé après…", "delaiVerrou", [["0", "Tout de suite"], ["60", "1 min"], ["300", "5 min"], ["99999", "Jamais"]]);
+        bouton(p, "🔒 Verrouiller maintenant", () => { if (!lire("pin", null)) return alert("Crée d'abord un code secret ci-dessus."); $("verrou").hidden = false; });
+        titre(p, "Mode discret");
+        interrupteur(p, "Cacher l'appli quand je la quitte", "L'écran devient flou dans la liste des applis récentes", "discret");
+        interrupteur(p, "Cacher le texte des notifications", "Les alertes affichent seulement « Nouveau message »", "apercuCache", (v) => Reg.set("apercu", !v));
+        note(p, "À savoir : tes messages ne sont pas chiffrés de bout en bout. Le responsable du projet peut techniquement les consulter (voir la politique de confidentialité). Ne partage ici ni mot de passe, ni code de carte.");
+        deplacer(p, C.politique);
       } },
     { id: "disc", ic: "💬", t: "Discussions", s: "Envoi, photos, fond du chat, sauvegarde", mots: "entree envoyer photo qualite fond sauvegarde exporter ephemere",
       build(p) {
@@ -156,6 +163,11 @@
     { id: "donnees", ic: "💾", t: "Données et stockage", s: "Économie de données, espace utilisé, cache", mots: "eco forfait cache vider espace memoire mega",
       build(p) {
         deplacer(p, C.eco);
+        titre(p, "Sauvegarde");
+        note(p, "Garde une copie de tes réglages, souvenirs et jeux sur ce téléphone (pas de mot de passe). Tes messages restent en ligne et se retrouvent en te reconnectant.");
+        bouton(p, "💾 Sauvegarder mes données", () => window.Sauvegarde?.exporter());
+        bouton(p, "📂 Restaurer une sauvegarde", () => window.Sauvegarde?.importer());
+        bouton(p, "📖 Créer le livre de notre couple (PDF)", () => window.Sauvegarde?.livre());
         titre(p, "Stockage de ce téléphone");
         const info = el("p", "Calcul…", "regNote"); p.append(info);
         const maj = () => navigator.storage?.estimate?.().then((e) => { info.textContent = "Utilisé par l'application : " + (e.usage / 1048576).toFixed(1) + " Mo" + (e.quota ? " sur " + Math.round(e.quota / 1048576) + " Mo possibles." : "."); }).catch(() => { info.textContent = "Mesure indisponible sur ce téléphone."; });

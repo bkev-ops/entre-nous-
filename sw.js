@@ -1,5 +1,5 @@
-const CACHE = "entre-nous-v5";
-const FICHIERS = ["./", "index.html", "cercle.html", "bienvenue.html", "cercle.js", "commun.js","cartes.js","etude.js","plus.js", "langue.js", "stickers.js", "ludo.js", "cine.js", "succes.js", "bonus.js", "finitions.js", "police.js", "reglages.js", "retour.js", "bonus3.js", "bonus2.js", "moderne.css", "jeux.js", "dames.js", "navale.js", "conquete.js", "aventure.js", "cloche.js", "effacer.js", "confidentialite.html", "manifest.json", "icone-192.png"];
+const CACHE = "entre-nous-v7";
+const FICHIERS = ["./", "index.html", "cercle.html", "bienvenue.html", "cercle.js", "commun.js","cartes.js","etude.js","plus.js", "langue.js", "stickers.js", "ludo.js", "cine.js", "succes.js", "bonus.js", "finitions.js", "police.js", "reglages.js", "retour.js", "bonus3.js", "bonus4.js", "bonus2.js", "moderne.css", "jeux.js", "dames.js", "navale.js", "conquete.js", "aventure.js", "cloche.js", "effacer.js", "confidentialite.html", "manifest.json", "icone-192.png"];
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
@@ -11,15 +11,19 @@ self.addEventListener("activate", (e) => e.waitUntil(
   caches.keys().then((noms) => Promise.all(noms.filter((n) => n !== CACHE).map((n) => caches.delete(n)))).then(() => clients.claim())
 ));
 
-// Réseau d'abord (pour recevoir les mises à jour), copie locale si hors connexion
+// Copie locale d'abord (ouverture instantanée, même avec un réseau lent), puis mise à jour en arrière-plan pour la prochaine ouverture
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   const utile = url.origin === location.origin || url.href.startsWith("https://www.gstatic.com/firebasejs/");
   if (e.request.method !== "GET" || !utile) return;
-  e.respondWith(fetch(e.request).then((r) => {
-    if (r.ok) { const copie = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copie)); }
-    return r;
-  }).catch(async () => (await caches.match(e.request, { ignoreSearch: true })) || Response.error()));
+  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((copie) => {
+    const reseau = fetch(e.request).then((r) => {
+      if (r.ok) { const c2 = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, c2)); }
+      return r;
+    }).catch(() => null);
+    if (copie) { e.waitUntil(reseau); return copie; }
+    return reseau.then((r) => r || Response.error());
+  }));
 });
 
 self.addEventListener("notificationclick", (e) => {

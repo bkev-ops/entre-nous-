@@ -460,6 +460,7 @@
 <script src="bonus2.js"></script>
 <script src="retour.js"></script>
 <script src="bonus3.js"></script>
+<script src="bonus4.js"></script>
 <script src="jeux.js"></script>
 <script src="dames.js"></script>
 <script src="navale.js"></script>
@@ -758,8 +759,9 @@ setTimeout(() => { window.majBio(); if (!$("verrou").hidden) deverrouillerBio();
 // Reverrouillage après une minute hors de l'application
 let parti = 0;
 document.addEventListener("visibilitychange", () => {
+  document.body.style.filter = document.hidden && window.Reg?.get("discret") ? "blur(24px)" : "";
   if (document.hidden) parti = Date.now();
-  else if (parti && Date.now() - parti > 60000) {
+  else if (parti && Date.now() - parti > (Number(window.Reg?.get("delaiVerrou")) || (window.Reg?.get("delaiVerrou") === "0" ? 0 : 60)) * 1000) {
     if (lire("pin", null)) $("verrou").hidden = false;
     if (!$("espaces").hidden && lire("pinEspaces", null)) ouvrirEspaces();
   }
@@ -786,6 +788,7 @@ function outil(id, groupe, nom, dessiner) {
   const s = el("section"); s.id = id; s.hidden = true;
   document.querySelector("main").append(s);
   outils.push({ id, groupe, nom, ouvrir() {
+    try { const u = JSON.parse(localStorage.getItem("usageOutils") || "{}"); u[id] = [(u[id]?.[0] || 0) + 1, Date.now()]; localStorage.setItem("usageOutils", JSON.stringify(u)); } catch {}
     s.replaceChildren(bouton("Retour", () => afficher(groupe === "Jeux" || id === "roue" ? "jeux" : "plus"), "clair"), el("h1", nom));
     dessiner(s);
     afficher(id);
@@ -1143,6 +1146,29 @@ const iconesRubriques = { "Nous deux": "💞", "Surprises": "🎁", "Idées": "�
   rubrique.addEventListener("toggle", () => { if (rubrique.open) menuPlus.querySelectorAll("details.rubrique[open]").forEach((d) => { if (d !== rubrique) d.open = false; }); });
   menuPlus.append(rubrique);
 });
+// Recherche + récents : retrouver un outil sans ouvrir toutes les rubriques
+{
+  const recherche = el("input"); recherche.type = "search"; recherche.placeholder = "🔎 Chercher un outil ou un jeu…"; recherche.setAttribute("aria-label", "Chercher un outil"); recherche.style.cssText = "width:100%;margin:10px 0;border-radius:24px;padding-left:18px";
+  const recents = el("div"), resultats = el("div", undefined, "liste-outils"); resultats.hidden = true;
+  const rubriques = () => [...menuPlus.querySelectorAll("details.rubrique")];
+  const peindreRecents = () => {
+    recents.replaceChildren();
+    let u = {}; try { u = JSON.parse(localStorage.getItem("usageOutils") || "{}"); } catch {}
+    const liste = Object.entries(u).sort((a, b) => b[1][1] - a[1][1]).map(([id]) => outils.find((o) => o.id === id)).filter(Boolean).slice(0, 6);
+    if (!liste.length || recherche.value) return;
+    recents.append(el("div", "🕘 Utilisés récemment", "regTitreSec"));
+    const z = el("div", undefined, "liste-outils"); z.append(...liste.map((o) => bouton(o.nom, () => o.ouvrir()))); recents.append(z);
+  };
+  const norm = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  recherche.oninput = () => {
+    const q = norm(recherche.value.trim());
+    resultats.replaceChildren(); resultats.hidden = !q; rubriques().forEach((d) => d.hidden = !!q);
+    if (q) { const trouves = outils.filter((o) => o.id !== "roue" && (norm(o.nom).includes(q) || norm(o.groupe).includes(q))); resultats.append(...(trouves.length ? trouves.map((o) => bouton(o.nom, () => o.ouvrir())) : [el("p", "Aucun résultat.", "petit")])); }
+    peindreRecents();
+  };
+  menuPlus.querySelector("h1").after(recherche, recents, resultats);
+  new MutationObserver(() => { if (!menuPlus.hidden) peindreRecents(); }).observe(menuPlus, { attributes: true, attributeFilter: ["hidden"] });
+}
 document.querySelector("main").append(menuPlus);
 // ===== Battement de cœur : un rythme tapé ici fait vibrer le téléphone de l'autre personne =====
 const RYTHMES = [["💓 Battement", [120, 100, 200]], ["💕 Je t'aime (3 coups)", [90, 140, 90, 140, 90]], ["🌙 Bonne nuit (lent)", [400, 300, 400]]];
@@ -1424,6 +1450,7 @@ try {
     };
     emojis.forEach((x) => action(x, () => F.updateDoc(refMessage(id), { ["reactions." + moi]: m.reactions?.[moi] === x ? F.deleteField() : x }).catch(signaler)));
     action("Répondre", () => repondreA(m));
+    if (!m.genre && m.texte && !m.texte.startsWith("[[")) action("🌍 Traduire", () => window.traduireMessage?.(id, m.texte));
     const epingle = epingles.some((p) => p.id === id);
     action(epingle ? "📌 Désépingler" : "📌 Épingler", () => basculerEpingle(id, m));
     if (m.uid === moi && !m.genre && m.texte !== "[[del]]") action("Modifier", () => {
@@ -1541,6 +1568,21 @@ try {
   let epingles = [], ephemere = 0, seuil = 0, premierChargement = true, nvMsg = 0, tourEpingle = 0;
   const purges = new Set();
   const lireSeuil = (c) => { try { return Number(localStorage.getItem("luChat_" + c)) || 0; } catch { return 0; } };
+  // Double appui sur un message = ❤️ (un second double appui l'enlève)
+  (() => {
+    let dernier = 0, cible = null;
+    el$("messages").addEventListener("touchend", (e) => {
+      if (e.target.closest("button,a,input,audio,video,textarea,img.photo")) return;
+      const bulle = e.target.closest(".bulle, [class*=bulle]"); if (!bulle || !bulle._m) { dernier = 0; return; }
+      const t = Date.now();
+      if (cible === bulle && t - dernier < 320) {
+        const moi = auth.currentUser?.uid, id = [...bulles].find(([, b]) => b.bulle === bulle)?.[0];
+        if (id && moi) { F.updateDoc(refMessage(id), { ["reactions." + moi]: bulle._m.reactions?.[moi] === "❤️" ? F.deleteField() : "❤️" }).catch(signaler); navigator.vibrate?.(20); }
+        dernier = 0; cible = null; return;
+      }
+      dernier = t; cible = bulle;
+    }, { passive: true });
+  })();
   function attacherGlisse(bulle) {
     bulle._glisse = true; bulle.style.touchAction = "pan-y";
     let x0 = 0, y0 = 0, dx = 0, actif = false;
@@ -1929,10 +1971,12 @@ try {
       if (premier && resultat.metadata.fromCache) return;
       const distantes = new Set();
       const marque = "synchro_" + c;
+      if (!resultat.docs.some((d) => d.id === "appareils_" + auth.currentUser.uid)) window.verifierAppareils?.([]);
       resultat.docs.forEach((d) => {
         let valeur;
         try { valeur = JSON.parse(d.data().v); } catch { return; }
         if (window.noterPartieEnCours?.(d.id, valeur)) return;
+        if (d.id.startsWith("appareils_")) { if (d.id === "appareils_" + auth.currentUser.uid) window.verifierAppareils?.(valeur); return; }
         if (d.id.startsWith("nom_")) {
           if (d.id !== "nom_" + auth.currentUser.uid && typeof valeur === "string") { nomPartenaire = valeur.slice(0, 30); sauverLocal("nomAutre", nomPartenaire); majNom(); }
           return;
@@ -3140,7 +3184,23 @@ try {
     b.onclick = () => outils.find((o) => o.id === "abonnement").ouvrir();
     z.append(b); z.hidden = false;
   }
-  setInterval(majRappel, 60000);
+  function bandeauAbo() {
+    let z = document.getElementById("bandeauAbo");
+    const reste = finAcces() - Date.now(), jours = Math.ceil(reste / 86400000);
+    let cache = ""; try { cache = localStorage.getItem("bandeauAboCache") || ""; } catch {}
+    if (!aboConnu() || reste > 3 * 86400000 || cache === new Date().toDateString()) { z?.remove(); return; }
+    if (!z) {
+      z = creer("div"); z.id = "bandeauAbo"; z.style.cssText = "position:fixed;left:8px;right:8px;top:8px;z-index:9000;background:#c2410c;color:#fff;border-radius:16px;padding:10px 12px;display:flex;gap:8px;align-items:center;font-size:14px;box-shadow:0 4px 16px #0005";
+      const t = creer("span"); t.style.flex = "1"; t.id = "bandeauAboTexte";
+      const v = creer("button", "Renouveler"); v.type = "button"; v.style.cssText = "background:#fff;color:#c2410c;border:0;border-radius:12px;padding:6px 12px;min-height:34px;font-weight:600";
+      v.onclick = () => outils.find((o) => o.id === "abonnement").ouvrir();
+      const x = creer("button", "✕"); x.type = "button"; x.setAttribute("aria-label", "Masquer aujourd'hui"); x.style.cssText = "background:none;border:0;color:#fff;min-width:30px;min-height:34px;font-size:16px";
+      x.onclick = () => { try { localStorage.setItem("bandeauAboCache", new Date().toDateString()); } catch {} z.remove(); };
+      z.append(t, v, x); document.body.append(z);
+    }
+    z.firstChild.textContent = reste > 0 ? "⏰ Ton accès se termine " + (jours <= 1 ? "dans moins de 24 h" : "dans " + jours + " jours") : "🔒 Ton abonnement est terminé";
+  }
+  setInterval(majRappel, 60000); setInterval(bandeauAbo, 30000); setTimeout(bandeauAbo, 4000); setTimeout(majRappel, 4000);
 
   // ===== Parrainage =====
   async function enregistrerParrain(u) {
@@ -3251,7 +3311,21 @@ try {
         } catch { alert("Impossible de changer de caméra sur ce téléphone."); }
       })] : []),
       boutonAppel("🔈 Couper le son de l'autre", (b) => { videoAutre.muted = !videoAutre.muted; b.textContent = videoAutre.muted ? "🔊 Remettre le son de l'autre" : "🔈 Couper le son de l'autre"; }),
+      boutonAppel("🗗 Réduire", () => reduireAppel(true)),
       boutonAppel("Raccrocher", () => finAppel(), "rouge")];
+  }
+  // Appel réduit : une petite bulle reste au-dessus de l'appli pendant que tu utilises autre chose
+  function reduireAppel(oui) {
+    zoneAppel.classList.toggle("mini", oui);
+    let st = document.getElementById("styleMini");
+    if (!st) { st = creer("style"); st.id = "styleMini"; st.textContent = `#appel.mini { inset:auto 10px 90px auto !important; width:170px !important; height:auto !important; border-radius:22px !important; padding:10px !important; background:#1b1b24f2 !important; box-shadow:0 6px 24px #0007; z-index:9998 !important; display:flex !important; flex-direction:column; gap:6px; }
+      #appel.mini #videoAutre { position:static !important; width:100% !important; height:90px !important; border-radius:14px; object-fit:cover; }
+      #appel.mini #videoMoi, #appel.mini .infos, #appel.mini .qualiteAppel { display:none !important; }
+      #appel.mini .chronoAppel { position:static !important; align-self:center; background:none !important; }
+      #appel.mini .choix { display:flex !important; flex-direction:row !important; flex-wrap:wrap; gap:4px; } #appel.mini .choix button { flex:1; min-width:0; padding:6px 4px; font-size:11px; min-height:34px; }
+      #appel.mini .choix button:not(.rouge):not(.agrandir) { display:none; }`; document.head.append(st); }
+    if (oui) { const g = boutonAppel("⤢", () => reduireAppel(false)); g.classList.add("agrandir"); g.id = "btnAgrandir"; commandes.prepend(g); }
+    else document.getElementById("btnAgrandir")?.remove();
   }
 
   // supprimer = false quand l'autre a déjà remplacé ou effacé l'appel
@@ -3260,7 +3334,7 @@ try {
     if (!a) return;
     appel = null;
     clearTimeout(a.delai); clearTimeout(a.coupure); clearInterval(a.sonnerie); clearInterval(a.chrono); clearInterval(a.qualite); navigator.vibrate?.(0);
-    chronoAppel.hidden = qualiteAppel.hidden = true; videoAutre.muted = false; videoMoi.style.transform = "";
+    chronoAppel.hidden = qualiteAppel.hidden = true; zoneAppel.classList.remove("mini"); videoAutre.muted = false; videoMoi.style.transform = "";
     // Historique des appels (sur ce téléphone)
     if (a.entrant || a.publie) {
       const etat = a.connecte ? "repondu" : a.entrant ? (message === "Appel manqué." ? "manque" : "refuse") : "sans";
@@ -3334,10 +3408,24 @@ try {
   }
 
   // Le relais fait passer l'appel quand le réseau bloque la liaison directe
+  // Relais Cloudflare (via ton Worker) : gardé 12 h sur le téléphone
+  async function relaisCloudflare() {
+    try {
+      const c = JSON.parse(localStorage.getItem("relaisCF") || "null");
+      if (c && Date.now() - c.t < 12 * 3600000 && c.ice?.length) return c.ice;
+      const url = await adresseNotif(); if (!url) return [];
+      const r = await fetch(url.replace(/\/$/, "") + "/turn", { method: "POST", headers: { Authorization: "Bearer " + await auth.currentUser.getIdToken(), "Content-Type": "application/json" }, body: "{}" });
+      if (!r.ok) return [];
+      const j = await r.json(), ice = Array.isArray(j.iceServers) ? j.iceServers : j.iceServers ? [j.iceServers] : [];
+      const propre = ice.map((s) => ({ ...s, urls: (Array.isArray(s.urls) ? s.urls : [s.urls]).filter((u) => /^turns?:/.test(u)) })).filter((s) => s.urls.length && s.username);
+      if (propre.length) try { localStorage.setItem("relaisCF", JSON.stringify({ t: Date.now(), ice: propre })); } catch {}
+      return propre;
+    } catch { return []; }
+  }
   async function serveurRelais() {
     try {
       const d = (await F.getDoc(F.doc(db, "config", "relais"))).data();
-      if (!d?.serveur) return [];
+      if (!d?.serveur) return await relaisCloudflare();
       const urls = d.serveur.split(",").map((x) => x.trim()).filter(Boolean)
         .flatMap((x) => /^turns?:/.test(x) ? [x] : ["turn:" + x, "turn:" + x + "?transport=tcp"]);
       return [{ urls, username: d.utilisateur, credential: d.motdepasse }];
@@ -3724,6 +3812,34 @@ el$("manques").onclick = () => {
   };
 
   const outilsCloche = import("./cloche.js");
+  window.donneesCouple = async () => {
+    const moi = auth.currentUser?.uid;
+    if (!moi || !code) return null;
+    const r = await F.getDocs(F.query(F.collection(db, "couples", code, "messages"), F.orderBy("date")));
+    const msgs = r.docs.map((d) => { const m = d.data({ serverTimestamps: "estimate" }); return { moi: m.uid === moi, texte: m.texte, genre: m.genre || "", date: m.date?.toDate ? m.date.toDate().getTime() : 0, coeur: Object.values(m.reactions || {}).includes("❤️"), media: m.genre === "image" ? m.media : "" }; });
+    return { moiNom: lire("profil", null)?.moi || "Moi", luiNom: actif.surnom || nomPartenaire || "Ta moitié", messages: msgs, photos: photosAlbum.map((p) => ({ image: p.image, legende: p.legende || "" })) };
+  };
+  // Alerte : ton compte est ouvert sur un autre téléphone
+  const idAppareil = (() => { try { let i = localStorage.getItem("idAppareil"); if (!i) { i = Math.random().toString(36).slice(2, 10); localStorage.setItem("idAppareil", i); } return i; } catch { return "x"; } })();
+  const debutPage = Date.now();
+  window.verifierAppareils = (liste) => {
+    if (!Array.isArray(liste)) liste = [];
+    let vus; try { vus = JSON.parse(localStorage.getItem("appareilsVus") || "null"); } catch { vus = null; }
+    if (!liste.some((a) => a.id === idAppareil)) {
+      const nom = /Android/.test(navigator.userAgent) ? "Android" : /iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : "Ordinateur";
+      const modele = (navigator.userAgent.match(/;\s*([^;)]+)\s+Build/) || [])[1] || "";
+      publier("appareils_" + auth.currentUser.uid, [...liste, { id: idAppareil, nom: (nom + " " + modele).trim(), t: Date.now() }].slice(-6));
+      if (!vus) { try { localStorage.setItem("appareilsVus", JSON.stringify([idAppareil, ...liste.map((a) => a.id)])); } catch {} return; }
+    }
+    vus = vus || [idAppareil];
+    const nouveaux = liste.filter((a) => a.id !== idAppareil && !vus.includes(a.id));
+    if (!nouveaux.length) return;
+    try { localStorage.setItem("appareilsVus", JSON.stringify([...vus, ...nouveaux.map((a) => a.id)])); } catch {}
+    const a = nouveaux.at(-1), quand = new Date(a.t).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const txt = "⚠️ Ton compte a été ouvert sur un autre téléphone (" + (a.nom || "inconnu") + ", " + quand + "). Si ce n'est pas toi, change vite ton mot de passe.";
+    try { if (Notification.permission === "granted") new Notification("Entre Nous : nouvelle connexion", { body: txt }); } catch {}
+    setTimeout(() => alert(txt), 500);
+  };
   A.onAuthStateChanged(auth, (utilisateur) => {
     el$("emailActuel").textContent = utilisateur ? (utilisateur.email ? "Adresse actuelle : " + utilisateur.email : "Connecte d'abord le chat.") : "Connecte d'abord le chat.";
     el$("etatNouvelEmail").textContent = "";

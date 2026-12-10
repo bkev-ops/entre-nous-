@@ -1006,6 +1006,19 @@ try {
     $("fil").replaceChildren(); profil = null;
     if (!u) { afficher(""); return etat("Connecte-toi d'abord : « Notre couple » puis l'onglet Chat."); }
     moi = u.uid;
+    window.Succes?.lierCercle?.(F, db, moi);
+    // Ouverture immédiate avec le profil gardé sur le téléphone, puis mise à jour discrète
+    let rapide = null; try { rapide = JSON.parse(localStorage.getItem("profilCercle_" + moi)); } catch {}
+    if (rapide && rapide.code) {
+      profil = rapide; etat(""); ouvrir();
+      lireDoc(F.doc(db, "profils", moi)).then((d) => {
+        if (!d.exists() || moi !== u.uid) return;
+        const neuf = d.data();
+        try { localStorage.setItem("profilCercle_" + moi, JSON.stringify(neuf)); } catch {}
+        if (JSON.stringify(neuf) !== JSON.stringify(profil)) { profil = neuf; peindreMoi(); }
+      }).catch(() => {});
+      return;
+    }
     let d = null;
     try { d = await lireDoc(F.doc(db, "profils", moi)); }
     catch (e) {
