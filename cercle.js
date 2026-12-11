@@ -19,6 +19,7 @@ function avatar(p) {
   if (estImage(p.photo)) { a.style.backgroundImage = 'url("' + p.photo + '")'; a.textContent = ""; }
   return a;
 }
+const estVideo = (x) => typeof x === "string" && /^data:video\/(webm|mp4);base64,[A-Za-z0-9+/=]+$/.test(x);
 const estAudio = (x) => typeof x === "string" && /^data:audio\/[a-z0-9]+;base64,[A-Za-z0-9+/=]+$/.test(x);
 
 // Premier appui : enregistre. Second appui : arrête et rend le son.
@@ -173,7 +174,7 @@ try {
     if (u !== moi && liste.every((x) => vus.has(x.id))) rond.classList.add("vu");
     const pied = el("span", undefined, "pied");
     pied.append(el("b", u === moi ? "Mon statut" : nom(u)), el("small", heure(s.date) + (liste.length > 1 ? " · " + liste.length : "")));
-    t.append(rond, el("span", estImage(s.image) ? "" : s.texte || (estAudio(s.audio) ? "🎤 Vocal" : ""), "apercu"), pied);
+    t.append(rond, el("span", estImage(s.image) ? "" : s.texte || (estVideo(s.video) ? "🎥 Vidéo" : estAudio(s.audio) ? "🎤 Vocal" : ""), "apercu"), pied);
     return t;
   }
   function dessinerFil() {
@@ -218,7 +219,7 @@ try {
   }
   function montrerStatut() {
     const v = vue, s = v.liste[v.i], chemin = ["profils", s.uid, "statuts", s.id];
-    clearInterval(v.minuterie); v.son?.pause(); v.son = null;
+    clearInterval(v.minuterie); v.son?.pause(); v.son = null; v.vid?.pause(); v.vid = null;
     let ecoule = 0, appuye = false;
     const barres = el("div", undefined, "barres");
     v.liste.forEach((x, i) => { const b = el("span"), p = el("i"); p.style.width = i < v.i ? "100%" : "0"; b.append(p); barres.append(b); });
@@ -230,7 +231,12 @@ try {
     const scene = el("div", undefined, "scene");
     scene.style.background = estImage(s.image) ? "#000" : fondDe(s);
     if (estImage(s.image)) { const i = el("img"); i.src = s.image; i.alt = "Photo du statut"; scene.append(i); }
-    if (s.texte) scene.append(el("p", s.texte, estImage(s.image) ? "legende" : "grand"));
+    if (estVideo(s.video)) {
+      const vd = el("video"); vd.src = s.video; vd.autoplay = true; vd.playsInline = true; vd.controls = false; vd.setAttribute("playsinline", ""); v.vid = vd; vd.onended = () => { if (v.vid === vd) avancer(1); };
+      vd.style.cssText = "max-width:100%;max-height:100%;min-height:0;object-fit:contain"; window.arreterMusique?.(); vd.play().catch(() => { vd.muted = true; vd.play().catch(() => {}); });
+      const son = bouton("🔊", () => { vd.muted = !vd.muted; son.textContent = vd.muted ? "🔇" : "🔊"; }, "clair"); scene.append(vd, son);
+    } else v.vid = null;
+    if (s.texte) scene.append(el("p", s.texte, estImage(s.image) || estVideo(s.video) ? "legende" : "grand"));
     if (estAudio(s.audio)) { v.son = new Audio(s.audio); window.arreterMusique?.(); v.son.play().catch(() => {}); scene.append(bouton("🔊 Réécouter", () => { v.son.currentTime = 0; v.son.play(); }, "clair")); }
     scene.onclick = (e) => { if (e.target.closest("button")) return; avancer(e.clientX - scene.getBoundingClientRect().left < scene.clientWidth / 3 ? -1 : 1); };
     scene.onpointerdown = () => appuye = true;
@@ -255,7 +261,7 @@ try {
       F.setDoc(F.doc(db, ...chemin, "vues", moi), { date: F.serverTimestamp() }).catch(() => {});
       // La réponse arrive dans la discussion privée, avec le statut cité
       const repondre = essayer(async (texte) => {
-        await F.addDoc(F.collection(db, "discussions", paire(moi, s.uid), "messages"), { uid: moi, texte, date: F.serverTimestamp(), reponse: { id: s.id, nom: "Statut", texte: (s.texte || (estImage(s.image) ? "📷 Photo" : "🎤 Vocal")).slice(0, 100) } });
+        await F.addDoc(F.collection(db, "discussions", paire(moi, s.uid), "messages"), { uid: moi, texte, date: F.serverTimestamp(), reponse: { id: s.id, nom: "Statut", texte: (s.texte || (estVideo(s.video) ? "🎥 Vidéo" : estImage(s.image) ? "📷 Photo" : "🎤 Vocal")).slice(0, 100) } });
         info.textContent = "Envoyé dans votre discussion ✓";
       });
       const rang = el("div", undefined, "rang");
@@ -273,7 +279,7 @@ try {
     v.minuterie = setInterval(() => {
       if (appuye || v.fige || document.hidden || (saisie && (document.activeElement === saisie || saisie.value))) return;
       ecoule += 100;
-      const duree = v.son && isFinite(v.son.duration) ? Math.max(4000, v.son.duration * 1000) : 7000;
+      const duree = v.vid ? (isFinite(v.vid.duration) ? Math.min(32000, Math.max(3000, v.vid.duration * 1000)) : 31000) : v.son && isFinite(v.son.duration) ? Math.max(4000, v.son.duration * 1000) : 7000;
       barre.style.width = Math.min(100, ecoule / duree * 100) + "%";
       if (ecoule >= duree) avancer(1);
     }, 100);
@@ -292,16 +298,54 @@ try {
     sonStatut = son; $("ecouteStatut").src = son; $("ecouteStatut").hidden = false; etat("Vocal prêt : écoute-le puis publie.");
   }, etat);
 
+  // Vidéo de statut : réduite à 10 s max, petite taille (≈ 320 px), pour tenir dans la base gratuite
+  const DUREE_VIDEO = 10, REGLAGES_VIDEO = { 10: [320, 280000, 24000], 20: [256, 160000, 20000], 30: [208, 100000, 16000] };
+  const dureeVideoChoisie = () => Number($("dureeVideo").value) || 10;
+  async function reduireVideo(fichier, progres) {
+    if (typeof MediaRecorder === "undefined") throw new Error("Ce téléphone ne sait pas préparer la vidéo.");
+    const v = document.createElement("video"); v.muted = false; v.playsInline = true; v.src = URL.createObjectURL(fichier);
+    await new Promise((ok, ko) => { v.onloadedmetadata = ok; v.onerror = () => ko(new Error("Vidéo illisible.")); });
+    const [LARG, VBITS, ABITS] = REGLAGES_VIDEO[dureeVideoChoisie()], L = LARG, H = Math.round(L * (v.videoHeight || 240) / (v.videoWidth || 320) / 2) * 2, cv = document.createElement("canvas"); cv.width = L; cv.height = H;
+    const g = cv.getContext("2d"), flux = cv.captureStream(15);
+    let ctxAudio = null;
+    try { ctxAudio = new (window.AudioContext || window.webkitAudioContext)(); await ctxAudio.resume(); const src = ctxAudio.createMediaElementSource(v), dest = ctxAudio.createMediaStreamDestination(); src.connect(dest); dest.stream.getAudioTracks().forEach((t) => flux.addTrack(t)); } catch {}
+    const types = ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm"], type = types.find((t) => MediaRecorder.isTypeSupported(t));
+    if (!type) throw new Error("Ce téléphone ne sait pas préparer la vidéo.");
+    const morceaux = [], rec = new MediaRecorder(flux, { mimeType: type, videoBitsPerSecond: VBITS, audioBitsPerSecond: ABITS });
+    rec.ondataavailable = (e) => e.data.size && morceaux.push(e.data);
+    const duree = Math.min(dureeVideoChoisie(), isFinite(v.duration) ? v.duration : dureeVideoChoisie());
+    const fini = new Promise((ok) => { rec.onstop = ok; });
+    const dessin = setInterval(() => { try { g.drawImage(v, 0, 0, L, H); } catch {} }, 66);
+    rec.start(500); await v.play();
+    const debut = Date.now();
+    await new Promise((ok) => { const t = setInterval(() => { const s = (Date.now() - debut) / 1000; progres?.(Math.max(0, Math.ceil(duree - s))); if (s >= duree || v.ended) { clearInterval(t); ok(); } }, 250); });
+    v.pause(); clearInterval(dessin); rec.state !== "inactive" && rec.stop(); await fini;
+    flux.getTracks().forEach((t) => t.stop()); ctxAudio?.close().catch(() => {}); URL.revokeObjectURL(v.src);
+    const blob = new Blob(morceaux, { type: "video/webm" });
+    const url = await new Promise((ok, ko) => { const lec = new FileReader(); lec.onload = () => ok(lec.result); lec.onerror = ko; lec.readAsDataURL(blob); });
+    if (url.length > 690000) throw new Error("Vidéo trop lourde même réduite. Choisis une vidéo plus courte ou une durée plus courte.");
+    return url;
+  }
+  $("dureeVideo").onchange = () => { if ($("videoStatut").files[0]) $("videoStatut").onchange(); };
+  $("boutonVideo").onclick = () => $("videoStatut").click();
+  $("videoStatut").onchange = () => {
+    const f = $("videoStatut").files[0];
+    if (!f) { $("infoVideo").textContent = ""; return; }
+    if (f.size > 80 * 1024 * 1024) { $("videoStatut").value = ""; return etat("Cette vidéo est trop grosse (80 Mo max)."); }
+    $("infoVideo").textContent = "🎥 " + f.name.slice(0, 24) + " : les " + dureeVideoChoisie() + " premières secondes seront publiées.";
+  };
+
   $("publier").onsubmit = essayer(async (e) => {
     e.preventDefault();
-    const texte = $("texteStatut").value.trim(), f = $("imageStatut").files[0];
-    if (!texte && !f && !sonStatut) return etat("Écris, choisis une photo ou enregistre un vocal.");
+    const texte = $("texteStatut").value.trim(), f = $("imageStatut").files[0], fv = $("videoStatut").files[0];
+    if (!texte && !f && !sonStatut && !fv) return etat("Écris, choisis une photo, une vidéo ou enregistre un vocal.");
     const envoi = $("envoiStatut");
     envoi.disabled = true;
     try {
-      const image = f ? await reduire(f, 800) : "";
-      await F.addDoc(F.collection(db, "profils", moi, "statuts"), { texte, image, fond: fondChoisi, duree: Number($("dureeStatut").value) || 24, date: F.serverTimestamp(), ...(sonStatut ? { audio: sonStatut } : {}) });
-      e.target.reset(); oublierSon(); e.target.hidden = true; etat("Statut publié.");
+      const image = f && !fv ? await reduire(f, 800) : "";
+      const video = fv ? await reduireVideo(fv, (s) => etat("Préparation de la vidéo… " + s + " s (ne quitte pas l'écran)")) : "";
+      await F.addDoc(F.collection(db, "profils", moi, "statuts"), { texte, image, fond: fondChoisi, duree: Number($("dureeStatut").value) || 24, date: F.serverTimestamp(), ...(sonStatut ? { audio: sonStatut } : {}), ...(video ? { video } : {}) });
+      e.target.reset(); oublierSon(); $("infoVideo").textContent = ""; e.target.hidden = true; etat("Statut publié.");
     } finally { envoi.disabled = false; }
   });
 
