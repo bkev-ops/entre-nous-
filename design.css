@@ -1,0 +1,78 @@
+/* Design professionnel : chargé en dernier, il harmonise l'apparence (aucune logique). */
+:root {
+  --texte2: color-mix(in srgb, var(--texte) 60%, transparent);
+  --anneau: color-mix(in srgb, var(--a) 35%, transparent);
+  --ombre1: 0 1px 2px rgba(16,16,32,.05), 0 10px 26px -18px rgba(16,16,32,.28);
+}
+:root[data-theme=sombre] { --ombre1: 0 1px 2px rgba(0,0,0,.4); }
+body { font-family: Inter, "SF Pro Text", Roboto, system-ui, -apple-system, sans-serif; font-size: 15.5px; line-height: 1.45; }
+main { padding: 16px 16px 112px; }
+
+/* Titres : une seule hiérarchie partout */
+h1 { font-size: 26px; font-weight: 800; letter-spacing: -.025em; margin: 4px 0 14px; }
+main > h2, section > h2, #plus > h2 { font-size: 12.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--texte2); margin: 22px 4px 8px; }
+.carte h2 { font-size: 17px; font-weight: 700; margin: 0 0 6px; text-transform: none; letter-spacing: -.01em; color: inherit; }
+.carte > b:first-child, .carte > strong:first-child { display: block; font-size: 16px; font-weight: 700; margin-bottom: 6px; letter-spacing: -.01em; }
+.petit { opacity: 1; color: var(--texte2); font-size: 13.5px; }
+.carte > span.petit { display: block; margin-top: 8px; }
+
+/* Cartes */
+.carte { border-radius: 20px; padding: 16px; margin-top: 12px; border: 1px solid var(--ligne); box-shadow: var(--ombre1); }
+.carte p { margin: 6px 0; }
+.carte.vide { border: 0; box-shadow: none; background: none; }
+
+/* Boutons : plein = action principale, teinté = secondaire */
+button, .bouton { min-height: 46px; padding: 0 18px; border-radius: 14px; font-size: 15px; font-weight: 600; }
+.large { width: 100%; margin-top: 12px; }
+button.clair, .clair { background: color-mix(in srgb, var(--a) 11%, var(--surf)); color: var(--a); }
+:root[data-theme=sombre] button.clair { color: var(--texte); background: var(--doux); }
+/* Boutons secondaires des cartes de l'accueil : lignes d'action avec flèche */
+#accueil .carte > button.clair { display: flex; width: 100%; align-items: center; justify-content: space-between; text-align: left; margin-top: 8px; min-height: 48px; }
+#accueil .carte > button.clair::after { content: "›"; font-size: 22px; line-height: 1; opacity: .55; }
+
+/* Humeur et statut : une ligne défilante, pastilles nettes */
+#etatCouple > div { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; gap: 8px !important; margin: 8px -4px 0 !important; padding: 2px 4px; }
+#etatCouple > div::-webkit-scrollbar { display: none; }
+#etatCouple button[aria-pressed] { flex: none; min-height: 42px; padding: 0 14px; border-radius: 999px; background: var(--surf); color: var(--texte); border: 1px solid var(--ligne); font-size: 14.5px; font-weight: 500; opacity: 1 !important; outline: none !important; }
+#etatCouple button[aria-pressed=true] { background: color-mix(in srgb, var(--a) 12%, var(--surf)); border-color: var(--a); color: var(--a); font-weight: 700; }
+.carte > small { display: block; margin-top: 8px; color: var(--texte2); font-size: 13.5px; }
+
+/* Barre du bas */
+nav { display: flex; }
+nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 0; font-size: 11px; }
+nav button svg { width: 23px; height: 23px; }
+
+/* Bouton de musique discret */
+#musiqueFlottante { width: 40px; height: 40px; font-size: 16px; right: 12px; bottom: 80px; opacity: .92; }
+
+/* Bandeau d'abonnement : dans la page, sans cacher les titres */
+#bandeauAbo { position: static !important; margin: 0 0 12px; border-radius: 14px !important; background: #fff4e5 !important; color: #7a4300 !important; border: 1px solid #f3d3a6; box-shadow: none !important; font-size: 13.5px !important; padding: 8px 10px !important; }
+#bandeauAbo button:first-of-type { background: #c2410c !important; color: #fff !important; min-height: 34px; padding: 0 12px; border-radius: 10px; font-size: 13px; }
+#bandeauAbo button:last-of-type { color: #7a4300 !important; min-height: 34px; }
+:root[data-theme=sombre] #bandeauAbo { background: #3a2a14 !important; color: #ffd9a3 !important; border-color: #5a4220; }
+
+/* Chat */
+#messages { gap: 3px; padding: 12px 12px 8px; }
+#messages .bulle { padding: 8px 12px 4px; max-width: 80%; box-shadow: none; }
+#messages .bulle:not(.recu) { background: linear-gradient(135deg, var(--a), color-mix(in srgb, var(--a) 78%, var(--b))); }
+.meta { font-size: 10.5px; opacity: .85; gap: 4px; }
+.meta button { opacity: .55; min-height: 24px; min-width: 24px; font-size: 14px; }
+.entete { padding: 8px 10px; }
+.entete .qui b { font-size: 16px; }
+
+/* Cercle */
+.petit a { color: inherit; text-decoration: underline; text-underline-offset: 3px; opacity: .8; }
+button.tuile.ajout { width: 100%; height: 68px; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 0 16px; border: 1.5px dashed var(--anneau); background: color-mix(in srgb, var(--a) 6%, var(--surf)); color: var(--a); border-radius: 18px; }
+button.tuile.ajout svg { width: 26px; height: 26px; }
+.avatar.geant { width: 104px; height: 104px; font-size: 40px; margin: 8px auto; }
+#menu button svg { width: 23px; height: 23px; }
+#menu button { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+
+/* Pages d'abonnement : le prix se voit en premier */
+#abonnement .carte h2:first-child { font-size: 24px; font-weight: 800; color: var(--a); letter-spacing: -.03em; }
+
+nav svg, #menu svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#menu button { color: var(--texte2); font-size: 11px; font-weight: 500; background: none; min-height: 52px; padding: 4px 0; flex: 1; min-width: 0; }
+#menu button.actif, #menu button[aria-current=true] { color: var(--a); font-weight: 700; background: none; }
+#retourCouple { min-height: 36px; padding: 0 14px; font-size: 14px; }
+#fil > .tuile.ajout, #fil button.tuile.ajout { grid-column: 1 / -1; flex: 1 1 100%; }

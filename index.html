@@ -185,6 +185,7 @@
 @media (prefers-reduced-motion: reduce) { .coeur-grand.bat { animation:none; } #coeurFlash.bat span { transform:none; } }
 </style>
 <link rel="stylesheet" href="moderne.css">
+<link rel="stylesheet" href="design.css">
 </head>
 <body>
 <div id="verrou" hidden>
@@ -1166,7 +1167,7 @@ const iconesRubriques = { "Nous deux": "💞", "Surprises": "🎁", "Idées": "�
     if (q) { const trouves = outils.filter((o) => o.id !== "roue" && (norm(o.nom).includes(q) || norm(o.groupe).includes(q))); resultats.append(...(trouves.length ? trouves.map((o) => bouton(o.nom, () => o.ouvrir())) : [el("p", "Aucun résultat.", "petit")])); }
     peindreRecents();
   };
-  menuPlus.querySelector("h1").after(recherche, recents, resultats);
+  menuPlus.querySelector("h1").after(recents);
   new MutationObserver(() => { if (!menuPlus.hidden) peindreRecents(); }).observe(menuPlus, { attributes: true, attributeFilter: ["hidden"] });
 }
 document.querySelector("main").append(menuPlus);
@@ -3188,15 +3189,15 @@ try {
     let z = document.getElementById("bandeauAbo");
     const reste = finAcces() - Date.now(), jours = Math.ceil(reste / 86400000);
     let cache = ""; try { cache = localStorage.getItem("bandeauAboCache") || ""; } catch {}
-    if (!aboConnu() || reste > 3 * 86400000 || cache === new Date().toDateString()) { z?.remove(); return; }
+    if (!aboConnu() || finAcces() <= 0 || reste > 3 * 86400000 || reste < -7 * 86400000 || cache === new Date().toDateString()) { z?.remove(); return; }
     if (!z) {
-      z = creer("div"); z.id = "bandeauAbo"; z.style.cssText = "position:fixed;left:8px;right:8px;top:8px;z-index:9000;background:#c2410c;color:#fff;border-radius:16px;padding:10px 12px;display:flex;gap:8px;align-items:center;font-size:14px;box-shadow:0 4px 16px #0005";
+      z = creer("div"); z.id = "bandeauAbo"; z.style.cssText = "display:flex;gap:8px;align-items:center;";
       const t = creer("span"); t.style.flex = "1"; t.id = "bandeauAboTexte";
-      const v = creer("button", "Renouveler"); v.type = "button"; v.style.cssText = "background:#fff;color:#c2410c;border:0;border-radius:12px;padding:6px 12px;min-height:34px;font-weight:600";
+      const v = creer("button", "Renouveler"); v.type = "button"; 
       v.onclick = () => outils.find((o) => o.id === "abonnement").ouvrir();
-      const x = creer("button", "✕"); x.type = "button"; x.setAttribute("aria-label", "Masquer aujourd'hui"); x.style.cssText = "background:none;border:0;color:#fff;min-width:30px;min-height:34px;font-size:16px";
+      const x = creer("button", "✕"); x.type = "button"; x.setAttribute("aria-label", "Masquer aujourd'hui"); x.style.cssText = "background:none;min-width:30px;padding:0;font-size:16px";
       x.onclick = () => { try { localStorage.setItem("bandeauAboCache", new Date().toDateString()); } catch {} z.remove(); };
-      z.append(t, v, x); document.body.append(z);
+      z.append(t, v, x); document.querySelector("main").prepend(z);
     }
     z.firstChild.textContent = reste > 0 ? "⏰ Ton accès se termine " + (jours <= 1 ? "dans moins de 24 h" : "dans " + jours + " jours") : "🔒 Ton abonnement est terminé";
   }

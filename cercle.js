@@ -303,8 +303,9 @@ try {
   const dureeVideoChoisie = () => Number($("dureeVideo").value) || 10;
   async function reduireVideo(fichier, progres) {
     if (typeof MediaRecorder === "undefined") throw new Error("Ce téléphone ne sait pas préparer la vidéo.");
-    const v = document.createElement("video"); v.muted = false; v.playsInline = true; v.src = URL.createObjectURL(fichier);
-    await new Promise((ok, ko) => { v.onloadedmetadata = ok; v.onerror = () => ko(new Error("Vidéo illisible.")); });
+    const v = document.createElement("video"); v.muted = false; v.playsInline = true; v.preload = "auto"; v.setAttribute("playsinline", ""); v.style.cssText = "position:fixed;left:-9999px;width:2px;height:2px"; document.body.append(v); v.src = URL.createObjectURL(fichier);
+    try { await new Promise((ok, ko) => { v.onloadeddata = ok; v.onerror = () => ko(new Error("x")); setTimeout(() => ko(new Error("x")), 8000); v.load(); }); }
+    catch { v.remove(); throw new Error("Ce téléphone ne sait pas lire cette vidéo (format spécial). Utilise « 📹 Filmer ici »."); }
     const [LARG, VBITS, ABITS] = REGLAGES_VIDEO[dureeVideoChoisie()], L = LARG, H = Math.round(L * (v.videoHeight || 240) / (v.videoWidth || 320) / 2) * 2, cv = document.createElement("canvas"); cv.width = L; cv.height = H;
     const g = cv.getContext("2d"), flux = cv.captureStream(15);
     let ctxAudio = null;
@@ -320,16 +321,54 @@ try {
     const debut = Date.now();
     await new Promise((ok) => { const t = setInterval(() => { const s = (Date.now() - debut) / 1000; progres?.(Math.max(0, Math.ceil(duree - s))); if (s >= duree || v.ended) { clearInterval(t); ok(); } }, 250); });
     v.pause(); clearInterval(dessin); rec.state !== "inactive" && rec.stop(); await fini;
-    flux.getTracks().forEach((t) => t.stop()); ctxAudio?.close().catch(() => {}); URL.revokeObjectURL(v.src);
+    flux.getTracks().forEach((t) => t.stop()); ctxAudio?.close().catch(() => {}); URL.revokeObjectURL(v.src); v.remove();
     const blob = new Blob(morceaux, { type: "video/webm" });
     const url = await new Promise((ok, ko) => { const lec = new FileReader(); lec.onload = () => ok(lec.result); lec.onerror = ko; lec.readAsDataURL(blob); });
     if (url.length > 690000) throw new Error("Vidéo trop lourde même réduite. Choisis une vidéo plus courte ou une durée plus courte.");
     return url;
   }
   $("dureeVideo").onchange = () => { if ($("videoStatut").files[0]) $("videoStatut").onchange(); };
+  let videoPrete = "";
+  const enUrl = (blob) => new Promise((ok, ko) => { const lec = new FileReader(); lec.onload = () => ok(lec.result); lec.onerror = ko; lec.readAsDataURL(blob); });
+  function filmerIci() {
+    const fond = el("div"); fond.id = "filmerIci"; fond.style.cssText = "position:fixed;inset:0;background:#000;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px";
+    const apercu = el("video"); apercu.muted = true; apercu.autoplay = true; apercu.playsInline = true; apercu.setAttribute("playsinline", ""); apercu.style.cssText = "width:100%;max-width:420px;max-height:60vh;background:#222;border-radius:14px;object-fit:contain";
+    const compteur = el("div", "Prêt"); compteur.style.cssText = "color:#fff;font-size:20px";
+    const rang = el("div"); rang.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;justify-content:center";
+    let flux = null, rec = null, face = "user", morceaux = [], chrono = null, debut = 0;
+    const fermer = () => { clearInterval(chrono); try { rec?.state === "recording" && (rec.onstop = null, rec.stop()); } catch {} flux?.getTracks().forEach((t) => t.stop()); fond.remove(); };
+    const ouvrirCamera = async () => {
+      flux?.getTracks().forEach((t) => t.stop());
+      try { flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: face, width: { ideal: 480 } }, audio: true }); apercu.srcObject = flux; }
+      catch { compteur.textContent = "Caméra ou micro refusés. Autorise-les dans les réglages du téléphone."; }
+    };
+    const duree = dureeVideoChoisie(), [, VBITS, ABITS] = REGLAGES_VIDEO[duree];
+    const demarrer = bouton("⏺ Filmer", () => {
+      if (!flux) return;
+      const types = ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm"], type = types.find((t) => MediaRecorder.isTypeSupported(t));
+      if (!type) { compteur.textContent = "Ce téléphone ne sait pas filmer ici."; return; }
+      morceaux = []; rec = new MediaRecorder(flux, { mimeType: type, videoBitsPerSecond: VBITS, audioBitsPerSecond: ABITS });
+      rec.ondataavailable = (e) => e.data.size && morceaux.push(e.data);
+      rec.onstop = async () => {
+        clearInterval(chrono); compteur.textContent = "Préparation…";
+        const url = await enUrl(new Blob(morceaux, { type: "video/webm" }));
+        if (url.length > 690000) { compteur.textContent = "Trop lourd. Filme moins longtemps ou choisis 20 / 30 s."; demarrer.hidden = false; arreter.hidden = true; return; }
+        videoPrete = url; $("videoStatut").value = ""; $("infoVideo").textContent = "🎥 Vidéo filmée prête (" + Math.round((Date.now() - debut) / 1000) + " s). Appuie sur Publier.";
+        flux?.getTracks().forEach((t) => t.stop()); fond.remove();
+      };
+      rec.start(500); debut = Date.now(); demarrer.hidden = true; arreter.hidden = false; changer.hidden = true;
+      chrono = setInterval(() => { const s = Math.floor((Date.now() - debut) / 1000); compteur.textContent = "🔴 " + s + " / " + duree + " s"; if (s >= duree) arreter.click(); }, 250);
+    });
+    const arreter = bouton("⏹ Terminer", () => { clearInterval(chrono); if (rec?.state === "recording") rec.stop(); }); arreter.hidden = true;
+    const changer = bouton("🔄 Caméra", async () => { face = face === "user" ? "environment" : "user"; await ouvrirCamera(); }, "clair");
+    rang.append(demarrer, arreter, changer, bouton("Annuler", fermer, "clair"));
+    fond.append(apercu, compteur, rang); document.body.append(fond); ouvrirCamera();
+  }
+  $("filmerIci").onclick = filmerIci;
   $("boutonVideo").onclick = () => $("videoStatut").click();
+  $("imageStatut").onchange = () => { const f = $("imageStatut").files[0]; if (f) { $("videoStatut").value = ""; videoPrete = ""; $("infoVideo").textContent = "📷 Photo choisie : " + f.name.slice(0, 28); } };
   $("videoStatut").onchange = () => {
-    const f = $("videoStatut").files[0];
+    const f = $("videoStatut").files[0]; videoPrete = ""; if (f) $("imageStatut").value = "";
     if (!f) { $("infoVideo").textContent = ""; return; }
     if (f.size > 80 * 1024 * 1024) { $("videoStatut").value = ""; return etat("Cette vidéo est trop grosse (80 Mo max)."); }
     $("infoVideo").textContent = "🎥 " + f.name.slice(0, 24) + " : les " + dureeVideoChoisie() + " premières secondes seront publiées.";
@@ -338,14 +377,14 @@ try {
   $("publier").onsubmit = essayer(async (e) => {
     e.preventDefault();
     const texte = $("texteStatut").value.trim(), f = $("imageStatut").files[0], fv = $("videoStatut").files[0];
-    if (!texte && !f && !sonStatut && !fv) return etat("Écris, choisis une photo, une vidéo ou enregistre un vocal.");
+    if (!texte && !f && !sonStatut && !fv && !videoPrete) return etat("Écris, choisis une photo, une vidéo ou enregistre un vocal.");
     const envoi = $("envoiStatut");
     envoi.disabled = true;
     try {
       const image = f && !fv ? await reduire(f, 800) : "";
-      const video = fv ? await reduireVideo(fv, (s) => etat("Préparation de la vidéo… " + s + " s (ne quitte pas l'écran)")) : "";
+      const video = videoPrete || (fv ? await reduireVideo(fv, (s) => etat("Préparation de la vidéo… " + s + " s (ne quitte pas l'écran)")) : "");
       await F.addDoc(F.collection(db, "profils", moi, "statuts"), { texte, image, fond: fondChoisi, duree: Number($("dureeStatut").value) || 24, date: F.serverTimestamp(), ...(sonStatut ? { audio: sonStatut } : {}), ...(video ? { video } : {}) });
-      e.target.reset(); oublierSon(); $("infoVideo").textContent = ""; e.target.hidden = true; etat("Statut publié.");
+      e.target.reset(); oublierSon(); videoPrete = ""; $("infoVideo").textContent = ""; e.target.hidden = true; etat("Statut publié.");
     } finally { envoi.disabled = false; }
   });
 
@@ -374,7 +413,7 @@ try {
     });
     $("listeAmis").replaceChildren(el("h2", "Mes amis et demandes"), ...(lignes.length ? lignes : [el("p", "Partage ton code avec un proche.", "petit")]));
     const recues = relations.filter((r) => r.etat === "attente" && r.de !== moi).length;
-    document.querySelector('[data-page="amis"]').textContent = recues ? "Amis (" + recues + ")" : "Amis";
+    document.querySelector('[data-page="amis"] span').textContent = recues ? "Amis (" + recues + ")" : "Amis";
   }
   const bloquer = essayer(async (u) => {
     if (!confirm("Bloquer " + nom(u) + " ? Vous ne verrez plus vos statuts.")) return;

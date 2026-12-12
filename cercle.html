@@ -17,6 +17,13 @@
   input[type=checkbox] { width:22px; height:22px; margin:0 8px 0 0; vertical-align:middle; }
   button,.bouton { display:inline-block; min-height:44px; border:0; border-radius:24px; padding:10px 16px; background:#b4235a; color:#fff; font:600 15px system-ui,sans-serif; text-decoration:none; cursor:pointer; }
   .clair { background:#f6dde5; color:#5b1648; }
+  .composeur textarea { margin-top:0; resize:none; }
+  .outilsStatut { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+  .puce { box-sizing:border-box; height:52px; margin:0; display:flex; align-items:center; justify-content:center; min-height:52px; border-radius:16px; padding:8px 10px; background:#f6dde5; color:#5b1648; font:600 14px system-ui,sans-serif; cursor:pointer; text-align:center; border:0; }
+  .infoMedia { margin:8px 2px 0; min-height:0; } .infoMedia:empty { display:none; }
+  .optionsStatut { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; } .optionsStatut label { font-size:12px; opacity:.85; } .optionsStatut select { margin-top:4px; padding:10px; font-size:14px; }
+  .pleine { width:100%; margin-top:14px; min-height:50px; font-size:16px; }
+  [data-theme=sombre] .puce { background:#3a2431; color:#f7e9f0; }
   .rang { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; }
   .avatar { width:44px; height:44px; flex:none; border-radius:50%; background:#5b1648 center/cover; color:#fff; display:grid; place-items:center; font-weight:700; }
   .petit { font-size:13px; opacity:.75; }
@@ -106,6 +113,7 @@
   #barreEpingle { background:var(--doux,#f6dde5); border-bottom:1px solid var(--ligne,#0001); padding:4px 10px; } #barreEpingle .cite { display:block; width:100%; text-align:left; background:none; border:0; padding:6px 4px; color:inherit; min-height:0; } #barreEpingle b { display:block; font-size:12px; } #barreEpingle span { display:block; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 </style>
 <link rel="stylesheet" href="moderne.css">
+<link rel="stylesheet" href="design.css">
 </head>
 <body class="attente"><script>setTimeout(function(){document.body.classList.remove("attente");try{parent.postMessage("cerclePret",location.origin)}catch(e){}},8000)</script>
 <main>
@@ -123,17 +131,24 @@
   </form>
 
   <section id="statuts" hidden>
-    <form id="publier" class="carte" hidden>
+    <form id="publier" class="carte composeur" hidden>
       <textarea id="texteStatut" maxlength="300" rows="3" placeholder="Quoi de neuf ?" aria-label="Texte du statut"></textarea>
       <div id="fonds" class="rang"></div>
-      <input id="imageStatut" type="file" accept="image/*" aria-label="Photo du statut">
+      <input id="imageStatut" type="file" accept="image/*" hidden aria-label="Photo du statut">
       <input id="videoStatut" type="file" accept="video/*" hidden aria-label="Vidéo du statut">
-      <div class="rang"><button type="button" class="clair" id="vocalStatut">🎤 Enregistrer un vocal</button><button type="button" class="clair" id="boutonVideo">🎥 Vidéo (10 s)</button></div>
-      <label class="petit">Durée de la vidéo : <select id="dureeVideo" aria-label="Durée de la vidéo"><option value="10">10 s (meilleure qualité)</option><option value="20">20 s (qualité réduite)</option><option value="30">30 s (basse qualité)</option></select></label>
-      <p class="petit" id="infoVideo"></p>
-      <div class="rang"><button id="envoiStatut">Publier</button></div>
-      <label class="petit">Visible pendant <select id="dureeStatut" aria-label="Durée du statut"><option value="6">6 heures</option><option value="24" selected>24 heures</option><option value="72">3 jours</option><option value="168">7 jours</option></select></label>
+      <div class="outilsStatut">
+        <label class="puce" for="imageStatut" role="button">📷 Photo</label>
+        <button type="button" class="puce" id="vocalStatut">🎤 Vocal</button>
+        <button type="button" class="puce" id="filmerIci">📹 Filmer</button>
+        <button type="button" class="puce" id="boutonVideo">🖼️ Vidéo galerie</button>
+      </div>
+      <p class="petit infoMedia" id="infoVideo"></p>
       <audio id="ecouteStatut" controls hidden></audio>
+      <div class="optionsStatut">
+        <label>Visible pendant<select id="dureeStatut" aria-label="Durée du statut"><option value="6">6 heures</option><option value="24" selected>24 heures</option><option value="72">3 jours</option><option value="168">7 jours</option></select></label>
+        <label>Durée vidéo<select id="dureeVideo" aria-label="Durée de la vidéo"><option value="10">10 s · nette</option><option value="20">20 s · réduite</option><option value="30">30 s · basse</option></select></label>
+      </div>
+      <button id="envoiStatut" class="pleine">Publier</button>
     </form>
     <div id="fil"></div>
   </section>
@@ -173,11 +188,11 @@
   </section>
 </main>
 <nav id="menu" hidden>
-  <button type="button" data-page="statuts">Statuts</button>
-  <button type="button" data-page="amis">Amis</button>
-  <button type="button" data-page="groupes">Groupes</button>
-  <button type="button" data-page="musique">Musique</button>
-  <button type="button" data-page="moi">Moi</button>
+  <button type="button" data-page="statuts"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.2"/></svg><span>Statuts</span></button>
+  <button type="button" data-page="amis"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 5.2a3.2 3.2 0 0 1 0 5.8M18.5 14.8c1.8.7 2.8 2.3 3 4.7"/></svg><span>Amis</span></button>
+  <button type="button" data-page="groupes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="3.2"/><circle cx="5.5" cy="10.5" r="2.4"/><circle cx="18.5" cy="10.5" r="2.4"/><path d="M6.5 20c.4-3.3 2.6-5 5.5-5s5.1 1.7 5.5 5"/></svg><span>Groupes</span></button>
+  <button type="button" data-page="musique"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg><span>Musique</span></button>
+  <button type="button" data-page="moi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"/></svg><span>Moi</span></button>
 </nav>
 <div id="salle" hidden>
   <div class="entete"><button type="button" class="clair" id="sortir" aria-label="Retour">←</button><span id="avatarSalle"></span><b id="titreSalle"></b><small id="etatSalle" style="color:#1f9d55"></small><span id="outilsSalle"></span></div>
