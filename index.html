@@ -3137,16 +3137,17 @@ try {
       if (p.orange) ajouter(payer, "p", "Orange Money : " + p.orange);
       if (p.moov) ajouter(payer, "p", "Moov Money : " + p.moov);
       ajouter(payer, "p", "1. Envoie 1 000 FCFA à l'un de ces numéros.");
-      ajouter(payer, "p", "2. Envoie au responsable ton code d'abonné et la référence de la transaction" + (p.contact ? " : " + p.contact : "."));
-      ajouter(payer, "p", "3. Il active ton abonnement après vérification (ce n'est pas instantané).");
+      ajouter(payer, "p", "2. Colle le SMS de confirmation dans la carte « J'ai payé » juste en dessous" + (p.contact ? " (ou contacte le responsable : " + p.contact + ")." : "."));
+      ajouter(payer, "p", "3. Il vérifie ton paiement et active ton abonnement (ce n'est pas instantané).");
     } else ajouter(payer, "p", "Les numéros de paiement ne sont pas encore indiqués. Contacte la personne qui t'a invité.");
-    ajouter(payer, "p", "👫 Tarif couple : 1 500 FCFA pour vous deux (30 jours) au lieu de 2 000. Envoie le code de chacun avec ton paiement.");
+    ajouter(payer, "p", "👫 Tarif couple : 1 500 FCFA pour vous deux (30 jours) au lieu de 2 000. Mets le code de ton/ta partenaire dans la carte « J'ai payé ».");
     if (p?.offres) ajouter(payer, "p", "💡 Offres : " + p.offres);
     ajouter(payer, "p", "Mon code d'abonné :");
     ajouter(payer, "p", moi.uid, "code");
     const copier = action(payer, "Copier mon code", () => navigator.clipboard.writeText(moi.uid).then(() => copier.textContent = "Code copié ✓").catch(() => copier.textContent = "Reste appuyé sur le code pour le copier"));
     if (code) action(payer, "Envoyer mon code dans le chat", () => { window.envoyer("Mon code d'abonné Entre Nous : " + moi.uid); afficher("chat"); }, "large clair");
 
+    blocJaiPaye(s, moi, ajouter, action);
     const offrir = ajouter(s, "div", undefined, "carte");
     ajouter(offrir, "h2", "🎁 Offrir un abonnement");
     ajouter(offrir, "p", "Demande à la personne son code d'abonné, paie 1 000 FCFA, puis envoie au responsable SON code avec ta référence de transaction.");
@@ -3169,6 +3170,62 @@ try {
     }, "large clair");
     blocParrain(s, moi);
     ajouter(s, "p", "Pas de renouvellement automatique. En cas d'erreur de paiement ou pour une demande de remboursement, contacte le responsable.", "petit");
+  }
+  // ===== J'ai payé : preuve de paiement (SMS de confirmation) =====
+  function lireSms(texte) {
+    const t = String(texte || "");
+    let montant = 0, ref = "";
+    const m = t.match(/(\d[\d\s.,]{2,9})\s*(?:FCFA|F\s?CFA|XOF|CFA|F(?![A-Za-z]))/i);
+    if (m) { let n = m[1].trim().replace(/[.,]\d{2}$/, ""); n = Number(n.replace(/\D/g, "")); if (n >= 100 && n <= 1000000) montant = n; }
+    const r = t.match(/(?:id\s*(?:de\s*)?(?:la\s*)?(?:transaction|trans|trx|txn)?|r[ée]f(?:[ée]rence)?|transaction(?:\s*(?:id|n°|no))?|txn\s*id|trx\s*id)\s*[:=.\-#]?\s*([A-Za-z0-9][A-Za-z0-9.\-_]{3,40})/i);
+    if (r) ref = r[1].toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 40);
+    return { montant, ref };
+  }
+  function blocJaiPaye(s, moi, ajouter, action) {
+    const c = ajouter(s, "div", undefined, "carte");
+    ajouter(c, "h2", "✅ J'ai payé : envoyer ma preuve");
+    const etat = ajouter(c, "p", "", "petit");
+    const ancienne = localStorage.getItem("demandePaiement");
+    const voirEtat = async (ref) => {
+      try {
+        const d = await F.getDoc(F.doc(db, "demandesPaiement", ref));
+        if (!d.exists()) return;
+        const e = d.data().etat;
+        etat.textContent = e === "fait" ? "✅ Ta dernière preuve (réf. " + ref + ") a été validée. Merci !" : e === "refuse" ? "❌ Ta dernière preuve (réf. " + ref + ") n'a pas pu être validée. Contacte le responsable." : "⏳ Ta preuve (réf. " + ref + ") est reçue. Le responsable la vérifie, ton abonnement s'activera ensuite.";
+      } catch {}
+    };
+    if (ancienne) voirEtat(ancienne);
+    ajouter(c, "p", "Après avoir payé en Orange Money ou Moov, colle ici le SMS de confirmation que tu as reçu. Le responsable active ton abonnement plus vite.", "petit");
+    const op = ajouter(c, "select"); op.setAttribute("aria-label", "Opérateur");
+    op.append(new Option("🟠 Orange Money", "orange"), new Option("🔵 Moov Money", "moov"));
+    const sms = ajouter(c, "textarea"); sms.rows = 4; sms.maxLength = 600; sms.placeholder = "Colle ici le SMS de confirmation…"; sms.setAttribute("aria-label", "SMS de confirmation");
+    const lu = ajouter(c, "p", "", "petit");
+    const montant = ajouter(c, "input"); montant.type = "number"; montant.inputMode = "numeric"; montant.placeholder = "Montant payé (FCFA)"; montant.setAttribute("aria-label", "Montant payé");
+    const ref = ajouter(c, "input"); ref.placeholder = "Référence de la transaction"; ref.autocapitalize = "characters"; ref.maxLength = 40; ref.setAttribute("aria-label", "Référence de la transaction");
+    const part = ajouter(c, "input"); part.placeholder = "Code de ton/ta partenaire (tarif couple, facultatif)"; part.maxLength = 128; part.setAttribute("aria-label", "Code du partenaire");
+    sms.oninput = () => {
+      const r = lireSms(sms.value);
+      if (r.montant) montant.value = r.montant;
+      if (r.ref) ref.value = r.ref;
+      lu.textContent = r.montant && r.ref ? "✅ J'ai lu : " + r.montant + " FCFA · référence " + r.ref : sms.value.trim() ? "Je n'ai pas tout compris : complète les deux cases ci-dessous." : "";
+    };
+    const info = ajouter(c, "p", "", "petit");
+    action(c, "Envoyer ma preuve de paiement", async () => {
+      const r = ref.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 40), m = Math.round(Number(montant.value));
+      if (r.length < 4) return info.textContent = "Écris la référence de la transaction (4 caractères au moins).";
+      if (!(m >= 500)) return info.textContent = "Écris le montant que tu as payé.";
+      const p2 = part.value.trim().replace(/[^A-Za-z0-9_-]/g, "");
+      if (p2 && p2 === moi.uid) return info.textContent = "Le code du partenaire doit être différent du tien.";
+      info.textContent = "Envoi…";
+      try {
+        await F.setDoc(F.doc(db, "demandesPaiement", r), { uid: moi.uid, operateur: op.value, montant: m, sms: sms.value.trim().slice(0, 600), partenaire: p2, date: F.serverTimestamp(), etat: "attente" });
+        localStorage.setItem("demandePaiement", r);
+        info.textContent = "✅ Preuve envoyée ! Le responsable la vérifie, puis active ton abonnement.";
+        sms.value = montant.value = ref.value = part.value = ""; lu.textContent = ""; voirEtat(r);
+      } catch (e) {
+        info.textContent = e.code === "permission-denied" ? "Cette référence a déjà été envoyée, ou elle n'est pas valide. Vérifie-la." : "Ça n'a pas marché : " + (e.code || e.message);
+      }
+    });
   }
   window.dessinerAbo = blocAbo;
 

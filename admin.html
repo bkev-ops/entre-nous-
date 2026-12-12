@@ -48,6 +48,12 @@ button.clair{background:#f4dbe4;color:#5b1648}
 <button type="button" id="retirer" class="clair">Retirer l'abonnement</button>
 <p id="resultat" role="status"></p>
 </form>
+<div class="carte" id="demandes">
+<h2>Paiements à vérifier</h2>
+<p class="petit">Les abonnés collent ici le SMS de leur paiement. Compare avec le SMS que tu as reçu sur ton téléphone, puis active en un clic.</p>
+<button type="button" id="actualiserDemandes" class="clair">Actualiser</button>
+<div id="listeDemandes"></div>
+</div>
 <div class="carte" id="abonnes">
 <h2>Mes abonnés</h2>
 <button type="button" id="actualiser" class="clair">Actualiser la liste</button>
@@ -140,7 +146,7 @@ try {
     }
     $("etat").textContent = "Connecté en administrateur : " + moi.email;
     $("panneau").hidden = false;
-    chargerListes(); chargerPromos();
+    chargerListes(); chargerPromos(); chargerDemandes();
     const c = await F.getDoc(F.doc(db, "config", "paiement"));
     if (c.exists()) ["orange", "moov", "contact", "offres"].forEach((n) => $(n).value = c.data()[n] || "");
     const r = await F.getDoc(F.doc(db, "config", "relais")).catch(echec("resultatRelais"));
@@ -192,6 +198,53 @@ try {
       t.set(refAbo(u), { fin: F.Timestamp.fromDate(new Date(depart + jours * 86400000)), ...(a.exists() && a.data().nom ? { nom: a.data().nom } : nom ? { nom } : {}) });
     });
   };
+  // ===== Paiements à vérifier (envoyés par les abonnés) =====
+  async function chargerDemandes() {
+    $("listeDemandes").textContent = "Chargement…";
+    try {
+      const r = await F.getDocs(F.collection(db, "demandesPaiement"));
+      const att = r.docs.filter((d) => d.data().etat === "attente").sort((a, b) => (a.data().date?.toMillis?.() || 0) - (b.data().date?.toMillis?.() || 0));
+      if (!att.length) return $("listeDemandes").textContent = "Aucun paiement en attente ✅";
+      const items = [];
+      for (const d of att) {
+        const x = d.data(), ref = d.id, par = x.partenaire || "";
+        const mois = Math.max(1, Math.floor(x.montant / (par ? 1500 : 1000)));
+        const deja = (await F.getDoc(F.doc(db, "paiements", ref))).exists();
+        const nom = (await F.getDoc(refAbo(x.uid)).catch(() => null))?.data?.()?.nom || "";
+        const prix = mois * (par ? 1500 : 1000);
+        const alerte = deja ? "⚠️ RÉFÉRENCE DÉJÀ UTILISÉE : ne pas activer. " : x.montant !== prix ? "⚠️ Le montant (" + x.montant + ") ne correspond pas exactement à " + prix + " FCFA. " : "";
+        const quandD = x.date?.toDate ? x.date.toDate().toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+        const txt = (x.operateur === "orange" ? "🟠 Orange" : "🔵 Moov") + " · " + x.montant + " FCFA · réf. " + ref + " · " + quandD + "\nAbonné : " + (nom ? nom + " · " : "") + x.uid + (par ? "\nPartenaire (tarif couple) : " + par : "") + "\n" + alerte + "→ " + mois * 30 + " jours" + (par ? " pour les DEUX" : "");
+        const det = document.createElement("details"); const sm = document.createElement("summary"); sm.textContent = "Voir le SMS collé"; const pre = document.createElement("pre"); pre.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px"; pre.textContent = x.sms || "(vide)"; det.append(sm, pre);
+        const l = ligne(txt, det);
+        l.firstChild.style.whiteSpace = "pre-line";
+        if (!deja) l.append(bouton("✅ J'ai reçu : activer " + mois * 30 + " jours", async (b) => {
+          if (!confirm("As-tu bien reçu " + x.montant + " FCFA avec la référence " + ref + " sur ton téléphone ?")) return;
+          b.disabled = true;
+          try {
+            const fin = await F.runTransaction(db, async (t) => {
+              const paiement = F.doc(db, "paiements", ref);
+              if ((await t.get(paiement)).exists()) return null;
+              const a1 = await t.get(refAbo(x.uid)), a2 = par ? await t.get(refAbo(par)) : null;
+              const finDe = (a) => a?.exists() ? a.data().fin.toDate().getTime() : 0;
+              const nouvelle = new Date(Math.max(Date.now(), finDe(a1), finDe(a2)) + mois * 30 * 86400000);
+              t.set(paiement, { uid: x.uid, mois, date: F.serverTimestamp() });
+              if (par) t.set(refAbo(par), { fin: F.Timestamp.fromDate(nouvelle), ...(a2.exists() && a2.data().nom ? { nom: a2.data().nom } : {}) });
+              t.set(refAbo(x.uid), { fin: F.Timestamp.fromDate(nouvelle), ...(a1.exists() && a1.data().nom ? { nom: a1.data().nom } : {}) });
+              t.update(F.doc(db, "demandesPaiement", ref), { etat: "fait" });
+              return nouvelle;
+            });
+            if (!fin) { b.disabled = false; return alert("Cette référence a déjà été utilisée."); }
+            alert("✅ Activé jusqu'au " + quand(fin)); chargerDemandes(); chargerListes();
+          } catch (e) { b.disabled = false; alert("Ça n'a pas marché : " + (e.code || e.message)); }
+        }));
+        l.append(bouton("❌ Refuser", async () => { if (confirm("Refuser cette preuve ?")) { await F.updateDoc(F.doc(db, "demandesPaiement", ref), { etat: "refuse" }).catch((e) => alert(e.code || e.message)); chargerDemandes(); } }));
+        items.push(l);
+      }
+      lignes("listeDemandes", items);
+    } catch (e) { $("listeDemandes").textContent = "Impossible de charger : " + (e.code || e.message) + " (publie les nouvelles règles Firestore)"; }
+  }
+  $("actualiserDemandes").onclick = chargerDemandes;
   async function chargerListes() {
     try {
       const r = await F.getDocs(F.collection(db, "abonnements"));
