@@ -76,3 +76,12 @@ nav svg, #menu svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke
 #menu button.actif, #menu button[aria-current=true] { color: var(--a); font-weight: 700; background: none; }
 #retourCouple { min-height: 36px; padding: 0 14px; font-size: 14px; }
 #fil > .tuile.ajout, #fil button.tuile.ajout { grid-column: 1 / -1; flex: 1 1 100%; }
+
+/* ===== Cercle : discussion — en-tête compact, outils sur UNE ligne défilante ===== */
+#salle .entete { flex-wrap: wrap; gap: 6px 8px; padding: 8px 10px 6px; }
+#salle .entete #sortir { width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 12px; font-size: 20px; }
+#salle .entete #titreSalle { font-size: 17px; padding: 4px 0; }
+#outilsSalle { flex: 1 0 100%; display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px 0 2px; margin: 0 -2px; mask-image: linear-gradient(90deg, #000 92%, transparent); }
+#outilsSalle::-webkit-scrollbar { display: none; }
+#outilsSalle button { flex: 0 0 auto; width: auto; min-height: 0; margin: 0; padding: 6px 12px; font-size: 13px; font-weight: 600; line-height: 1.2; white-space: nowrap; border-radius: 999px; background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.18); box-shadow: none; }
+#outilsSalle button:active { background: rgba(255,255,255,.28); }
