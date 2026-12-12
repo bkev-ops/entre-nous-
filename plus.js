@@ -140,7 +140,7 @@ window.initialiserPlus = (D) => {
 
   // ===== Petit tour au premier lancement =====
   try {
-    const dejaUtilise = Object.keys(localStorage).some((k) => k.includes("couple_")) || localStorage.getItem("tourVu");
+    const dejaUtilise = Object.keys(localStorage).some((k) => k.includes("couple_")) || localStorage.getItem("tourVu") || localStorage.getItem("codeInvitation");
     if (!dejaUtilise) {
       const pages = [
         ["💞", "Bienvenue dans Entre Nous", "Un espace privé, rien que pour vous deux : chat, appels, jeux, souvenirs."],

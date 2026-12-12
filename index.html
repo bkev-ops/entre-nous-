@@ -1376,7 +1376,11 @@ if (profil) {
     else if (localStorage.getItem("chatOuvert") === "1" && localStorage.getItem("ouvrirDirect") !== "0") afficher("chat");
   } catch {}
   if (localStorage.getItem("cercleOuvert") === "1") setTimeout(() => window.ouvrirCercle(), 0);
-} else afficher("profil");
+} else {
+  // Venue par un lien d'invitation : on ouvre directement la page de connexion / création de compte
+  let inv = null; try { inv = localStorage.getItem("codeInvitation"); } catch {}
+  afficher(inv ? "chat" : "profil");
+}
 memoriserPage = true;
 new MutationObserver(() => { if (!$("conversation").hidden) try { localStorage.setItem("chatOuvert", "1"); } catch {} }).observe($("conversation"), { attributes: true, attributeFilter: ["hidden"] });
 </script>
