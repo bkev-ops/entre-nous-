@@ -14,6 +14,9 @@
   const pionSvg = (c, f) => "url(\"data:image/svg+xml," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 30'><ellipse cx='12' cy='26' rx='9.5' ry='3.6' fill='${f}'/><path d='M12 10C8 13 7 19 4.5 24.5h15C17 19 16 13 12 10z' fill='${c}' stroke='${f}' stroke-width='1.2'/><circle cx='12' cy='7' r='5.2' fill='${c}' stroke='${f}' stroke-width='1.2'/><ellipse cx='10.2' cy='5.4' rx='1.8' ry='1.3' fill='#fff' opacity='.6'/></svg>`) + "\")";
   const NOMS = ["Rouge", "Vert", "Jaune", "Bleu"], ROND = ["🔴", "🟢", "🟡", "🔵"], DES = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 
+  const POINTS = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+  const faceDe = (n) => { const f = document.createElement("span"); f.className = "face"; if (!n) { f.classList.add("vide"); f.textContent = "?"; return f; } for (let q = 0; q < 9; q++) { const p = document.createElement("i"); if (POINTS[n].includes(q)) p.className = "pt"; f.append(p); } return f; };
+  const REACTIONS = ["😂", "🤡", "😭", "😡", "😱", "🔥", "👏", "🎉", "❤️", "😎", "GG 🏆", "Bien joué !", "Aïe ! 💥", "Trop facile 😏", "Pas de chance 😅", "Reviens ! 🙏"];
   const vide = () => [0, 1, 2, 3].map(() => [-1, -1, -1, -1]);
   const neuf = (mode) => ({ mode, etat: mode === "couple" ? "jeu" : "salon", j: ["", "", "", ""], act: mode === "couple" ? [0, 2] : [], p: vide(), t: mode === "couple" ? 0 : -1, d: 0, dd: [0, 0, 0, 0], msg: "", gagne: -1, n: 0 });
   const suivant = (e, s) => e.act[(e.act.indexOf(s) + 1) % e.act.length];
@@ -33,6 +36,7 @@
   function jouer(e, moi, action, arg, de) {
     const s = JSON.parse(JSON.stringify(e)), mon = s.j.indexOf(moi), groupe = s.mode === "groupe";
     if (action === "rejoindre") { if (!groupe || s.etat !== "salon" || mon >= 0 || !(arg >= 0 && arg < 4) || s.j[arg]) return null; s.j[arg] = moi; return s; }
+    if (action === "reagir") { if (mon < 0 || !(arg >= 0 && arg < REACTIONS.length)) return null; s.re = { s: mon, e: arg, n: ((e.re && e.re.n) || 0) + 1, t: Date.now() }; return s; }
     if (action === "quitter") {
       if (!groupe || mon < 0) return null;
       s.j[mon] = "";
@@ -80,7 +84,7 @@
 
   const css = document.createElement("style");
   css.textContent = `
-  .ludoZone { max-width:520px; margin:0 auto; padding:10px 8px 12px; border-radius:18px; background:radial-gradient(circle at 50% 30%, #1e4fa8, #0b2563 70%); box-shadow:inset 0 0 0 2px #ffffff14; }
+  .ludoZone { max-width:520px; margin:0 auto; padding:12px 8px 14px; border-radius:18px; background:repeating-linear-gradient(45deg, #ffffff0d 0 2px, transparent 2px 34px), repeating-linear-gradient(-45deg, #ffffff0d 0 2px, transparent 2px 34px), linear-gradient(160deg, #1f6bff, #1236b8 55%, #0b2a8f); box-shadow:inset 0 0 0 2px #ffffff22; }
   .ludoSieges { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0; }
   .ludoSiege { min-width:0; display:flex; align-items:center; gap:0; padding:0; border-radius:14px; background:none; color:#fff; border:3px solid transparent; min-height:64px; position:relative; }
   .ludoSiege { width:max-content; max-width:100%; justify-self:start; }
@@ -92,23 +96,36 @@
   .ludoSiege .avatar b { width:100%; height:100%; border-radius:7px; background:var(--c); display:flex; align-items:center; justify-content:center; }
   .ludoSiege .nom { display:none; }
   .nomBase { position:absolute; z-index:4; width:40%; text-align:center; font:800 14px/1 system-ui,sans-serif; color:#fff; text-shadow:0 1px 2px #000a, 0 0 3px #000a; pointer-events:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .ludoSiege .de { width:56px; height:56px; margin:0 -8px; border-radius:14px; background:#3d3d44; color:#ccc; box-shadow:inset 0 0 0 4px #1c2b52, 0 0 0 3px #5b2f8a; display:flex; align-items:center; justify-content:center; font-size:34px; line-height:1; flex:none; border:0; padding:0; min-height:0; }
-  .ludoSiege .de.pret { background:#fff; color:#222; outline:3px solid #ffd43b; cursor:pointer; animation:ludoPulse .8s infinite; }
+  .ludoSiege .de { width:56px; height:56px; margin:0 -8px; border-radius:14px; background:#26356f; color:#ccc; box-shadow:0 0 0 3px #8a5be0, 0 4px 8px #0006; display:flex; align-items:center; justify-content:center; font-size:34px; line-height:1; flex:none; border:0; padding:0; min-height:0; }
+  .ludoSiege .de.pret { background:#ffd43b; color:#222; cursor:pointer; animation:ludoPulse .8s infinite; }
   .ludoSiege .de.roule { animation:ludoRoule .5s; }
   @keyframes ludoRoule { 0% { transform:rotate(0) scale(.5); } 60% { transform:rotate(360deg) scale(1.25); } 100% { transform:rotate(360deg) scale(1); } }
   .ludoSiege .prendre { min-height:34px; padding:0 10px; font-size:12px; border-radius:12px; background:var(--c); color:#fff; flex:none; }
-  .ludo { position:relative; display:grid; grid-template-columns:repeat(15,1fr); aspect-ratio:1; background:#fff; border:2px solid #0a1d4d; border-radius:2px; overflow:hidden; }
-  .ludo .c { position:relative; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; align-content:center; box-shadow:inset 0 0 0 .5px #b9bccb; font-size:9px; line-height:1; }
+  .ludo { position:relative; display:grid; grid-template-columns:repeat(15,minmax(0,1fr)); grid-template-rows:repeat(15,minmax(0,1fr)); box-shadow:0 6px 18px #0007; aspect-ratio:1; background:#fff; border:2px solid #0a1d4d; border-radius:2px; overflow:hidden; }
+  .ludo .c { min-width:0; min-height:0; overflow:hidden; position:relative; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; align-content:center; box-shadow:inset 0 0 0 .5px #b9bccb; font-size:9px; line-height:1; }
   .ludo .c.nu { box-shadow:none; }
-  .ludo .c.etoile { background:#c3cde6; }
-  .ludo .c.etoile::before { content:"★"; position:absolute; font-size:14px; color:#4f78d6; }
-  .ludo .c.siege::after { content:""; position:absolute; width:86%; height:86%; border-radius:50%; background:var(--f); }
+  .ludo .c.etoile { background:#fff !important; }
+  .ludo .c.etoile::before { content:"★"; position:absolute; font-size:15px; color:#8d96ad; opacity:.85; }
+  .ludo .c.siege::after { content:""; position:absolute; width:78%; aspect-ratio:1; border-radius:50%; background:var(--f); box-shadow:inset 0 2px 3px #0004, 0 0 0 2px #fff; }
   .ludo .centre { position:absolute; left:40%; top:40%; width:20%; height:20%; background:conic-gradient(from -45deg, ${COULEURS[1]} 0 25%, ${COULEURS[2]} 25% 50%, ${COULEURS[3]} 50% 75%, ${COULEURS[0]} 75% 100%); clip-path:none; pointer-events:none; }
   .ludo .c.off { filter:grayscale(1) opacity(.45); }
   .ludo .pion { position:relative; z-index:2; width:86%; height:100%; flex:none; border:0; border-radius:0; background:var(--img) center/contain no-repeat; filter:drop-shadow(0 2px 1px #0006); padding:0; min-height:0; font:800 8px system-ui,sans-serif; color:#fff; text-shadow:0 1px 1px #000; display:flex; align-items:flex-end; justify-content:center; padding-bottom:22%; cursor:default; }
   .ludo .c.plusieurs .pion { width:48%; height:50%; font-size:0; }
   .ludo .pion.bouge { cursor:pointer; animation:ludoPulse .8s infinite; filter:drop-shadow(0 0 3px #fff) drop-shadow(0 0 5px #ffd43b); z-index:3; }
   @keyframes ludoPulse { 50% { transform:scale(1.18); } }
+  .ludoSiege .de { padding:4px; opacity:.75; }
+  .ludoSiege .de.pret, .ludoSiege .actif .de { opacity:1; }
+  .de .face { display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr); width:100%; height:100%; padding:10px; box-sizing:border-box; border-radius:12px; background:linear-gradient(#fff,#dfe3ee); box-shadow:inset 0 -3px 0 #b8c0d4; }
+  .de .face i.pt { background:#c1121f; border-radius:50%; width:78%; height:78%; place-self:center; box-shadow:inset 0 1px 2px #0005; }
+  .de .face.vide { display:flex; align-items:center; justify-content:center; font:800 22px system-ui; color:#667; }
+  .ludoReac { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; padding:4px 2px 8px; margin-top:8px; }
+  .ludoReac::-webkit-scrollbar { display:none; }
+  .ludoReac button { flex:none; min-height:0; min-width:44px; height:44px; padding:0 12px; border-radius:999px; background:#ffffff26; color:#fff; border:1px solid #ffffff33; font-size:22px; font-weight:700; box-shadow:none; }
+  .ludoReac button.txt { font-size:14px; }
+  .ludoReac button:active { background:#ffffff55; transform:scale(.94); }
+  .ludoSiege .bulleReac { position:absolute; top:100%; left:50%; z-index:6; transform:translateX(-50%); margin-top:-6px; background:#fff; color:#222; border-radius:18px; padding:8px 14px; font:700 30px/1 system-ui,sans-serif; white-space:nowrap; box-shadow:0 6px 18px #0006; animation:ludoReac 3.2s forwards; pointer-events:none; }
+  .ludoSiege .bulleReac.txt { font-size:16px; }
+  @keyframes ludoReac { 0% { transform:translateX(-50%) scale(.3); opacity:0; } 10% { transform:translateX(-50%) scale(1.25); opacity:1; } 18% { transform:translateX(-50%) scale(1); } 85% { opacity:1; } 100% { transform:translateX(-50%) translateY(-18px); opacity:0; } }
   .ludoBas { margin-top:8px; text-align:center; }
   .ludoBas .info { color:#222; background:#fff; border-radius:14px; padding:10px 12px; margin:0 0 8px; font-size:14px; }
   [data-theme=sombre] .ludoBas .info { background:#251a21; }
@@ -152,7 +169,10 @@
       const labels = [0, 1, 2, 3].map((i) => { const l = document.createElement("div"); l.className = "nomBase"; const [y0, x0] = ZONE[i]; l.style.left = ((x0 + 1.5) / 15 * 100) + "%"; l.style.top = (i <= 1 ? (y0 + 0.1) / 15 * 100 : (y0 + 5.15) / 15 * 100) + "%"; plateau.append(l); return l; });
       const infoBas = document.createElement("p"); infoBas.className = "info"; infoBas.setAttribute("role", "status");
       const choix = document.createElement("div"), actions = document.createElement("div"); choix.className = "ludoChoix"; actions.className = "ludoActions";
-      pied.append(infoBas, choix, actions);
+      const reac = document.createElement("div"); reac.className = "ludoReac"; reac.setAttribute("aria-label", "Réactions"); reac.hidden = true;
+      REACTIONS.forEach((r, n) => { const b = document.createElement("button"); b.type = "button"; b.textContent = r; b.setAttribute("aria-label", "Réagir : " + r); if (r.length > 3) b.className = "txt"; b.onclick = () => agir("reagir", n).catch(signaler); reac.append(b); });
+      pied.append(infoBas, choix, actions, reac);
+      let derniereReac = -1;
       // Disposition : rouge/vert en haut, bleu/jaune en bas (comme sur un vrai plateau)
       zone.append(haut, plateau, bas, pied);
       const panneaux = [0, 1, 3, 2].map((i) => { const d = document.createElement("div"); d.className = "ludoSiege" + (i === 1 || i === 2 ? " droite" : ""); return d; });
@@ -192,9 +212,9 @@
             faire(enJeu ? "remplacer" : "rejoindre", i);
           }, "prendre"));
           else {
-            const de = document.createElement("button"); de.type = "button"; de.className = "de"; de.textContent = DES[e.dd[i]] || "🎲"; de.setAttribute("aria-label", "Dé " + NOMS[i]);
+            const de = document.createElement("button"); de.type = "button"; de.className = "de"; de.append(faceDe(e.dd[i])); de.setAttribute("aria-label", "Dé " + NOMS[i]);
             if (e.n !== derniereN && derniereN !== -1 && e.dd[i] && e.msgDe === undefined) de.classList.add("roule");
-            if (actif && monTour && !e.d && i === idx) { de.classList.add("pret"); de.textContent = "🎲"; de.onclick = () => faire("lancer"); }
+            if (actif && monTour && !e.d && i === idx) { de.classList.add("pret"); de.replaceChildren(faceDe(0)); de.onclick = () => faire("lancer"); }
             p.append(de);
           }
         });
@@ -216,6 +236,16 @@
         });
         Object.values(cellules).forEach((c) => { if (c.querySelectorAll(".pion").length > 1) c.classList.add("plusieurs"); });
         derniereN = e.n;
+        reac.hidden = mon < 0;
+        const premiere = derniereReac === -1; if (premiere) derniereReac = (e.re && e.re.n) || 0;
+        if (e.re && e.re.n !== derniereReac) {
+          if (Date.now() - e.re.t < 8000 && REACTIONS[e.re.e]) {
+            const cible = panneau(e.re.s), t = REACTIONS[e.re.e], bu = document.createElement("div");
+            bu.className = "bulleReac" + (t.length > 3 ? " txt" : ""); bu.textContent = t; cible.append(bu); setTimeout(() => bu.remove(), 3300);
+            try { if (e.re.s !== mon) navigator.vibrate?.(60); } catch {}
+          }
+          derniereReac = e.re.n;
+        }
         // Message
         let texte;
         if (groupe && e.etat === "salon") texte = e.j.some(Boolean) ? "Salon : " + e.j.filter(Boolean).length + " joueur(s) assis. Il en faut au moins 2 pour commencer." : "Personne n'est assis. Touche « S'asseoir » sur ta couleur pour lancer une partie.";
