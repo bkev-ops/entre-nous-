@@ -108,7 +108,7 @@
   .ludo .c.etoile::before { content:"★"; position:absolute; font-size:15px; color:#8d96ad; opacity:.85; }
   .ludo .c.siege::after { content:""; position:absolute; width:78%; aspect-ratio:1; border-radius:50%; background:var(--f); box-shadow:inset 0 2px 3px #0004, 0 0 0 2px #fff; }
   .ludo .centre { position:absolute; left:40%; top:40%; width:20%; height:20%; background:conic-gradient(from -45deg, ${COULEURS[1]} 0 25%, ${COULEURS[2]} 25% 50%, ${COULEURS[3]} 50% 75%, ${COULEURS[0]} 75% 100%); clip-path:none; pointer-events:none; }
-  .ludo .c.off { filter:grayscale(1) opacity(.45); }
+  .ludo .c.off { filter:none; }
   .ludo .pion { position:relative; z-index:2; width:86%; height:100%; flex:none; border:0; border-radius:0; background:var(--img) center/contain no-repeat; filter:drop-shadow(0 2px 1px #0006); padding:0; min-height:0; font:800 8px system-ui,sans-serif; color:#fff; text-shadow:0 1px 1px #000; display:flex; align-items:flex-end; justify-content:center; padding-bottom:22%; cursor:default; }
   .ludo .c.plusieurs .pion { width:48%; height:50%; font-size:0; }
   .ludo .pion.bouge { cursor:pointer; animation:ludoPulse .8s infinite; filter:drop-shadow(0 0 3px #fff) drop-shadow(0 0 5px #ffd43b); z-index:3; }
@@ -251,16 +251,15 @@
         if (groupe && e.etat === "salon") texte = e.j.some(Boolean) ? "Salon : " + e.j.filter(Boolean).length + " joueur(s) assis. Il en faut au moins 2 pour commencer." : "Personne n'est assis. Touche « S'asseoir » sur ta couleur pour lancer une partie.";
         else if (e.etat === "fin") texte = (e.j[e.gagne] === moi ? "Tu as gagné ! 🎉" : (e.j[e.gagne] ? ctx.nom(e.j[e.gagne]) : NOMS[e.gagne]) + " a gagné 👏") + " Tous ses pions sont arrivés.";
         else if (!e.j[e.t] && groupe) texte = "La place " + ROND[e.t] + " " + NOMS[e.t] + " est libre : quelqu'un peut la remplacer.";
-        else if (monTour) texte = e.d ? "Choisis le pion à avancer de " + e.d + "." : "À toi de jouer : touche le dé 🎲";
+        else if (monTour) texte = e.d ? "Touche le pion que tu veux avancer de " + e.d + " 👆" : "À toi de jouer : touche ton dé qui brille 👆";
         else texte = "Au tour de " + (e.j[e.t] ? ctx.nom(e.j[e.t]) : "ta moitié") + " " + ROND[e.t] + "...";
         if (e.msg === "capture") texte += " 💥 Un pion a été renvoyé à la base !";
         if (e.msg === "aucun") texte += " Aucun pion ne pouvait bouger.";
         if (e.msg === "arrive") texte += " 🏁 Un pion est arrivé !";
         infoBas.textContent = texte;
         // Boutons
-        choix.replaceChildren(...movibles.map((k) => bouton("Pion " + (k + 1), () => faire("pion", k))));
+        choix.replaceChildren();
         actions.replaceChildren();
-        if (monTour && !e.d) actions.append(bouton("🎲 Lancer le dé", () => faire("lancer"), "large"));
         if (groupe && e.etat === "salon" && mon >= 0) actions.append(bouton("▶ Commencer la partie", () => { faire("demarrer"); ctx.annoncer?.("🎲 La partie de Ludo commence ! Les places libres pourront être reprises."); }, "large"), bouton("Me lever", () => faire("quitter"), "clair"));
         if (groupe && enJeu && mon >= 0) actions.append(bouton("Quitter la partie", () => { if (confirm("Quitter la partie ? Quelqu'un d'autre pourra prendre ta place avec tes pions.")) faire("quitter"); }, "clair"));
         if (groupe && enJeu && !e.j[e.t]) actions.append(bouton("Passer son tour", () => faire("passer"), "clair"));
