@@ -173,7 +173,7 @@
         const maj = () => navigator.storage?.estimate?.().then((e) => { info.textContent = "Utilisé par l'application : " + (e.usage / 1048576).toFixed(1) + " Mo" + (e.quota ? " sur " + Math.round(e.quota / 1048576) + " Mo possibles." : "."); }).catch(() => { info.textContent = "Mesure indisponible sur ce téléphone."; });
         maj(); p._maj = maj;
         bouton(p, "🧹 Vider le cache (garde tes messages)", async () => {
-          if (!confirm("Vider le cache ? Les images et fichiers seront retéléchargés. Tes messages et tes données ne sont pas touchés.")) return;
+          if (!(await confirmer("Vider le cache ? Les images et fichiers seront retéléchargés. Tes messages et tes données ne sont pas touchés."))) return;
           try { for (const k of await caches.keys()) if (k !== "reglages") await caches.delete(k); } catch {}
           maj(); alert("Cache vidé ✅");
         });

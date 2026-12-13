@@ -133,7 +133,7 @@
       form.onsubmit = (ev) => { ev.preventDefault(); const t = champ.value.trim(); if (t) { faire("reagir", t); champ.value = ""; } };
       const rang = el("div", null, "rang");
       const pauseBtn = bt("", () => faire(etat.pause ? "reprendre" : "pause"), "cb");
-      rang.append(pauseBtn, bt("Réduire", () => { reduit = true; peindre(); }, "cb non"), bt("Terminer le film", () => { if (confirm("Terminer le film pour tout le monde ?")) faire("terminer"); }, "cb non"));
+      rang.append(pauseBtn, bt("Réduire", () => { reduit = true; peindre(); }, "cb non"), bt("Terminer le film", async () => { if ((await confirmer("Terminer le film pour tout le monde ?"))) faire("terminer"); }, "cb non"));
       salle.append(chrono, alerte, reacs, flux, form, rang);
       const tic = () => {
         const maintenant = Date.now(), r = e.depart - maintenant;
@@ -154,8 +154,8 @@
         });
       },
       arreter() { suivi?.(); suivi = null; nettoyer(); etat = neuf(); },
-      proposer() {
-        const film = prompt("Quel film veux-tu regarder ?")?.trim().slice(0, 80); if (!film) return;
+      async proposer() {
+        const film = (await demander("Quel film veux-tu regarder ?"))?.trim().slice(0, 80); if (!film) return;
         faire("proposer", film).then(() => ctx.annoncer?.("🎬 Je propose le film « " + film + " » : ouvre le Cercle pour accepter !"));
         ctx.apresProposition?.();
       },

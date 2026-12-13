@@ -261,10 +261,10 @@
         choix.replaceChildren();
         actions.replaceChildren();
         if (groupe && e.etat === "salon" && mon >= 0) actions.append(bouton("▶ Commencer la partie", () => { faire("demarrer"); ctx.annoncer?.("🎲 La partie de Ludo commence ! Les places libres pourront être reprises."); }, "large"), bouton("Me lever", () => faire("quitter"), "clair"));
-        if (groupe && enJeu && mon >= 0) actions.append(bouton("Quitter la partie", () => { if (confirm("Quitter la partie ? Quelqu'un d'autre pourra prendre ta place avec tes pions.")) faire("quitter"); }, "clair"));
+        if (groupe && enJeu && mon >= 0) actions.append(bouton("Quitter la partie", async () => { if ((await confirmer("Quitter la partie ? Quelqu'un d'autre pourra prendre ta place avec tes pions."))) faire("quitter"); }, "clair"));
         if (groupe && enJeu && !e.j[e.t]) actions.append(bouton("Passer son tour", () => faire("passer"), "clair"));
         if (e.etat === "fin" && (mon >= 0 || !groupe)) actions.append(bouton("Nouvelle partie", () => faire("rejouer"), "large"));
-        if (!groupe && enJeu) actions.append(bouton("Recommencer", () => { if (confirm("Recommencer la partie pour vous deux ?")) agir("rejouer").catch(signaler); }, "clair"));
+        if (!groupe && enJeu) actions.append(bouton("Recommencer", async () => { if ((await confirmer("Recommencer la partie pour vous deux ?"))) agir("rejouer").catch(signaler); }, "clair"));
       }, signaler);
     };
     dessiner.arreter = () => { suivi?.(); suivi = null; };

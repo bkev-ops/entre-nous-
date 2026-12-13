@@ -252,7 +252,7 @@ try {
         info.textContent = r.docs.length ? "Vu par " + r.docs.length + " : " + r.docs.map((d) => nom(d.id)).join(", ") : "Personne pour le moment.";
         v.fige = true;
       }), "clair"), bouton("🗑 Supprimer", essayer(async () => {
-        if (!confirm("Supprimer ce statut ?")) return;
+        if (!(await confirmer("Supprimer ce statut ?"))) return;
         await F.deleteDoc(F.doc(db, ...chemin));
         fermerVisionneuse();
       }), "clair"));
@@ -403,7 +403,7 @@ try {
       zoneAvatar.append(avatar(p), point);
       voir.append(zoneAvatar, el("b", (pin.includes(u) ? "📌 " : "") + nom(u)));
       tete.append(voir);
-      if (r.etat === "ami") rang.append(bouton(nouveaux.has(u) ? "💬 Discuter • nouveau" : "💬 Discuter", () => ouvrirDiscussion(u)), bouton("Retirer", essayer(async () => { if (confirm("Retirer cet ami ?")) await F.deleteDoc(ref); }), "clair"));
+      if (r.etat === "ami") rang.append(bouton(nouveaux.has(u) ? "💬 Discuter • nouveau" : "💬 Discuter", () => ouvrirDiscussion(u)), bouton("Retirer", essayer(async () => { if ((await confirmer("Retirer cet ami ?"))) await F.deleteDoc(ref); }), "clair"));
       else if (r.de === moi) rang.append(el("span", "Demande envoyée"), bouton("Annuler", essayer(() => F.deleteDoc(ref)), "clair"));
       else rang.append(bouton("Accepter", essayer(() => F.updateDoc(ref, { etat: "ami" }))), bouton("Refuser", essayer(() => F.deleteDoc(ref)), "clair"));
       if (r.etat === "ami") rang.append(bouton(pin.includes(u) ? "Désépingler" : "📌 Épingler", () => epingler(u), "clair"));
@@ -416,12 +416,12 @@ try {
     document.querySelector('[data-page="amis"] span').textContent = recues ? "Amis (" + recues + ")" : "Amis";
   }
   const bloquer = essayer(async (u) => {
-    if (!confirm("Bloquer " + nom(u) + " ? Vous ne verrez plus vos statuts.")) return;
+    if (!(await confirmer("Bloquer " + nom(u) + " ? Vous ne verrez plus vos statuts."))) return;
     await F.setDoc(F.doc(db, "blocs", moi, "liste", u), { pseudo: nom(u) });
     await F.deleteDoc(F.doc(db, "relations", paire(moi, u)));
   });
   const signalerPersonne = essayer(async (u, contexte) => {
-    const motif = prompt("Pourquoi signales-tu cette personne ?")?.trim();
+    const motif = (await demander("Pourquoi signales-tu cette personne ?"))?.trim();
     if (!motif) return;
     await F.addDoc(F.collection(db, "signalements"), { de: moi, contre: u, contexte, motif: motif.slice(0, 300), date: F.serverTimestamp() });
     alert("Signalement envoyé. Tu peux aussi bloquer cette personne.");
@@ -523,7 +523,7 @@ try {
     if (m.texte) ajouter("📋 Copier", () => navigator.clipboard.writeText(m.texte).catch(() => {}));
     const gi = infos.groupe ? groupes.find((x) => x.id === infos.groupe) : null;
     if (!infos.groupe || estAdmin(gi)) ajouter(estEpingle(infos, id) ? "📌 Désépingler" : "📌 Épingler", () => basculerEpingle(infos, id, m));
-    if (m.uid === moi || estAdmin(gi)) ajouter("🗑 Supprimer", essayer(async () => { if (confirm("Supprimer ce message ?")) await F.deleteDoc(ref); }));
+    if (m.uid === moi || estAdmin(gi)) ajouter("🗑 Supprimer", essayer(async () => { if ((await confirmer("Supprimer ce message ?"))) await F.deleteDoc(ref); }));
     if (m.uid !== moi) ajouter("⚠ Signaler", () => signalerPersonne(m.uid, "message " + infos.chemin.join("/") + "/" + id));
     $("actions").replaceChildren(feuille);
     $("actions").hidden = false;
@@ -770,7 +770,7 @@ try {
         if (u !== moi && u !== g.createur) {
           const estAd = (g.admins || []).includes(u);
           if (createur) ligne.append(bouton(estAd ? "Retirer admin" : "⭐ Admin", essayer(async () => { await F.updateDoc(ref, { admins: estAd ? g.admins.filter((x) => x !== u) : [...(g.admins || []), u] }); }), "clair"));
-          if (createur || (admin && !estAd)) ligne.append(bouton("Retirer", essayer(async () => { if (confirm("Retirer " + nom(u) + " du groupe ?")) await F.updateDoc(ref, { membres: g.membres.filter((x) => x !== u) }); }), "clair"));
+          if (createur || (admin && !estAd)) ligne.append(bouton("Retirer", essayer(async () => { if ((await confirmer("Retirer " + nom(u) + " du groupe ?"))) await F.updateDoc(ref, { membres: g.membres.filter((x) => x !== u) }); }), "clair"));
         }
         return ligne;
       }));
@@ -815,10 +815,10 @@ try {
     dessiner(zone);
   }
   function outilsGroupe(g) {
-    const sondageBouton = bouton("📊 Sondage", () => {
-      const q = prompt("Ta question ?")?.trim().slice(0, 120);
+    const sondageBouton = bouton("📊 Sondage", async () => {
+      const q = (await demander("Ta question ?"))?.trim().slice(0, 120);
       if (!q) return;
-      const o = (prompt("Les choix, séparés par « / » (2 à 5). Exemple : Pizza / Riz / Poulet") || "").split("/").map((x) => x.trim().slice(0, 40)).filter(Boolean).slice(0, 5);
+      const o = ((await demander("Les choix, séparés par « / » (2 à 5). Exemple : Pizza / Riz / Poulet")) || "").split("/").map((x) => x.trim().slice(0, 40)).filter(Boolean).slice(0, 5);
       if (o.length < 2) return alert("Il faut au moins 2 choix.");
       envoyerSalle({ genre: "sondage", texte: JSON.stringify({ q, o }) });
     }, "clair");
@@ -843,7 +843,7 @@ try {
         choix.append(new Option("Ajouter un ami...", ""), ...amis.map((u) => new Option(nom(u), u)));
         choix.onchange = essayer(async () => { if (choix.value) await F.updateDoc(ref, { membres: [...g.membres, choix.value] }); });
         if (amis.length && g.membres.length < MAX_GROUPE) c.append(choix);
-        rang.append(bouton("Quitter", essayer(async () => { if (confirm("Quitter ce groupe ?")) await F.updateDoc(ref, { membres: g.membres.filter((u) => u !== moi) }); }), "clair"));
+        rang.append(bouton("Quitter", essayer(async () => { if ((await confirmer("Quitter ce groupe ?"))) await F.updateDoc(ref, { membres: g.membres.filter((u) => u !== moi) }); }), "clair"));
       }
       if (g.createur === moi) {
         const choix = el("select"); choix.setAttribute("aria-label", "Ajouter un ami");
@@ -863,12 +863,12 @@ try {
           alert(r.size ? "Les liens de ce groupe ne marchent plus." : "Aucun lien actif.");
         }), "clair"));
         rang.append(bouton("Supprimer le groupe", essayer(async () => {
-          if (!confirm("Supprimer ce groupe pour tout le monde ?")) return;
+          if (!(await confirmer("Supprimer ce groupe pour tout le monde ?"))) return;
           const m = await F.getDocs(F.collection(db, "groupes", g.id, "messages"));
           for (const d of m.docs) await F.deleteDoc(F.doc(db, "groupes", g.id, "messages", d.id));
           await F.deleteDoc(ref);
         }), "clair"));
-      } else if (!estAdmin(g)) rang.append(bouton("Quitter", essayer(async () => { if (confirm("Quitter ce groupe ?")) await F.updateDoc(ref, { membres: g.membres.filter((u) => u !== moi) }); }), "clair"));
+      } else if (!estAdmin(g)) rang.append(bouton("Quitter", essayer(async () => { if ((await confirmer("Quitter ce groupe ?"))) await F.updateDoc(ref, { membres: g.membres.filter((u) => u !== moi) }); }), "clair"));
       c.append(rang);
       return c;
     });
@@ -893,7 +893,7 @@ try {
       if (!inv.exists()) return alert("Ce lien n'est plus valable.");
       const { groupe, nom: n } = inv.data();
       if (groupes.some((x) => x.id === groupe)) return alert("Tu es déjà dans ce groupe.");
-      if (!confirm("Rejoindre le groupe « " + n + " » ?")) return;
+      if (!(await confirmer("Rejoindre le groupe « " + n + " » ?"))) return;
       await F.updateDoc(F.doc(db, "groupes", groupe), { membres: F.arrayUnion(moi), invite: jeton });
     } catch { alert("Impossible de rejoindre : le groupe est peut-être plein (256 personnes) ou le lien a été fermé."); }
   }
@@ -1000,7 +1000,7 @@ try {
   });
   $("copierCode").onclick = () => navigator.clipboard.writeText(profil.code).then(() => $("copierCode").textContent = "Copié ✓").catch(() => {});
   $("quitter").onclick = essayer(async () => {
-    if (!confirm("Supprimer définitivement ton profil Cercle ?")) return;
+    if (!(await confirmer("Supprimer définitivement ton profil Cercle ?"))) return;
     fermerSalle(); cloche = null; (await outilsCloche).arreter(); veilles.forEach((a) => a()); veilles.clear(); nouveaux.clear(); arrets.forEach((a) => a()); ecoutes.forEach((a) => a()); arrets = []; ecoutes.clear();
     const { effacerCercle } = await import("./effacer.js");
     await effacerCercle(F, db, moi);

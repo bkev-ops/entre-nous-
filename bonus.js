@@ -19,9 +19,9 @@
       sauve();
     }, "large"));
     intro.append(bouton("🔗 Coller un lien YouTube", async () => {
-      const lien = prompt("Colle le lien YouTube du titre :"); if (!lien) return;
+      const lien = (await demander("Colle le lien YouTube du titre :")); if (!lien) return;
       const id = ytId(lien); if (!id) { info.textContent = "Ce lien YouTube n'est pas valide."; return; }
-      let titre = prompt("Nom du titre (laisse vide pour le trouver tout seul) :", "")?.trim().slice(0, 80);
+      let titre = (await demander("Nom du titre (laisse vide pour le trouver tout seul) :", ""))?.trim().slice(0, 80);
       if (!titre) { try { titre = (await (await fetch("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + id))).json()).title; } catch {} }
       liste.push({ t: (titre || "Titre YouTube").slice(0, 80), yt: id, par: window.monUid?.() }); sauve();
     }, "large clair"));
@@ -55,7 +55,7 @@
           if (window.ecoutePublier?.(v) === false) info.textContent = "Connecte d'abord le chat.";
           else info.textContent = "Invitation envoyée : « " + x.t + " » joue chez vous deux (l'application doit être ouverte chez l'autre).";
         }, "clair"),
-        bouton("🗑", () => { if (confirm("Retirer ce titre ?")) { liste.splice(i, 1); sauve(); } }, "supprimer"));
+        bouton("🗑", async () => { if ((await confirmer("Retirer ce titre ?"))) { liste.splice(i, 1); sauve(); } }, "supprimer"));
       l.append(rang); s.append(l);
     });
   };

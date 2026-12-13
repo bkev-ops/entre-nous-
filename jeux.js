@@ -130,7 +130,7 @@
           if (mon >= 0) actions.append(bt(groupe ? "Nouvelle partie" : "Revanche", () => faire("rejouer")));
         } else {
           info.textContent = (monTour ? "À toi de jouer. " : "Au tour de " + (e.j[e.t] ? ctx.nom(e.j[e.t]) : def.noms[e.t] + " (place libre)") + ". ") + (e.msg || "");
-          if (mon >= 0 && (monTour || groupe)) actions.append(bt(monTour ? "Passer mon tour" : "⏭ Passer (s'il est absent)", () => { if (monTour || confirm("Passer le tour de ce joueur ?")) faire("passer"); }, "clair"));
+          if (mon >= 0 && (monTour || groupe)) actions.append(bt(monTour ? "Passer mon tour" : "⏭ Passer (s'il est absent)", async () => { if (monTour || (await confirmer("Passer le tour de ce joueur ?"))) faire("passer"); }, "clair"));
         }
         if (groupe && mon >= 0) actions.append(bt("Quitter la partie", () => faire("quitter"), "clair"));
       });

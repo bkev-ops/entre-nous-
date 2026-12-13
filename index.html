@@ -460,6 +460,7 @@
 <script src="reglages.js"></script>
 <script src="bonus2.js"></script>
 <script src="retour.js"></script>
+<script src="dialogues.js"></script>
 <script src="bonus3.js"></script>
 <script src="bonus4.js"></script>
 <script src="jeux.js"></script>
@@ -603,8 +604,8 @@ $("envoi").onsubmit = (e) => {
 function majListe(zone, liste, cle, contenu, vide) {
   const lignes = liste.map((item, i) => {
     const l = el("div", undefined, "carte ligne entre");
-    l.append(contenu(item, i), bouton("Supprimer", () => {
-      if (!confirm("Supprimer ?")) return;
+    l.append(contenu(item, i), bouton("Supprimer", async () => {
+      if (!(await confirmer("Supprimer ?"))) return;
       liste.splice(i, 1);
       sauver(cle, liste);
       majListes();
@@ -695,7 +696,7 @@ async function verifierCode(nom, saisie, erreur) {
 }
 async function codeOublie(nom, erreur, apres) {
   if (!window.verifierMotDePasse) return erreur.textContent = "Internet est nécessaire pour réinitialiser le code.";
-  const mdp = prompt("Entre le mot de passe de ton compte (celui du chat)");
+  const mdp = (await demander("Entre le mot de passe de ton compte (celui du chat)"));
   if (!mdp) return;
   erreur.textContent = "Vérification...";
   if (!await window.verifierMotDePasse(mdp)) return erreur.textContent = "Impossible de vérifier : mot de passe incorrect, pas d'Internet ou aucun compte connecté.";
@@ -708,7 +709,7 @@ $("code").onsubmit = async (e) => {
 };
 $("retirer").onclick = async () => {
   if (lire("pin", null)) {
-    const saisie = prompt("Entre le code actuel pour le retirer");
+    const saisie = (await demander("Entre le code actuel pour le retirer"));
     if (saisie === null || !await verifierCode("pin", saisie, $("etatPin"))) return;
   }
   sauver("pin", null); sauver("bio", null); majPin();
@@ -818,7 +819,7 @@ function liste(id, groupe, nom, exemple) {
       const l = el("div", undefined, "carte ligne entre");
       const b = bouton((x.fait ? "Fait : " : "") + x.t, () => { x.fait = !x.fait; garder(); }, "clair");
       b.setAttribute("aria-pressed", x.fait);
-      l.append(b, bouton("Supprimer", () => { if (confirm("Supprimer ?")) { items.splice(i, 1); garder(); } }, "supprimer"));
+      l.append(b, bouton("Supprimer", async () => { if ((await confirmer("Supprimer ?"))) { items.splice(i, 1); garder(); } }, "supprimer"));
       s.append(l);
     });
   });
@@ -904,7 +905,7 @@ outil("epargne", "Organisation", "Notre épargne", (s) => {
   s.append(c);
   formulaire(s, [champ("Objectif (FCFA)", "number")], "Fixer l'objectif", ([n]) => { e.but = Number(n); if (sauver("epargne", e)) refaire(); });
   formulaire(s, [champ("Montant mis de côté", "number")], "Ajouter", ([n]) => { e.total += Number(n); if (sauver("epargne", e)) refaire(); });
-  s.append(bouton("Remettre à zéro", () => { if (confirm("Remettre à zéro ?")) { sauver("epargne", { but: 0, total: 0 }); refaire(); } }, "large clair"));
+  s.append(bouton("Remettre à zéro", async () => { if ((await confirmer("Remettre à zéro ?"))) { sauver("epargne", { but: 0, total: 0 }); refaire(); } }, "large clair"));
 });
 
 outil("aller_reglages", "Application", "Réglages", () => {});
@@ -1306,8 +1307,8 @@ function listerEspaces() {
     tete.append(rond, bloc);
     const choix = el("div", undefined, "choix");
     choix.append(bouton("Ouvrir", () => e.id === actif.id ? afficher(profil ? "accueil" : "profil") : allerEspace(e.id)),
-      bouton("Surnom", () => {
-        const s = prompt("Surnom privé (visible par toi seul)", e.surnom || "");
+      bouton("Surnom", async () => {
+        const s = (await demander("Surnom privé (visible par toi seul)", e.surnom || ""));
         if (s === null) return;
         e.surnom = s.trim().slice(0, 30); sauver("espaces", espaces); listerEspaces();
       }),
@@ -1458,12 +1459,12 @@ try {
     if (!m.genre && m.texte && !m.texte.startsWith("[[")) action("🌍 Traduire", () => window.traduireMessage?.(id, m.texte));
     const epingle = epingles.some((p) => p.id === id);
     action(epingle ? "📌 Désépingler" : "📌 Épingler", () => basculerEpingle(id, m));
-    if (m.uid === moi && !m.genre && m.texte !== "[[del]]") action("Modifier", () => {
-      const t = prompt("Modifier le message", m.texte)?.trim().slice(0, 500);
+    if (m.uid === moi && !m.genre && m.texte !== "[[del]]") action("Modifier", async () => {
+      const t = (await demander("Modifier le message", m.texte))?.trim().slice(0, 500);
       if (t && t !== m.texte) F.updateDoc(refMessage(id), { texte: t, modifie: true }).catch(signaler);
     });
-    if (m.uid === moi && !m.genre && m.texte !== "[[del]]") action("🚫 Supprimer pour tous (garder une trace)", () => { if (confirm("Le message sera remplacé par « Message supprimé » chez vous deux.")) F.updateDoc(refMessage(id), { texte: "[[del]]", modifie: true }).catch(signaler); });
-    if (m.uid === moi) action("Supprimer pour nous deux", () => { if (confirm("Supprimer ce message pour vous deux ?")) F.deleteDoc(refMessage(id)).catch(signaler); });
+    if (m.uid === moi && !m.genre && m.texte !== "[[del]]") action("🚫 Supprimer pour tous (garder une trace)", async () => { if ((await confirmer("Le message sera remplacé par « Message supprimé » chez vous deux."))) F.updateDoc(refMessage(id), { texte: "[[del]]", modifie: true }).catch(signaler); });
+    if (m.uid === moi) action("Supprimer pour nous deux", async () => { if ((await confirmer("Supprimer ce message pour vous deux ?"))) F.deleteDoc(refMessage(id)).catch(signaler); });
     action("Fermer", () => {});
     zone.replaceChildren(choix); zone.hidden = false;
   }
@@ -1755,11 +1756,11 @@ try {
     window.open("https://wa.me/?text=" + encodeURIComponent(texte), "_blank", "noopener");
   }
   el$("inviterWa").onclick = el$("inviterAccueil").onclick = inviterWa;
-  el$("copierLien").onclick = () => {
+  el$("copierLien").onclick = async () => {
     if (!code) return;
     const b = el$("copierLien");
     navigator.clipboard.writeText(lienInvitation()).then(() => { b.textContent = "✓"; setTimeout(() => b.textContent = "🔗", 1800); })
-      .catch(() => prompt("Copie ce lien :", lienInvitation()));
+      .catch(() => demander("Copie ce lien :", lienInvitation()));
   };
   el$("copierCode").onclick = () => navigator.clipboard.writeText(el$("monCode").textContent).then(() => { el$("copierCode").textContent = "Copié ✓"; setTimeout(() => el$("copierCode").textContent = "Copier", 1800); }).catch(() => {});
 
@@ -2059,10 +2060,10 @@ try {
     try {
       if (fichiers.length === 1) {
         const url = await preparerPhoto(fichiers[0]);
-        const uneFois = confirm("Envoyer cette photo en « vue unique » ? (OK = elle ne pourra être ouverte qu'une fois, Annuler = photo normale)");
+        const uneFois = (await confirmer("Envoyer cette photo en « vue unique » ? (OK = elle ne pourra être ouverte qu'une fois, Annuler = photo normale)"));
         return envoyerMedia("image", url, uneFois);
       }
-      if (!confirm("Envoyer " + fichiers.length + " photos ?")) return;
+      if (!(await confirmer("Envoyer " + fichiers.length + " photos ?"))) return;
       etat("Envoi de " + fichiers.length + " photos...");
       for (const f of fichiers) { envoyerMedia("image", await preparerPhoto(f)); await new Promise((r) => setTimeout(r, 250)); }
       etat("");
@@ -2388,8 +2389,8 @@ try {
         if (!sonOk) ajouter("p", "Mode coquin demandé. En attente de l'accord de " + ami + ".", "petit");
         action("Revenir au mode doux", () => changer((n) => { n.mode = "doux"; n.ok = {}; if (n.paquet === "coquin") n.type = ""; }), "large clair");
       } else {
-        action(j.mode === "coquin" && sonOk ? ami + " propose le mode coquin : accepter (18+)" : "🔥 Proposer le mode coquin (18+)", () => {
-          if (confirm("Tu confirmes avoir 18 ans ou plus et vouloir des cartes coquines ? Tu peux passer une carte ou arrêter à tout moment. N'envoyez jamais de photo ou de vidéo intime.")) changer((n) => { n.mode = "coquin"; n.ok[moi] = true; });
+        action(j.mode === "coquin" && sonOk ? ami + " propose le mode coquin : accepter (18+)" : "🔥 Proposer le mode coquin (18+)", async () => {
+          if ((await confirmer("Tu confirmes avoir 18 ans ou plus et vouloir des cartes coquines ? Tu peux passer une carte ou arrêter à tout moment. N'envoyez jamais de photo ou de vidéo intime."))) changer((n) => { n.mode = "coquin"; n.ok[moi] = true; });
         }, "large clair");
         if (j.mode === "coquin" && sonOk) action("Non merci", () => changer((n) => { n.mode = "doux"; n.ok = {}; }), "supprimer");
       }
@@ -2504,8 +2505,8 @@ try {
     rejouer.type = "button"; rejouer.className = "large"; rejouer.textContent = "Nouvelle partie";
     s.append(grille, rejouer);
     let finie = false, vainqueurMoi = false;
-    rejouer.onclick = () => {
-      if (finie || confirm("Recommencer la partie pour vous deux ?")) {
+    rejouer.onclick = async () => {
+      if (finie || (await confirmer("Recommencer la partie pour vous deux ?"))) {
         // Revanche : celui qui a perdu commence (le gagnant attend)
         const n = neuve(id); if (finie && vainqueurMoi) n.dernier = auth.currentUser.uid;
         F.setDoc(F.doc(db, "couples", salon, "partage", id), { v: JSON.stringify(n), par: auth.currentUser.uid }).catch(signaler);
@@ -2548,8 +2549,8 @@ try {
     const moi = auth.currentUser.uid;
     const sienScore = Object.entries(points).filter(([u]) => u !== moi).reduce((n, [, v]) => n + v, 0);
     ajouter("div", "🏆 Toi " + (points[moi] || 0) + " - " + sienScore + " Ta moitié", "carte");
-    action("Remettre le score à zéro", () => {
-      if (confirm("Remettre le score à zéro pour vous deux ?")) F.setDoc(F.doc(db, "couples", code, "partage", "score_pfc"), { v: JSON.stringify({ points: {}, manches: [] }), par: moi }).catch(signaler);
+    action("Remettre le score à zéro", async () => {
+      if ((await confirmer("Remettre le score à zéro pour vous deux ?"))) F.setDoc(F.doc(db, "couples", code, "partage", "score_pfc"), { v: JSON.stringify({ points: {}, manches: [] }), par: moi }).catch(signaler);
     }, "supprimer");
     if (resultat?.manche === partie.manche) {
       ajouter("div", "Toi : " + signes[resultat.moi], "carte");
@@ -2727,10 +2728,10 @@ try {
     f.onchange = () => { const x = f.files[0]; f.value = ""; if (!x) return; const i = new Image(); i.onload = () => { fondImage = i; vide = false; rendre(); URL.revokeObjectURL(i.src); }; i.src = URL.createObjectURL(x); };
     el$("fondsDessin").append(b, f);
   })();
-  toile.onpointerdown = (e) => {
+  toile.onpointerdown = async (e) => {
     const [x, y] = point(e);
     if (outilDessin === "tampon" || outilDessin === "texte") {
-      const mot = outilDessin === "texte" ? prompt("Écris ton texte :")?.slice(0, 40) : tampon;
+      const mot = outilDessin === "texte" ? (await demander("Écris ton texte :"))?.slice(0, 40) : tampon;
       if (!mot) return;
       instantane(); regler(); encre.globalCompositeOperation = "source-over"; encre.globalAlpha = 1;
       encre.font = (outilDessin === "texte" ? "700 " : "") + Math.max(24, taille() * 4) + "px system-ui, 'Segoe UI Emoji', sans-serif"; encre.textAlign = "center"; encre.textBaseline = "middle"; encre.fillStyle = couleur;
@@ -2759,7 +2760,7 @@ try {
   el$("annulerTrait").onclick = () => { const h = historique.pop(); if (!h) return; futur.push(encre.getImageData(0, 0, 600, 600)); encre.putImageData(h, 0, 0); rendre(); };
   el$("refaireTrait").onclick = () => { const f = futur.pop(); if (!f) return; historique.push(encre.getImageData(0, 0, 600, 600)); encre.putImageData(f, 0, 0); rendre(); };
   el$("dessiner").onclick = () => { el$("panneau").hidden = true; fondDessin = "#ffffff"; fondImage = null; outilDessin = "crayon"; montrerOutil(); effacer(); el$("dessin").hidden = false; };
-  el$("effacerDessin").onclick = () => { if (vide || confirm("Tout effacer ?")) effacer(); };
+  el$("effacerDessin").onclick = async () => { if (vide || (await confirmer("Tout effacer ?"))) effacer(); };
   el$("fermerDessin").onclick = () => el$("dessin").hidden = true;
   el$("envoyerDessin").onclick = () => {
     if (vide) return;
@@ -2830,7 +2831,7 @@ try {
         if (x.theme) { const e = document.createElement("small"); e.textContent = "📁 " + x.theme; e.style.display = "block"; f.append(e); }
         if (x.par === auth.currentUser?.uid) {
           const b = document.createElement("button"); b.type = "button"; b.className = "supprimer"; b.textContent = "Supprimer";
-          b.onclick = () => { if (confirm("Supprimer cette photo pour vous deux ?")) F.deleteDoc(F.doc(db, "couples", code, "album", x.id)).catch(signaler); };
+          b.onclick = async () => { if ((await confirmer("Supprimer cette photo pour vous deux ?"))) F.deleteDoc(F.doc(db, "couples", code, "album", x.id)).catch(signaler); };
           f.append(b);
         }
         return f;
@@ -2846,9 +2847,9 @@ try {
     const f = el$("photoCommune").files[0];
     if (!f || !code) return;
     const image = await reduire(f, 800);
-    const legende = (prompt("Légende (facultative)") || "").slice(0, 60);
+    const legende = ((await demander("Légende (facultative)")) || "").slice(0, 60);
     const connus = [...new Set(photosAlbum.map((p) => p.theme).filter(Boolean))];
-    const theme = (prompt("Dans quel album ? (ex. Voyages, Anniversaires, Sorties)" + (connus.length ? "\nDéjà : " + connus.join(", ") : "") + "\nLaisse vide pour ne pas classer.", themeAlbum !== "tout" ? themeAlbum : "") || "").trim().slice(0, 20);
+    const theme = ((await demander("Dans quel album ? (ex. Voyages, Anniversaires, Sorties)" + (connus.length ? "\nDéjà : " + connus.join(", ") : "") + "\nLaisse vide pour ne pas classer.", themeAlbum !== "tout" ? themeAlbum : "")) || "").trim().slice(0, 20);
     const base = { par: auth.currentUser.uid, image, legende, date: F.serverTimestamp() };
     // Si les nouvelles règles ne sont pas encore publiées, la photo part quand même, sans classement
     F.addDoc(F.collection(db, "couples", code, "album"), theme ? { ...base, theme } : base)
@@ -2933,7 +2934,7 @@ try {
     const pre = prefixeDe(id);
     const salon = moi && localStorage.getItem(pre + "couple_" + moi.uid);
     if (!moi && Object.keys(localStorage).some((k) => (id === "p" ? k.startsWith("couple_") : k.startsWith(pre + "couple_")))) return alert("Connecte-toi d'abord au chat.");
-    if (!confirm("Quitter cet espace ? Tes messages et tes photos partagées seront supprimés, ainsi que ses données sur ce téléphone.")) return;
+    if (!(await confirmer("Quitter cet espace ? Tes messages et tes photos partagées seront supprimés, ainsi que ses données sur ce téléphone."))) return;
     try {
       arretPresence?.(); clearInterval(minuterie);
       if (id === actif.id) { finAppel(); code = null; }
@@ -2999,7 +3000,7 @@ try {
     const info = (t) => el$("etatSuppr").textContent = t;
     const moi = auth.currentUser;
     if (!moi) return info("Connecte d'abord le chat.");
-    if (!confirm("Supprimer définitivement ton compte ?")) return;
+    if (!(await confirmer("Supprimer définitivement ton compte ?"))) return;
     try {
       info("Vérification...");
       await A.reauthenticateWithCredential(moi, A.EmailAuthProvider.credential(moi.email, el$("mdpSuppr").value));

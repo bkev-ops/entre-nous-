@@ -54,7 +54,7 @@
       t.append(el("b", "Total estimé : " + fcfa(total)), el("div", "Déjà dans le panier : " + fcfa(panier) + " · reste " + fcfa(total - panier), "petit"));
       const rang = el("div", undefined, "choix");
       rang.append(
-        btn("🧹 Retirer les cochés", () => { const reste = items.filter((x) => !x.fait); if (reste.length !== items.length && confirm("Retirer les articles cochés ?")) { items.splice(0, items.length, ...reste); sauve(); } }, "clair"),
+        btn("🧹 Retirer les cochés", async () => { const reste = items.filter((x) => !x.fait); if (reste.length !== items.length && (await confirmer("Retirer les articles cochés ?"))) { items.splice(0, items.length, ...reste); sauve(); } }, "clair"),
         btn("📤 Partager", () => {
           const texte = "🛒 Courses\n" + items.map((x) => (x.fait ? "✅ " : "▫️ ") + (x.q > 1 ? x.q + " × " : "") + x.t + (x.prix ? " (" + fcfa(x.prix * (x.q || 1)) + ")" : "")).join("\n") + (total ? "\nTotal estimé : " + fcfa(total) : "");
           window.open("https://wa.me/?text=" + encodeURIComponent(texte), "_blank", "noopener");
