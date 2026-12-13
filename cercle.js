@@ -546,7 +546,7 @@ try {
     if (idSticker) { b.classList.add("autocollant"); b.append(window.Stickers.rendre(idSticker)); }
     else if (m.genre === "image" && estImage(m.media) && window.Stickers?.estMien(m)) { b.classList.add("autocollant"); const i = el("img"); i.src = m.media; i.alt = "Autocollant"; i.className = "moi"; b.append(i); }
     else if (m.genre === "image" && estImage(m.media)) { const i = el("img"); i.src = m.media; i.alt = "Photo"; i.onclick = () => agrandir(m.media); b.append(i); }
-    else if (m.genre === "audio" && estAudio(m.media)) { const a = el("audio"); a.src = m.media; a.controls = true; b.append(a, window.vitesseVocale(a)); }
+    else if (m.genre === "audio" && estAudio(m.media)) b.append(window.lecteurVocal(m.media).el);
     else if (m.genre === "sondage") b.append(sondage(infos, id, m));
     else b.append(el("div", m.texte));
     if (m.expire) b.dataset.expire = m.expire;

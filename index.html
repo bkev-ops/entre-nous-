@@ -461,6 +461,7 @@
 <script src="bonus2.js"></script>
 <script src="retour.js"></script>
 <script src="dialogues.js"></script>
+<script src="vocal.js"></script>
 <script src="bonus3.js"></script>
 <script src="bonus4.js"></script>
 <script src="jeux.js"></script>
@@ -1496,7 +1497,7 @@ try {
       i.onkeydown = (e) => { if (e.key === "Enter") i.onclick(); };
       bulle.append(i);
     } else if (m.genre === "audio" && m.media?.startsWith("data:audio/")) {
-      const a = creer("audio"); a.src = m.media; a.controls = true; bulle.append(a, window.vitesseVocale(a));
+      const lv = window.lecteurVocal(m.media), a = lv.audio; bulle.append(lv.el);
       // Le vocal de l'autre : on prévient qu'il a été écouté (une seule fois)
       a.addEventListener("play", () => { if (m.uid !== moi && bulle._m?.reactions?.[moi] !== "🎧") F.updateDoc(refMessage(id), { ["reactions." + moi]: "🎧" }).catch(() => {}); });
     }
