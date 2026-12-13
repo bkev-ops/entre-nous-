@@ -48,6 +48,19 @@ button.clair{background:#f4dbe4;color:#5b1648}
 <button type="button" id="retirer" class="clair">Retirer l'abonnement</button>
 <p id="resultat" role="status"></p>
 </form>
+<div class="carte" id="actifs">
+<h2>Utilisateurs actifs</h2>
+<p class="petit">Les personnes qui ont ouvert l'application récemment (mise à jour toutes les 30 minutes au plus).</p>
+<div id="chiffresActifs" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center"></div>
+<button type="button" id="actualiserActifs" class="clair">Actualiser</button>
+<div id="listeActifs"></div>
+</div>
+<div class="carte" id="alerteAdmin">
+<h2>Être prévenu des paiements</h2>
+<p class="petit">Active-le sur le téléphone que tu as sur toi : tu reçois une notification dès qu'un abonné envoie une preuve de paiement. Il faut que le serveur de notifications soit configuré plus bas.</p>
+<button type="button" id="alerterPaiements">🔔 Me prévenir sur ce téléphone</button>
+<p id="resultatAlerte" role="status"></p>
+</div>
 <div class="carte" id="demandes">
 <h2>Paiements à vérifier</h2>
 <p class="petit">Les abonnés collent ici le SMS de leur paiement. Compare avec le SMS que tu as reçu sur ton téléphone, puis active en un clic.</p>
@@ -146,7 +159,7 @@ try {
     }
     $("etat").textContent = "Connecté en administrateur : " + moi.email;
     $("panneau").hidden = false;
-    chargerListes(); chargerPromos(); chargerDemandes();
+    chargerListes(); chargerPromos(); chargerDemandes(); chargerActifs();
     const c = await F.getDoc(F.doc(db, "config", "paiement"));
     if (c.exists()) ["orange", "moov", "contact", "offres"].forEach((n) => $(n).value = c.data()[n] || "");
     const r = await F.getDoc(F.doc(db, "config", "relais")).catch(echec("resultatRelais"));
@@ -245,6 +258,47 @@ try {
     } catch (e) { $("listeDemandes").textContent = "Impossible de charger : " + (e.code || e.message) + " (publie les nouvelles règles Firestore)"; }
   }
   $("actualiserDemandes").onclick = chargerDemandes;
+  // ===== Utilisateurs actifs =====
+  async function chargerActifs() {
+    const zone = $("listeActifs"), chiffres = $("chiffresActifs");
+    zone.textContent = "Chargement…";
+    try {
+      const r = await F.getDocs(F.collection(db, "activite"));
+      const l = r.docs.map((d) => ({ id: d.id, nom: d.data().nom || "", t: d.data().derniere?.toDate?.() || new Date(0) })).sort((a, b) => b.t - a.t);
+      const debut = new Date(); debut.setHours(0, 0, 0, 0);
+      const depuis = (j) => l.filter((x) => x.t >= new Date(debut.getTime() - (j - 1) * 86400000)).length;
+      const cases = [["Aujourd'hui", depuis(1)], ["7 jours", depuis(7)], ["30 jours", depuis(30)], ["Total", l.length]];
+      chiffres.replaceChildren(...cases.map(([t, n]) => { const d = document.createElement("div"); d.style.cssText = "background:var(--doux,#f6dde5);border-radius:14px;padding:10px 4px"; const b = document.createElement("b"); b.style.cssText = "display:block;font-size:22px"; b.textContent = n; const s = document.createElement("span"); s.className = "petit"; s.textContent = t; d.append(b, s); return d; }));
+      zone.replaceChildren(...l.slice(0, 20).map((x) => {
+        const p = document.createElement("p"); p.className = "petit"; p.style.cssText = "margin:6px 0;cursor:pointer";
+        p.textContent = (x.nom || "Sans nom") + " · " + x.id.slice(0, 8) + "… · " + (x.t.getTime() ? x.t.toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "?");
+        p.title = "Toucher pour copier le code d'abonné"; p.onclick = () => { $("code").value = x.id; navigator.clipboard?.writeText(x.id).catch(() => {}); p.textContent += " ✅ code copié"; };
+        return p;
+      }));
+      if (!l.length) zone.textContent = "Personne pour l'instant. Les premières données arrivent quand les utilisateurs ouvrent la nouvelle version de l'application.";
+    } catch (e) { zone.textContent = e.code === "permission-denied" ? "Publie d'abord les nouvelles règles Firestore." : "Erreur : " + (e.code || e.message); }
+  }
+  $("actualiserActifs").onclick = chargerActifs;
+
+  // ===== Être prévenu des paiements =====
+  $("alerterPaiements").onclick = async () => {
+    const info = (t) => $("resultatAlerte").textContent = t;
+    try {
+      if (!("Notification" in window) || !("serviceWorker" in navigator)) return info("Ce navigateur ne gère pas les notifications.");
+      if (await Notification.requestPermission() !== "granted") return info("Autorise les notifications dans les réglages du navigateur.");
+      info("Activation…");
+      const url = await verifierServeur();
+      const { cle } = await (await fetch(url)).json();
+      const deB64 = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+      const service = (await navigator.serviceWorker.getRegistration()) || (await navigator.serviceWorker.register("sw.js"));
+      await navigator.serviceWorker.ready;
+      let abo = await service.pushManager.getSubscription();
+      if (!abo) abo = await service.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deB64(cle) });
+      await F.setDoc(F.doc(db, "config", "adminPush"), { abo: JSON.stringify(abo), date: F.serverTimestamp() });
+      info("✅ C'est fait : ce téléphone sera prévenu à chaque nouvelle preuve de paiement.");
+    } catch (e) { info("❌ " + (e.code || e.message)); }
+  };
+
   async function chargerListes() {
     try {
       const r = await F.getDocs(F.collection(db, "abonnements"));

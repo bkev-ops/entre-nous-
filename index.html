@@ -88,6 +88,19 @@
   .reactions:empty { display:none; }
   .barre { display:flex; align-items:center; gap:6px; padding:8px; }
   #conversation .barre input { flex:1; min-width:0; border-radius:25px; }
+  #conversation .barre { align-items:flex-end; }
+  #barreFlottante { position:fixed; left:0; right:0; max-width:520px; margin:0 auto; top:var(--ft,56px); height:36px; z-index:7; display:flex; align-items:center; gap:4px; padding:0 6px 0 14px; background:var(--a); color:#fff; font-size:14px; }
+  #barreFlottante b { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #barreFlottante button { width:36px; height:30px; min-height:0; padding:0; border-radius:8px; background:#ffffff26; color:#fff; font-size:16px; }
+  section.flottant { position:fixed; left:0; right:0; max-width:520px; margin:0 auto; top:calc(var(--ft,56px) + 36px); height:var(--hf,45vh); z-index:7; overflow-y:auto; background:var(--fond); padding:8px 12px 12px; border-bottom:3px solid var(--a); border-radius:0 0 18px 18px; box-shadow:0 14px 28px -12px #0007; box-sizing:border-box; }
+  section.flottant > h1, section.flottant > button.clair:first-child { display:none; }
+  body.jeuFlottant #messages { margin-top:var(--hbar,0px); }
+  #pastilleJeu { position:fixed; right:12px; z-index:7; width:auto; height:36px; padding:0 14px; border-radius:18px; background:var(--a); color:#fff; font-size:14px; box-shadow:0 6px 16px -6px #0008; }
+  #choixJeuFenetre { position:fixed; left:0; right:0; bottom:0; max-width:520px; margin:0 auto; z-index:9; max-height:75vh; overflow-y:auto; padding:16px; background:var(--fond); border-radius:22px 22px 0 0; box-shadow:0 -10px 40px -10px #0008; }
+  #choixJeuFenetre > b { display:block; margin-bottom:10px; }
+  #choixJeuFenetre > button.clair { width:100%; margin-top:10px; }
+  #texte { flex:1; min-width:0; resize:none; overflow-y:auto; max-height:132px; line-height:1.35; padding:12px 16px; border-radius:22px; font:inherit; box-sizing:border-box; min-height:44px; border:1px solid var(--ligne,#ddd); background:var(--doux,#f4f4f4); color:inherit; white-space:pre-wrap; overflow-wrap:anywhere; }
+  #texte:focus { outline:none; }
   .barre button { flex:none; width:48px; height:48px; padding:0; border-radius:50%; display:grid; place-items:center; }
   #vocal.enregistre { background:#c92a2a; }
   #barreVocal { flex:1; min-width:0; display:flex; align-items:center; gap:8px; background:var(--doux); border-radius:25px; padding:0 6px 0 14px; height:48px; }
@@ -295,6 +308,7 @@
         <div class="qui"><b id="nomChat">Ta moitié</b><small id="etatEntete" role="status"></small></div>
         <button type="button" id="appelVocal" aria-label="Appel vocal">📞</button>
         <button type="button" id="appelVideo" aria-label="Appel vidéo">🎥</button>
+        <button type="button" id="jeuxFenetre" aria-label="Jouer sans quitter la discussion">🎮</button>
         <button type="button" id="chercher" aria-label="Rechercher">🔍</button>
         <button type="button" id="menuChat" aria-label="Options du chat" aria-expanded="false">⋮</button>
       </div>
@@ -348,7 +362,7 @@
         <button type="button" id="btnStickers" class="clair" aria-label="Autocollants">😊</button>
         <button type="button" id="envoyerPhoto" class="clair" aria-label="Envoyer une photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h4l2-3h4l2 3h4v11H4zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></button>
         <div id="barreVocal" hidden><span class="rec" aria-hidden="true"></span><b id="chrono">0:00</b><canvas id="onde" width="140" height="30" aria-hidden="true"></canvas><button type="button" id="pauseVocal" class="clair" aria-label="Pause">⏸</button><button type="button" id="annulerVocal" class="clair" aria-label="Annuler le vocal">🗑</button></div>
-        <input id="texte" aria-label="Message" placeholder="Message" maxlength="500" autocomplete="off">
+        <textarea id="texte" rows="1" aria-label="Message" placeholder="Message" maxlength="500" autocomplete="off" enterkeyhint="send"></textarea>
         <button type="button" id="vocal" aria-label="Enregistrer un message vocal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4"/></svg></button>
         <button id="boutonEnvoi" aria-label="Envoyer" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l17 8-17 8 3-8zM7 12h14"/></svg></button>
       </form>
@@ -462,6 +476,7 @@
 <script src="retour.js"></script>
 <script src="dialogues.js"></script>
 <script src="vocal.js"></script>
+<script src="selecteurs.js"></script>
 <script src="bonus3.js"></script>
 <script src="bonus4.js"></script>
 <script src="jeux.js"></script>
@@ -538,6 +553,7 @@ for (const [id, [nom, trace]] of Object.entries(pages)) {
 let memoriserPage = false;
 const pageAvant = (() => { try { return localStorage.getItem("dernierePage") || ""; } catch { return ""; } })();
 function afficher(page) {
+  if (window.Fenetre?.filtrer(page)) return;
   if (memoriserPage) try { localStorage.setItem("dernierePage", page); } catch {}
   document.querySelectorAll("section").forEach((s) => s.hidden = s.id !== page);
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("actif", b.dataset.page === page));
@@ -1251,11 +1267,84 @@ pageJeux.append(el("h1", "Jeux à deux"), el("p", "Connecte le chat pour jouer e
   liste.forEach(([id, signe, nom]) => {
     const b = bouton("", () => { outils.find((o) => o.id === id).ouvrir(); window.inviter?.(id); });
     b.append(el("span", signe), nom); (window.tuilesJeux = window.tuilesJeux || {})[id] = b;
+    (window.listeJeux = window.listeJeux || []).push([id, signe, nom, titre]);
     grille.append(b);
   });
   pageJeux.append(el("h2", titre), grille);
 });
 document.querySelector("main").append(pageJeux);
+
+// ===== Jeu en fenêtre : on joue sans quitter la discussion =====
+window.Fenetre = (() => {
+  let actif = null, veut = null, taille = 1, reduit = false;
+  const TAILLES = [0.34, 0.5, 0.7];
+  const barre = el("div"); barre.id = "barreFlottante"; barre.hidden = true;
+  const titre = el("b", ""), bTaille = bouton("⬍", () => { taille = (taille + 1) % TAILLES.length; placer(); }), bReduire = bouton("—", () => reduire(true)), bFermer = bouton("✕", () => fermer());
+  bTaille.setAttribute("aria-label", "Changer la taille"); bReduire.setAttribute("aria-label", "Réduire la fenêtre"); bFermer.setAttribute("aria-label", "Fermer le jeu");
+  [bTaille, bReduire, bFermer].forEach((b) => b.type = "button");
+  barre.append(titre, bTaille, bReduire, bFermer);
+  const pastille = bouton("", () => reduire(false)); pastille.id = "pastilleJeu"; pastille.hidden = true;
+  document.body.append(barre, pastille);
+  const feuille = el("div"); feuille.id = "choixJeuFenetre"; feuille.hidden = true; document.body.append(feuille);
+
+  function placer() {
+    if (!actif) return;
+    const ent = document.querySelector("#conversation .entete");
+    const haut = ent ? Math.max(0, ent.getBoundingClientRect().bottom) : 56;
+    const H = window.innerHeight, dispo = Math.max(120, H - haut - 36 - 130);
+    const h = Math.min(Math.round(H * TAILLES[taille]), dispo);
+    const r = document.documentElement.style;
+    r.setProperty("--ft", haut + "px"); r.setProperty("--hf", h + "px"); r.setProperty("--hbar", (h + 36) + "px");
+    pastille.style.top = (haut + 8) + "px";
+  }
+  function montrer() {
+    const sec = $(actif); if (!sec) return;
+    sec.hidden = reduit; sec.classList.add("flottant");
+    barre.hidden = reduit; pastille.hidden = !reduit;
+    document.body.classList.toggle("jeuFlottant", !reduit);
+    placer();
+  }
+  function reduire(v) { reduit = v; montrer(); }
+  function fermer() {
+    if (!actif) return;
+    const sec = $(actif); if (sec) { sec.hidden = true; sec.classList.remove("flottant"); }
+    actif = null; reduit = false; barre.hidden = true; pastille.hidden = true; feuille.hidden = true;
+    document.body.classList.remove("jeuFlottant");
+  }
+  function ouvrir(id) {
+    const o = outils.find((x) => x.id === id); if (!o) return;
+    fermer(); veut = id;
+    const nom = (window.listeJeux || []).find((j) => j[0] === id);
+    titre.textContent = (nom ? nom[1] + " " : "🎮 ") + o.nom; pastille.textContent = "🎮 " + o.nom;
+    try { o.ouvrir(); } finally { veut = null; }
+    const r = $(id)?.querySelector("button.clair"); if (r) r.onclick = fermer;
+    window.inviter?.(id);
+  }
+  function choisir() {
+    const liste = window.listeJeux || [];
+    feuille.replaceChildren(el("b", "🎮 Jouer sans quitter la discussion"));
+    let groupe = "";
+    const grille = el("div", undefined, "tuiles");
+    liste.forEach(([id, signe, nom, tit]) => {
+      if (id === "roue" || id === "gages" || id === "defi") return;
+      const b = bouton("", () => { feuille.hidden = true; ouvrir(id); }); b.append(el("span", signe), nom); grille.append(b);
+    });
+    const fermerB = bouton("Annuler", () => feuille.hidden = true, "clair");
+    feuille.append(grille, fermerB); feuille.hidden = false;
+  }
+  window.addEventListener("resize", placer);
+  window.visualViewport?.addEventListener("resize", placer);
+  return {
+    ouvrir, fermer, choisir,
+    // appelé par afficher() : renvoie true si la navigation est gérée ici
+    filtrer(page) {
+      if (veut && page === veut) { actif = veut; reduit = false; montrer(); return true; }
+      if (actif && page === actif) { montrer(); return true; }
+      if (actif) fermer();
+      return false;
+    },
+  };
+})();
 $("duoJour").onclick = () => { outils.find((o) => o.id === "jour").ouvrir(); window.inviter?.("jour"); };
 
 // ===== Installer l'application =====
@@ -1317,8 +1406,9 @@ function listerEspaces() {
     c.append(tete, choix);
     return c;
   }));
+  const payePourPlus = !!window.abonneMoi?.();
   $("nouvelEspace").disabled = espaces.length >= 5;
-  $("nouvelEspace").textContent = espaces.length >= 5 ? "5 espaces au maximum" : "Nouvel espace (" + espaces.length + "/5)";
+  $("nouvelEspace").textContent = espaces.length >= 5 ? "5 espaces au maximum" : espaces.length >= 1 && !payePourPlus ? "🔒 Ajouter un espace (abonnement)" : "Nouvel espace (" + espaces.length + "/5)";
   window.suivreEspaces?.();
 }
 function ouvrirEspaces() {
@@ -1345,6 +1435,7 @@ $("codeEspaces").onsubmit = async (e) => {
 $("retirerPinE").onclick = () => { sauver("pinEspaces", null); $("etatPinE").textContent = "Code retiré."; };
 $("nouvelEspace").onclick = () => {
   if (espaces.length >= 5) return;
+  if (espaces.length >= 1 && !window.abonneMoi?.()) { prevenir("Tu as 1 espace gratuit. Pour en ajouter d'autres, il faut l'abonnement mensuel (il inclut aussi les jeux à deux)."); window.Fenetre?.fermer(); return outils.find((o) => o.id === "abonnement").ouvrir(); }
   const id = "e" + Date.now().toString(36);
   espaces.push({ id });
   if (sauver("espaces", espaces)) allerEspace(id);
@@ -1883,9 +1974,15 @@ try {
     const ecrit = el$("texte").value.trim() !== "" && !enregistreur;
     el$("boutonEnvoi").hidden = !ecrit; el$("vocal").hidden = ecrit;
   };
-  el$("texte").addEventListener("input", basculer);
-  el$("texte").addEventListener("keydown", (e) => { if (e.key === "Enter" && window.Reg?.get("entree") === false) e.preventDefault(); });
-  el$("envoi").addEventListener("submit", () => queueMicrotask(basculer));
+  const grandir = () => { const t = el$("texte"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight + 2, 132) + "px"; };
+  el$("texte").addEventListener("input", () => { basculer(); grandir(); });
+  el$("texte").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.isComposing) return;
+    // Entrée = envoyer (sauf réglage contraire ou Maj+Entrée → nouvelle ligne)
+    if (e.shiftKey || window.Reg?.get("entree") === false) return;
+    e.preventDefault(); el$("envoi").requestSubmit();
+  });
+  el$("envoi").addEventListener("submit", () => queueMicrotask(() => { basculer(); grandir(); }));
   el$("annulerReponse").onclick = annulerReponse;
   el$("quitter").onclick = () => afficher("accueil");
   el$("menuChat").onclick = () => {
@@ -3094,6 +3191,7 @@ try {
   const finAcces = () => Math.max(abo.fin || 0, abo.bonus || 0, abo.debut ? abo.debut + essaiDuree : 0);
   const aboConnu = () => abo.fin !== null && abo.debut !== null;
   const abonneMoi = () => aboConnu() && Date.now() < finAcces();
+  window.abonneMoi = abonneMoi;
   const quand = (ms) => new Date(ms).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
   const payants = ["morpion", "puissance4", "ludo", "dames", "navale", "conquete", "aventure", "pfc", "prefere", "quidenous", "aov", "defi", "roue", "action", "verite"];
 
@@ -3131,13 +3229,13 @@ try {
     const statut = ajouter(s, "div", undefined, "carte");
     if (abonneMoi()) ajouter(statut, "p", (abo.fin >= finAcces() ? "✅ Abonnement actif" : abo.bonus >= finAcces() ? "🏷️ Offre promo active" : "🎁 Essai gratuit actif") + " jusqu'au " + quand(finAcces()));
     else {
-      ajouter(statut, "p", "🔒 Les jeux et les appels sont réservés aux abonnés. Le chat et ton espace couple restent gratuits.");
+      ajouter(statut, "p", "🔒 Les jeux à deux et les espaces en plus sont réservés aux abonnés. Le chat, les appels et ton premier espace restent gratuits.");
       if (!abo.debut) action(statut, "Essayer 3 jours gratuitement", () => F.setDoc(F.doc(db, "essais", moi.uid), { debut: F.serverTimestamp() }).catch(signaler));
     }
 
     const payer = ajouter(s, "div", undefined, "carte");
     ajouter(payer, "h2", "1 000 FCFA pour 30 jours");
-    ajouter(payer, "p", "Par personne. Pour jouer ou appeler à deux, il faut que vous soyez abonnés tous les deux.", "petit");
+    ajouter(payer, "p", "Par personne. Pour jouer à deux, il faut que vous soyez abonnés tous les deux. L'abonnement inclut aussi les espaces supplémentaires.", "petit");
     const p = abo.paiement;
     if (p?.orange || p?.moov) {
       if (p.orange) ajouter(payer, "p", "Orange Money : " + p.orange);
@@ -3226,6 +3324,8 @@ try {
       try {
         await F.setDoc(F.doc(db, "demandesPaiement", r), { uid: moi.uid, operateur: op.value, montant: m, sms: sms.value.trim().slice(0, 600), partenaire: p2, date: F.serverTimestamp(), etat: "attente" });
         localStorage.setItem("demandePaiement", r);
+        // Prévient le responsable sur son téléphone (si son serveur de notifications est prêt)
+        (async () => { try { const url = await adresseNotif(), d = (await F.getDoc(F.doc(db, "config", "adminPush"))).data(); if (url && d?.abo) fetch(url, { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + await auth.currentUser.getIdToken(), "Content-Type": "application/json" }, body: JSON.stringify({ abonnement: JSON.parse(d.abo), type: "paiement" }) }); } catch {} })();
         info.textContent = "✅ Preuve envoyée ! Le responsable la vérifie, puis active ton abonnement.";
         sms.value = montant.value = ref.value = part.value = ""; lu.textContent = ""; voirEtat(r);
       } catch (e) {
@@ -3530,7 +3630,7 @@ try {
     pc.addEventListener("icegatheringstatechange", () => pc.iceGatheringState === "complete" && ok());
     setTimeout(ok, 6000);
   });
-  const erreurAppel = (e) => finAppel(e.name === "NotAllowedError" ? "Autorise le micro (et la caméra) pour appeler." : e.code === "permission-denied" ? "Appel refusé : vérifiez que vos deux abonnements sont actifs." : "L'appel n'a pas pu démarrer. (" + (e.code || e.name || e.message) + ")");
+  const erreurAppel = (e) => finAppel(e.name === "NotAllowedError" ? "Autorise le micro (et la caméra) pour appeler." : e.code === "permission-denied" ? "Appel refusé. Recharge l'application et réessaie." : "L'appel n'a pas pu démarrer. (" + (e.code || e.name || e.message) + ")");
 
   async function appelActif(uid) {
     const [a, e] = await Promise.all([F.getDoc(F.doc(db, "abonnements", uid)), F.getDoc(F.doc(db, "essais", uid))]);
@@ -3538,7 +3638,6 @@ try {
   }
   async function appeler(video) {
     if (appel || !code) return;
-    if (!abonneMoi()) return outils.find((o) => o.id === "abonnement").ouvrir();
     if (enregistreur) return alert("Termine d'abord ton message vocal.");
     const salon = code, moi = auth.currentUser.uid;
     const a = appel = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), video, ref: refAppel(), entrant: false };
@@ -3548,7 +3647,6 @@ try {
       const autre = membresDuo.find((u) => u !== moi);
       if (appel !== a) return;
       if (!autre) return finAppel("Ta moitié n'a pas encore rejoint cet espace.");
-      if (!await appelActif(autre)) return finAppel(nomAppel() + " n'a pas d'abonnement actif. Tu peux lui en offrir un dans Plus → Mon abonnement.");
       if (appel !== a || !await preparer(a)) return;
       await a.pc.setLocalDescription(await a.pc.createOffer());
       await adresses(a.pc);
@@ -3566,7 +3664,6 @@ try {
     const a = appel = { id: d.id, video: !!d.video, offre: d.offre, ref, entrant: true, publie: true, vu: true };
     const accepter = async () => {
       clearTimeout(a.delai); clearInterval(a.sonnerie); navigator.vibrate?.(0);
-      if (!abonneMoi()) { finAppel(); return outils.find((o) => o.id === "abonnement").ouvrir(); }
       montrerAppel("Connexion…", [boutonAppel("Raccrocher", () => finAppel(), "rouge")]);
       try {
         if (!await preparer(a)) return;
@@ -3613,6 +3710,7 @@ try {
   }
   el$("appelVocal").onclick = () => appeler(false);
   el$("appelVideo").onclick = () => appeler(true);
+  el$("jeuxFenetre").onclick = () => window.Fenetre.choisir();
   addEventListener("pagehide", () => finAppel());
 
   // ===== « Tu me manques » et musique à deux =====
@@ -3904,12 +4002,23 @@ el$("manques").onclick = () => {
     try { if (Notification.permission === "granted") new Notification("Entre Nous : nouvelle connexion", { body: txt }); } catch {}
     setTimeout(() => alert(txt), 500);
   };
+  // Dernière activité (une écriture par demi-heure) : sert uniquement au tableau « Utilisateurs actifs » du responsable
+  function marquerActivite(u) {
+    try {
+      const k = "activiteMaj_" + u.uid, dernier = +localStorage.getItem(k) || 0;
+      if (Date.now() - dernier < 1800000) return;
+      localStorage.setItem(k, String(Date.now()));
+      const j = new Date(); const jour = j.getFullYear() + "-" + String(j.getMonth() + 1).padStart(2, "0") + "-" + String(j.getDate()).padStart(2, "0");
+      const nom = String(profil?.moi || "").slice(0, 40);
+      F.setDoc(F.doc(db, "activite", u.uid), { jour, derniere: F.serverTimestamp(), nom }).catch(() => {});
+    } catch {}
+  }
   A.onAuthStateChanged(auth, (utilisateur) => {
     el$("emailActuel").textContent = utilisateur ? (utilisateur.email ? "Adresse actuelle : " + utilisateur.email : "Connecte d'abord le chat.") : "Connecte d'abord le chat.";
     el$("etatNouvelEmail").textContent = "";
     finAppel(); zoneAppel.hidden = true; arretAppels?.(); arretAppels = null;
     suivreAbo(utilisateur);
-    if (utilisateur) { enregistrerParrain(utilisateur); activerPush().catch(() => {}); }
+    if (utilisateur) { enregistrerParrain(utilisateur); activerPush().catch(() => {}); marquerActivite(utilisateur); }
     outilsCloche.then((c) => {
       if (!utilisateur) return c.arreter();
       c.demarrer(F, db, utilisateur.uid, { couples: true, saufCouple: localStorage.getItem(prefixeDe(actif.id) + "couple_" + utilisateur.uid), cercle: true });

@@ -49,6 +49,7 @@ nav button.actif { background:none; color:var(--a); opacity:1; font-weight:700; 
 .reactions { background:var(--surf); border:1px solid var(--ligne); }
 .barre, #barre { background:var(--surf); border-top:1px solid var(--ligne); padding:8px 10px calc(8px + env(safe-area-inset-bottom)); }
 #conversation .barre input, #barre input[type=text] { background:var(--doux); border:0; border-radius:22px; height:44px; }
+#conversation .barre textarea#texte { background:var(--doux); border:0; border-radius:22px; }
 .barre button { width:44px; height:44px; }
 .barre button.clair, #barre button.clair { background:none; color:var(--texte); opacity:.75; }
 #barreVocal, #barreVocalSalle { background:var(--doux); }

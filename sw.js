@@ -1,5 +1,5 @@
 const CACHE = "entre-nous-v9";
-const FICHIERS = ["./", "index.html", "cercle.html", "bienvenue.html", "cercle.js", "commun.js","cartes.js","etude.js","plus.js", "langue.js", "stickers.js", "ludo.js", "cine.js", "succes.js", "bonus.js", "finitions.js", "police.js", "reglages.js", "retour.js", "dialogues.js", "vocal.js", "bonus3.js", "bonus4.js", "bonus2.js", "moderne.css", "design.css", "jeux.js", "dames.js", "navale.js", "conquete.js", "aventure.js", "cloche.js", "effacer.js", "confidentialite.html", "manifest.json", "icone-192.png"];
+const FICHIERS = ["./", "index.html", "cercle.html", "bienvenue.html", "cercle.js", "commun.js","cartes.js","etude.js","plus.js", "langue.js", "stickers.js", "ludo.js", "cine.js", "succes.js", "bonus.js", "finitions.js", "police.js", "reglages.js", "retour.js", "dialogues.js", "vocal.js", "selecteurs.js", "bonus3.js", "bonus4.js", "bonus2.js", "moderne.css", "design.css", "jeux.js", "dames.js", "navale.js", "conquete.js", "aventure.js", "cloche.js", "effacer.js", "confidentialite.html", "manifest.json", "icone-192.png"];
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
@@ -35,6 +35,7 @@ self.addEventListener("notificationclick", (e) => {
       if (l[0]) { l[0].postMessage({ reponseRapide: reponse }); return; }
       return clients.openWindow("./?rep=" + encodeURIComponent(reponse));
     }
+    if (e.notification.tag === "paiement") return clients.openWindow("admin.html");
     return l[0] ? l[0].focus() : clients.openWindow("./");
   }));
 });
@@ -48,6 +49,7 @@ const AVIS = {
   humeur: ["💭 Ta moitié a partagé son humeur ou son statut", "humeur"],
   coeur: ["Tu as reçu un battement de cœur 💓", "coeur"],
   appel: ["📞 Appel entrant : ouvre vite l'application", "appel"],
+  paiement: ["💰 Nouvelle preuve de paiement à vérifier", "paiement"],
   test: ["✅ Les notifications fonctionnent", "test"]
 };
 self.addEventListener("push", (e) => {
