@@ -144,7 +144,7 @@ window.initialiserPlus = (D) => {
     if (!dejaUtilise) {
       const pages = [
         ["💞", "Bienvenue dans Entre Nous", "Un espace privé, rien que pour vous deux : chat, appels, jeux, souvenirs."],
-        ["🔑", "Crée ton code", "Dans l'onglet Chat, crée votre code puis envoie-le à ta moitié avec le bouton WhatsApp. Il le saisit, et c'est parti."],
+        ["🔑", "Crée ton compte", "Tu arrives sur la page de création de compte. Une fois connecté(e), crée votre code et envoie-le à ta moitié par WhatsApp : c'est parti. Tes prénoms, tu les ajouteras après."],
         ["✨", "Tout est dans « Plus »", "Jeux, étude, photo du jour, défi du jour, musique à deux, le Cercle pour les amis… Tu as 3 jours d'essai de tout."]
       ];
       let i = 0;

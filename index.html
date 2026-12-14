@@ -196,43 +196,6 @@
 #coeurFlash span { display:inline-block; font-size:120px; transition:transform .12s ease-out; }
 #coeurFlash.bat span { transform:scale(1.4); }
 @media (prefers-reduced-motion: reduce) { .coeur-grand.bat { animation:none; } #coeurFlash.bat span { transform:none; } }
-
-  /* ===== Accueil romantique modernisé : styles limités à la page d'accueil ===== */
-  #accueil { padding-top:8px; }
-  .accueil-entete { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 2px 16px; }
-  .accueil-logo { color:var(--b); font-size:36px; line-height:1.05; font-weight:700; letter-spacing:-1.5px; }
-  .accueil-logo span { color:var(--a); font-family:Georgia,serif; }
-  .accueil-entete p { margin:5px 0 0; color:var(--b); opacity:.68; font-size:12px; }
-  .accueil-reglages { width:44px; min-width:44px; height:44px; min-height:44px; padding:0; border-radius:50%; background:#fff; color:var(--b); box-shadow:0 5px 18px -12px var(--b); font-size:21px; }
-  #accueil .hero-couple { position:relative; isolation:isolate; overflow:hidden; min-height:300px; padding:24px 18px 20px; border:1px solid #ffffff55; border-radius:30px; background:linear-gradient(145deg,#c72c70 0%,#8d174e 48%,#4e123f 100%); box-shadow:0 18px 36px -18px #8d174e99; }
-  #accueil .hero-couple::before, #accueil .hero-couple::after { content:""; position:absolute; z-index:-1; width:190px; height:190px; border:1px solid #ffffff20; border-radius:50%; }
-  #accueil .hero-couple::before { top:-100px; right:-55px; box-shadow:0 0 0 18px #ffffff08,0 0 0 38px #ffffff06; }
-  #accueil .hero-couple::after { bottom:-130px; left:-65px; box-shadow:0 0 0 20px #ffffff08,0 0 0 42px #ffffff06; }
-  #accueil .hero-couple .avatars { position:relative; z-index:1; margin:0 auto 12px; }
-  #accueil .hero-couple .avatars span { width:76px; height:76px; border:4px solid #fff; box-shadow:0 5px 16px #33001f55; font-size:29px; }
-  #accueil .hero-couple .avatars span + span { margin-left:-15px; }
-  #accueil .hero-couple #noms { position:relative; z-index:1; font-size:22px; font-weight:600; }
-  #accueil .hero-couple .jours-ligne { display:flex; justify-content:center; margin-top:5px; }
-  #accueil .hero-couple strong { font-size:clamp(72px,19vw,94px); line-height:1; text-shadow:0 4px 18px #3d082b55; }
-  #accueil .jours-legende { font:600 20px Georgia,serif; }
-  #accueil .jours-legende span { color:#ffd6e5; }
-  #accueil .hero-bas { display:flex; align-items:center; justify-content:center; gap:12px; margin:16px auto 0; padding-top:12px; border-top:1px solid #ffffff45; max-width:260px; color:#ffe5ef; font:italic 15px Georgia,serif; }
-  #accueil .coeur-deco { position:absolute; color:#ffd9e7; opacity:.65; pointer-events:none; }
-  #accueil .coeur-un { top:55px; left:24px; font-size:28px; transform:rotate(-15deg); }
-  #accueil .coeur-deux { top:105px; right:28px; font-size:34px; transform:rotate(12deg); }
-  .accueil-section-titre { display:flex; align-items:center; gap:10px; margin:22px 4px 10px; color:var(--b); }
-  .accueil-section-titre > span { font-size:26px; }
-  .accueil-section-titre b, .accueil-section-titre small { display:block; }
-  .accueil-section-titre b { font:700 20px Georgia,serif; }
-  .accueil-section-titre small { font-size:12px; opacity:.65; }
-  .actions-accueil { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-  .actions-accueil button { display:flex; align-items:center; gap:8px; min-width:0; min-height:76px; padding:10px 11px; border:1px solid color-mix(in srgb,var(--a) 13%,white); border-radius:20px; background:linear-gradient(145deg,#fff,#fff7fa); color:var(--b); box-shadow:0 7px 20px -15px var(--b); text-align:left; font-size:13px; line-height:1.25; }
-  .actions-accueil button .action-ico { flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:13px; background:var(--doux); font-size:20px; }
-  .actions-accueil button i { margin-left:auto; color:var(--a); font:normal 26px Georgia,serif; }
-  .accueil-retour { min-height:18px; margin:5px 4px 0; text-align:center; }
-  [data-theme=sombre] .accueil-reglages { background:#2a1b25; color:#f7e9f0; }
-  [data-theme=sombre] .actions-accueil button { background:#2a1b25; border-color:#5b3a4b; color:#f7e9f0; }
-  @media (max-width:360px) { .accueil-logo { font-size:31px; } .actions-accueil { gap:7px; } .actions-accueil button { padding:8px; font-size:12px; } }
 </style>
 <link rel="stylesheet" href="moderne.css">
 <link rel="stylesheet" href="design.css">
@@ -291,27 +254,18 @@
   </section>
 
   <section id="accueil" hidden>
-    <header class="accueil-entete">
-      <div><div class="accueil-logo serif">Entre Nous <span>♡</span></div><p>Plus qu'une appli… un lien ❤️</p></div>
-      <button type="button" class="accueil-reglages" aria-label="Réglages" onclick="afficher('reglages')">⚙</button>
-    </header>
-    <div class="hero hero-couple">
-      <span class="coeur-deco coeur-un">♥</span><span class="coeur-deco coeur-deux">♡</span>
+    <div class="hero">
       <div class="avatars"><span id="i1"></span><span id="i2"></span></div>
       <div class="serif" id="noms"></div>
-      <div class="jours-ligne"><strong id="jours"></strong></div>
-      <div class="jours-legende">jours ensemble <span>♡</span></div>
-      <div class="hero-bas">Ensemble, c'est mieux ❤️</div>
+      <strong id="jours"></strong>
+      <div>jours ensemble</div>
     </div>
     <div class="carte" id="serie" hidden></div>
-    <div class="accueil-section-titre"><span>💗</span><div><b>Vos petits gestes</b><small>Gardez le lien, même à distance</small></div></div>
-    <div class="actions-accueil">
-      <button type="button" id="pense"><span class="action-ico">💌</span><span>Je pense à toi ❤️</span><i>›</i></button>
-      <button type="button" id="manques"><span class="action-ico">🥺</span><span>Tu me manques</span><i>›</i></button>
-      <button type="button" id="arrive"><span class="action-ico">✅</span><span>Je suis bien arrivé(e)</span><i>›</i></button>
-      <button type="button" id="coeurAccueil"><span class="action-ico">💓</span><span>Envoyer un battement de cœur</span><i>›</i></button>
-    </div>
-    <p class="petit accueil-retour" id="penseEtat" role="status"></p>
+    <div class="duo"><button class="large" type="button" id="pense">Je pense à toi ❤</button>
+    <button class="large clair" type="button" id="manques">Tu me manques 🥺</button></div>
+    <button class="large clair" type="button" id="arrive" style="margin-top:8px">✅ Je suis bien arrivé(e)</button>
+    <button class="large clair" type="button" id="coeurAccueil" style="margin-top:8px">💓 Envoyer un battement de cœur</button>
+    <p class="petit" id="penseEtat" role="status"></p>
     <div class="carte" id="rappelAbo" hidden></div>
     <div class="carte" id="raccourcis"></div>
     <div class="carte" id="defiJour"></div>
@@ -351,7 +305,7 @@
       <div class="entete">
         <button type="button" id="quitter" aria-label="Retour à l'accueil">←</button>
         <span class="rond" id="initiale" aria-hidden="true">♥</span>
-        <div class="qui"><b id="nomChat">Ta moitié</b><small id="etatEntete" role="status"></small></div>
+        <div class="qui"><b id="nomChat">Ta moitié</b> <span id="cadenas" role="button" aria-label="Chiffrement" style="cursor:pointer;font-size:13px">🔓</span><small id="etatEntete" role="status"></small></div>
         <button type="button" id="appelVocal" aria-label="Appel vocal">📞</button>
         <button type="button" id="appelVideo" aria-label="Appel vidéo">🎥</button>
         <button type="button" id="jeuxFenetre" aria-label="Jouer sans quitter la discussion">🎮</button>
@@ -378,6 +332,7 @@
         </div>
         <input id="fondChat" type="file" accept="image/*" hidden>
         <div class="liste-actions">
+          <button type="button" id="phraseSecours">🔑 Nouvelle phrase de secours (chiffrement)</button>
           <button type="button" id="alertes">🔔 Activer les alertes</button>
           <button type="button" id="testerAlertes" hidden>🧪 Tester les alertes</button>
           <p class="petit" id="aideAlertes" hidden>Pour recevoir les messages application fermée : dans les réglages du téléphone, ouvre Applications, ton navigateur (ou Entre Nous), Batterie, puis choisis « Sans restriction ». Garde aussi les notifications autorisées.</p>
@@ -521,6 +476,7 @@
 <script src="bonus2.js"></script>
 <script src="retour.js"></script>
 <script src="dialogues.js"></script>
+<script src="chiffre.js"></script>
 <script src="vocal.js"></script>
 <script src="selecteurs.js"></script>
 <script src="bonus3.js"></script>
@@ -600,6 +556,7 @@ let memoriserPage = false;
 const pageAvant = (() => { try { return localStorage.getItem("dernierePage") || ""; } catch { return ""; } })();
 function afficher(page) {
   if (window.Fenetre?.filtrer(page)) return;
+  if (!profil && page === "accueil") page = "profil";
   if (memoriserPage) try { localStorage.setItem("dernierePage", page); } catch {}
   document.querySelectorAll("section").forEach((s) => s.hidden = s.id !== page);
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("actif", b.dataset.page === page));
@@ -1518,7 +1475,8 @@ if (profil) {
 } else {
   // Venue par un lien d'invitation : on ouvre directement la page de connexion / création de compte
   let inv = null; try { inv = localStorage.getItem("codeInvitation"); } catch {}
-  afficher(inv ? "chat" : "profil");
+  // Première ouverture : on propose tout de suite de créer le compte ; les prénoms se remplissent après
+  afficher("chat");
 }
 memoriserPage = true;
 new MutationObserver(() => { if (!$("conversation").hidden) try { localStorage.setItem("chatOuvert", "1"); } catch {} }).observe($("conversation"), { attributes: true, attributeFilter: ["hidden"] });
@@ -1543,6 +1501,7 @@ try {
   let db;
   try { db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }), experimentalAutoDetectLongPolling: true }); }
   catch { db = F.getFirestore(app); }
+  window.Chiffre.init({ F, db, auth });
   let code = null, arreter = null;
   window.coupleCode = () => code;
   window.monUid = () => auth.currentUser?.uid || "";
@@ -1599,7 +1558,7 @@ try {
     action(epingle ? "📌 Désépingler" : "📌 Épingler", () => basculerEpingle(id, m));
     if (m.uid === moi && !m.genre && m.texte !== "[[del]]") action("Modifier", async () => {
       const t = (await demander("Modifier le message", m.texte))?.trim().slice(0, 500);
-      if (t && t !== m.texte) F.updateDoc(refMessage(id), { texte: t, modifie: true }).catch(signaler);
+      if (t && t !== m.texte) window.Chiffre.texte(code, t).then((x) => F.updateDoc(refMessage(id), { texte: x, modifie: true })).catch(signaler);
     });
     if (m.uid === moi && !m.genre && m.texte !== "[[del]]") action("🚫 Supprimer pour tous (garder une trace)", async () => { if ((await confirmer("Le message sera remplacé par « Message supprimé » chez vous deux."))) F.updateDoc(refMessage(id), { texte: "[[del]]", modifie: true }).catch(signaler); });
     if (m.uid === moi) action("Supprimer pour nous deux", async () => { if ((await confirmer("Supprimer ce message pour vous deux ?"))) F.deleteDoc(refMessage(id)).catch(signaler); });
@@ -1745,14 +1704,14 @@ try {
     if (!z) { z = creer("div", undefined, "bandeau"); z.id = "epingle"; z.style.cursor = "pointer"; el$("messages").before(z); }
     z.hidden = !epingles.length; if (!epingles.length) return;
     const p = epingles[tourEpingle % epingles.length];
-    z.replaceChildren(creer("span", "📌 " + (epingles.length > 1 ? "(" + (tourEpingle % epingles.length + 1) + "/" + epingles.length + ") " : "") + p.t));
+    z.replaceChildren(creer("span", "📌 " + (epingles.length > 1 ? "(" + (tourEpingle % epingles.length + 1) + "/" + epingles.length + ") " : "") + (p.t || (() => { const d = docs.find((q) => q.id === p.id); return d ? resume(d.data()).slice(0, 60) : "Message épinglé"; })())));
     const x = creer("button", "✕"); x.type = "button"; x.setAttribute("aria-label", "Retirer l'épingle");
     x.onclick = (e) => { e.stopPropagation(); epingles = epingles.filter((q) => q.id !== p.id); publier("epingles", { l: epingles }); majEpingles(); };
     z.append(x);
     z.onclick = () => { bulles.get(p.id)?.bulle.scrollIntoView({ block: "center", behavior: "smooth" }); tourEpingle++; setTimeout(majEpingles, 600); };
   }
   function basculerEpingle(id, m) {
-    epingles = epingles.some((p) => p.id === id) ? epingles.filter((p) => p.id !== id) : [...epingles, { id, t: (window.Stickers?.code(m.texte) ? "Autocollant" : resume(m)).slice(0, 60) }].slice(-3);
+    epingles = epingles.some((p) => p.id === id) ? epingles.filter((p) => p.id !== id) : [...epingles, { id, t: window.Chiffre.actif(code) ? "" : (window.Stickers?.code(m.texte) ? "Autocollant" : resume(m)).slice(0, 60) }].slice(-3);
     publier("epingles", { l: epingles }); majEpingles();
   }
   const optionsEphemere = [[0, "désactivés"], [24, "24 heures"], [168, "7 jours"]];
@@ -1873,15 +1832,38 @@ try {
   let limiteMsg = eco() ? 50 : 200;
   function ecouterMessages(c) {
     arreter?.();
+    window.Chiffre.demarrer(c);
     const requete = F.query(F.collection(db, "couples", c, "messages"), F.orderBy("date"), F.limitToLast(limiteMsg));
-    arreter = F.onSnapshot(requete, { includeMetadataChanges: true }, (r) => {
-      docs = r.docs;
+    let dernier = null, tour = 0;
+    const traiter = async (r) => {
+      const n = ++tour;
+      let liste = r.docs;
+      try { liste = await window.Chiffre.docs(c, r.docs); } catch {}
+      if (n !== tour || c !== code) return;
+      docs = liste;
       dessinerMessages();
       annoncer();
       majSerie();
       el$("plusAnciens").hidden = r.docs.length < limiteMsg;
-    }, signaler);
+    };
+    const retirerMaj = window.Chiffre.surMaj(() => { if (c !== code) return retirerMaj(); majCadenas(); if (dernier) traiter(dernier); });
+    const arretSnap = F.onSnapshot(requete, { includeMetadataChanges: true }, (r) => { dernier = r; traiter(r); }, signaler);
+    arreter = () => { arretSnap(); retirerMaj(); };
+    majCadenas();
   }
+  function majCadenas() {
+    const b = el$("cadenas"); if (!b) return;
+    const e = code ? window.Chiffre.etat(code) : "attente";
+    b.textContent = e === "actif" ? "🔒" : "🔓";
+    b.dataset.etat = e;
+  }
+  el$("cadenas").onclick = (ev) => {
+    ev.stopPropagation();
+    const e = window.Chiffre.etat(code);
+    alert(e === "actif" ? "🔒 Vos messages, photos et vocaux sont chiffrés de bout en bout : seuls vos deux téléphones peuvent les lire. Même le propriétaire de l'application ne peut pas les voir."
+      : e === "bloque" ? "🔓 Le chiffrement n'est pas activé sur ce téléphone (phrase de secours non saisie). Rouvre l'application pour réessayer."
+      : "🔓 Pas encore chiffré : ta moitié doit ouvrir la dernière version de l'application. Dès que c'est fait, vos nouveaux messages seront chiffrés automatiquement.");
+  };
   el$("plusAnciens").onclick = () => { limiteMsg += eco() ? 50 : 200; el$("panneau").hidden = true; ecouterMessages(code); };
 
   // ===== Inviter, série et récap =====
@@ -1983,7 +1965,7 @@ try {
     try {
       const r = await F.getDocs(F.query(F.collection(db, "couples", code, "messages"), F.orderBy("date")));
       const moi = auth.currentUser.uid, lui = actif.surnom || nomPartenaire || "Ta moitié", moiNom = lire("profil", null)?.moi || "Moi";
-      const lignes = r.docs.map((d) => d.data({ serverTimestamps: "estimate" })).map((m) => {
+      const lignes = (await window.Chiffre.docs(code, r.docs)).map((d) => d.data({ serverTimestamps: "estimate" })).map((m) => {
         const quand = m.date?.toDate ? m.date.toDate().toLocaleString("fr-FR") : "";
         const contenu = window.Stickers?.code(m.texte) || window.Stickers?.estMien(m) ? "[autocollant]" : m.genre === "image" ? "[photo]" : m.genre === "audio" ? "[vocal]" : m.genre === "video" ? "[vidéo]" : m.texte || "";
         return "[" + quand + "] " + (m.uid === moi ? moiNom : lui) + " : " + contenu;
@@ -2010,7 +1992,8 @@ try {
     if (!code) return false;
     const message = { uid: auth.currentUser.uid, texte, date: F.serverTimestamp() };
     if (reponse) message.reponse = reponse;
-    suivreEnvoi(F.addDoc(F.collection(db, "couples", code, "messages"), message));
+    const c = code;
+    suivreEnvoi(window.Chiffre.fermer(c, message).then((m) => F.addDoc(F.collection(db, "couples", c, "messages"), m)));
     if (silencieux !== true) notifier("message");
     annulerReponse(); descendre();
     return true;
@@ -2171,7 +2154,7 @@ try {
   function envoyerMedia(genre, media, uneFois) {
     if (!code) return;
     if (media.length > 700000) return etat("Fichier trop lourd.");
-    suivreEnvoi(F.addDoc(F.collection(db, "couples", code, "messages"), { uid: auth.currentUser.uid, texte: uneFois ? "[[1x]]" : "", genre, media, date: F.serverTimestamp() }));
+    { const c = code; suivreEnvoi(window.Chiffre.fermer(c, { uid: auth.currentUser.uid, texte: uneFois ? "[[1x]]" : "", genre, media, date: F.serverTimestamp() }).then((m) => F.addDoc(F.collection(db, "couples", c, "messages"), m))); }
     notifier("message");
   }
   el$("envoyerPhoto").onclick = () => el$("photoChat").click();
@@ -2180,7 +2163,7 @@ try {
     envoyerCode: (id) => window.envoyer("[[s:" + id + "]]", true),
     envoyerPhoto: (url) => {
       if (!code) return etat("Connecte d'abord le chat.");
-      suivreEnvoi(F.addDoc(F.collection(db, "couples", code, "messages"), { uid: auth.currentUser.uid, texte: "[[mine]]", genre: "image", media: url, date: F.serverTimestamp() }));
+      { const c = code; suivreEnvoi(window.Chiffre.fermer(c, { uid: auth.currentUser.uid, texte: "[[mine]]", genre: "image", media: url, date: F.serverTimestamp() }).then((m) => F.addDoc(F.collection(db, "couples", c, "messages"), m))); }
       notifier("message");
     }
   });
@@ -2981,10 +2964,17 @@ try {
         return f;
       }));
     };
-    arretAlbum = F.onSnapshot(requete, (r) => {
-      photosAlbum = r.docs.slice().reverse().filter((d) => estImage(d.data().image)).map((d) => ({ id: d.id, ...d.data() }));
+    let dernierA = null, tourA = 0;
+    const traiterA = async (r) => {
+      const n = ++tourA; let liste = r.docs;
+      try { liste = await window.Chiffre.docs(code, r.docs); } catch {}
+      if (n !== tourA) return;
+      photosAlbum = liste.slice().reverse().filter((d) => estImage(d.data().image)).map((d) => ({ id: d.id, ...d.data() }));
       peindre();
-    }, signaler);
+    };
+    const arretSnapA = F.onSnapshot(requete, (r) => { dernierA = r; traiterA(r); }, signaler);
+    const arretMajA = window.Chiffre.surMaj(() => { if (dernierA) traiterA(dernierA); });
+    arretAlbum = () => { arretSnapA(); arretMajA(); };
   }
   el$("ajoutCommun").onclick = () => el$("photoCommune").click();
   el$("photoCommune").onchange = async () => {
@@ -2994,10 +2984,11 @@ try {
     const legende = ((await demander("Légende (facultative)")) || "").slice(0, 60);
     const connus = [...new Set(photosAlbum.map((p) => p.theme).filter(Boolean))];
     const theme = ((await demander("Dans quel album ? (ex. Voyages, Anniversaires, Sorties)" + (connus.length ? "\nDéjà : " + connus.join(", ") : "") + "\nLaisse vide pour ne pas classer.", themeAlbum !== "tout" ? themeAlbum : "")) || "").trim().slice(0, 20);
-    const base = { par: auth.currentUser.uid, image, legende, date: F.serverTimestamp() };
+    const c = code, base = await window.Chiffre.fermer(c, { par: auth.currentUser.uid, image, legende, date: F.serverTimestamp() });
+    const avecTheme = theme ? { ...base, theme: await window.Chiffre.texte(c, theme) } : base;
     // Si les nouvelles règles ne sont pas encore publiées, la photo part quand même, sans classement
-    F.addDoc(F.collection(db, "couples", code, "album"), theme ? { ...base, theme } : base)
-      .catch(() => theme ? F.addDoc(F.collection(db, "couples", code, "album"), base).then(() => alert("Photo envoyée, mais sans album : publie les nouvelles règles Firestore.")) : Promise.reject())
+    F.addDoc(F.collection(db, "couples", c, "album"), avecTheme)
+      .catch(() => theme ? F.addDoc(F.collection(db, "couples", c, "album"), base).then(() => alert("Photo envoyée, mais sans album : publie les nouvelles règles Firestore.")) : Promise.reject())
       .catch(() => alert("Photo non envoyée. Vérifie la connexion et les règles Firestore."));
     el$("photoCommune").value = "";
   };
@@ -3450,7 +3441,7 @@ try {
       const fin = new Date(debut.getTime() + 86400000);
       try {
         const r = await F.getDocs(F.query(F.collection(db, "couples", salon, "album"), F.where("date", ">", new Date(debut.getTime() - 1)), F.where("date", "<", fin)));
-        const photos = r.docs.map((d) => d.data({ serverTimestamps: "estimate" })).filter((x) => estImage(x.image) && x.date?.toDate && x.date.toDate() >= debut && x.date.toDate() < fin);
+        const photos = (await window.Chiffre.docs(salon, r.docs)).map((d) => d.data({ serverTimestamps: "estimate" })).filter((x) => estImage(x.image) && x.date?.toDate && x.date.toDate() >= debut && x.date.toDate() < fin);
         if (photos.length) trouves.push([libelle, photos.slice(0, 3)]);
       } catch { return; }
       if (trouves.length) break;
@@ -3757,6 +3748,7 @@ try {
   el$("appelVocal").onclick = () => appeler(false);
   el$("appelVideo").onclick = () => appeler(true);
   el$("jeuxFenetre").onclick = () => window.Fenetre.choisir();
+  el$("phraseSecours").onclick = async () => { el$("panneau").hidden = true; if (!(await window.Chiffre.changerPhrase())) alert("Le chiffrement n'est pas encore actif sur ce téléphone."); };
   addEventListener("pagehide", () => finAppel());
 
   // ===== « Tu me manques » et musique à deux =====
@@ -3913,7 +3905,7 @@ el$("manques").onclick = () => {
     try {
       const r = await F.getDocs(F.query(F.collection(db, "couples", salon, "messages"), F.orderBy("date"), F.limitToLast(3000)));
       if (code !== salon) return;
-      const ms = r.docs.map((d) => d.data({ serverTimestamps: "estimate" })).filter((m) => m.date?.toDate);
+      const ms = (await window.Chiffre.docs(salon, r.docs)).map((d) => d.data({ serverTimestamps: "estimate" })).filter((m) => m.date?.toDate);
       if (!ms.length) return zone.replaceChildren(creer("p", "Pas encore de messages."));
       const lui = actif.surnom || nomPartenaire || "Ta moitié", nomMoi = lire("profil", null)?.moi || "Moi";
       const par = { moi: ms.filter((m) => m.uid === moi), lui: ms.filter((m) => m.uid !== moi) };
@@ -4024,7 +4016,7 @@ el$("manques").onclick = () => {
     const moi = auth.currentUser?.uid;
     if (!moi || !code) return null;
     const r = await F.getDocs(F.query(F.collection(db, "couples", code, "messages"), F.orderBy("date")));
-    const msgs = r.docs.map((d) => { const m = d.data({ serverTimestamps: "estimate" }); return { moi: m.uid === moi, texte: m.texte, genre: m.genre || "", date: m.date?.toDate ? m.date.toDate().getTime() : 0, coeur: Object.values(m.reactions || {}).includes("❤️"), media: m.genre === "image" ? m.media : "" }; });
+    const msgs = (await window.Chiffre.docs(code, r.docs)).map((d) => { const m = d.data({ serverTimestamps: "estimate" }); return { moi: m.uid === moi, texte: m.texte, genre: m.genre || "", date: m.date?.toDate ? m.date.toDate().getTime() : 0, coeur: Object.values(m.reactions || {}).includes("❤️"), media: m.genre === "image" ? m.media : "" }; });
     return { moiNom: lire("profil", null)?.moi || "Moi", luiNom: actif.surnom || nomPartenaire || "Ta moitié", messages: msgs, photos: photosAlbum.map((p) => ({ image: p.image, legende: p.legende || "" })) };
   };
   // Alerte : ton compte est ouvert sur un autre téléphone
@@ -4065,6 +4057,7 @@ el$("manques").onclick = () => {
     finAppel(); zoneAppel.hidden = true; arretAppels?.(); arretAppels = null;
     suivreAbo(utilisateur);
     if (utilisateur) { enregistrerParrain(utilisateur); activerPush().catch(() => {}); marquerActivite(utilisateur); }
+    if (utilisateur && !lire("profil", null)) setTimeout(() => { if (!lire("profil", null) && auth.currentUser) annonce("👋 Dernière étape : dis-nous vos prénoms et vos dates, pour personnaliser votre espace.", [["Compléter mon profil", () => afficher("profil")], ["Plus tard", () => {}]]); }, 2500);
     outilsCloche.then((c) => {
       if (!utilisateur) return c.arreter();
       c.demarrer(F, db, utilisateur.uid, { couples: true, saufCouple: localStorage.getItem(prefixeDe(actif.id) + "couple_" + utilisateur.uid), cercle: true });
@@ -4072,7 +4065,7 @@ el$("manques").onclick = () => {
     arretsSignaux.forEach((a) => a()); arretsSignaux = [];
     monLu = null; dejaVus = null; queueMicrotask(majNonLus);
     if (utilisateur && !document.getElementById("espaces").hidden && !document.getElementById("contenuEspaces").hidden) queueMicrotask(() => window.suivreEspaces());
-    arreter?.(); arreter = null; arretPartage?.(); arretPartage = null; suiviAov?.(); suiviAov = null; suiviDuo?.(); suiviDuo = null; arretInvitation?.(); window.Succes?.arreter(); el$("invitation").hidden = true; membresDuo = []; suivi?.(); suivi = null; el$("recherche").hidden = true; el$("grand").hidden = true; veilles.forEach((a) => a()); veilles = []; arretJeu?.(); arretJeu = null; arretPresence?.(); arretAlbum?.(); clearInterval(minuterie); presenceAutre = null;
+    window.Chiffre?.arreter(); arreter?.(); arreter = null; arretPartage?.(); arretPartage = null; suiviAov?.(); suiviAov = null; suiviDuo?.(); suiviDuo = null; arretInvitation?.(); window.Succes?.arreter(); el$("invitation").hidden = true; membresDuo = []; suivi?.(); suivi = null; el$("recherche").hidden = true; el$("grand").hidden = true; veilles.forEach((a) => a()); veilles = []; arretJeu?.(); arretJeu = null; arretPresence?.(); arretAlbum?.(); clearInterval(minuterie); presenceAutre = null;
     poserPhoto("i2", null); poserPhoto("initiale", null); el$("albumCommun").replaceChildren(); el$("ajoutCommun").hidden = true; el$("dessin").hidden = true;
     el$("etatCommun").textContent = "Connecte le chat pour partager des photos."; el$("etatSuppr").textContent = "Connecte d'abord le chat."; arretLecture?.(); arretLecture = null; docs = []; bulles.clear(); luParAutre = 0; dernierVu = ""; annulerReponse(); fermerActions(); el$("panneau").hidden = true; points = {};  partie = { manche: "debut", joue: [] }; resultat = null; precedent = annoncee = ""; enregistreur?.stop(); code = null;
     el$("messages").replaceChildren();
