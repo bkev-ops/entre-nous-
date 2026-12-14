@@ -138,10 +138,8 @@ service cloud.firestore {
         && request.resource.data.get('nom', '') is string && request.resource.data.get('nom', '').size() <= 40;
     }
     match /config/relais {
-      // Les identifiants TURN ne doivent jamais être distribués aux clients.
-      allow get: if admin();
-      allow create, update: if admin()
-        && request.resource.data.keys().hasOnly(['serveur', 'utilisateur', 'motdepasse']);
+      // Aucun identifiant TURN permanent n'est distribué par l'application.
+      allow read, write: if false;
     }
     // Codes promo : le responsable les crée, chaque compte ne peut en utiliser qu'un seul, une seule fois
     match /promos/{c} {
