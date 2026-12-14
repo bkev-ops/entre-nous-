@@ -4078,7 +4078,25 @@ el$("manques").onclick = () => {
     if (invitation) { try { localStorage.removeItem("codeInvitation"); } catch {} }
     if (c) ouvrir(c);
     else if (invitation) { voir("liaison"); etat("Connexion à ta moitié…"); rejoindreAvec(invitation, true); }
-    else { voir("liaison"); etat("Relie ton compte à celui de ta moitié."); }
+    else {
+      // Nouveau téléphone : on retrouve le couple déjà lié à ce compte au lieu de redemander « créer ou rejoindre »
+      voir("liaison"); etat("Recherche de ton espace…");
+      const uid = utilisateur.uid;
+      F.getDocs(F.query(F.collection(db, "couples"), F.where("membres", "array-contains", uid))).then((r) => {
+        if (auth.currentUser?.uid !== uid || code) return;
+        const pris = new Set(espaces.map((x) => localStorage.getItem(prefixeDe(x.id) + "couple_" + uid)).filter(Boolean));
+        const libres = r.docs.map((d) => d.id).filter((id) => !pris.has(id));
+        if (!libres.length) return etat("Relie ton compte à celui de ta moitié.");
+        // Les autres couples du compte deviennent des espaces (5 au maximum)
+        libres.slice(1, 5 - espaces.length + 1).forEach((id) => {
+          const e = { id: "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5) };
+          espaces.push(e);
+          try { localStorage.setItem(prefixeDe(e.id) + "couple_" + uid, id); localStorage.setItem("espaces", JSON.stringify(espaces)); } catch {}
+        });
+        try { localStorage.setItem(cle(), libres[0]); } catch {}
+        ouvrir(libres[0]);
+      }).catch(() => etat("Relie ton compte à celui de ta moitié."));
+    }
   });
 } catch (e) {
   etat("Chat indisponible : vérifie ta connexion Internet puis recharge la page.");
