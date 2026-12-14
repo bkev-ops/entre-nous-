@@ -1,0 +1,32 @@
+name: Vérification des règles Firestore
+
+on:
+  pull_request:
+    paths:
+      - "firestore.rules"
+      - "firebase.json"
+      - ".github/workflows/firestore-rules.yml"
+  push:
+    branches: [main]
+    paths:
+      - "firestore.rules"
+      - "firebase.json"
+      - ".github/workflows/firestore-rules.yml"
+
+jobs:
+  validate-firestore-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+      - name: Installer Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Vérifier les règles avec l'émulateur Firestore
+        run: npx --yes firebase-tools emulators:exec --only firestore --project demo-entre-nous "echo 'Règles Firestore chargées par l’émulateur.'"

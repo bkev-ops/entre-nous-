@@ -55,12 +55,6 @@ button.clair{background:#f4dbe4;color:#5b1648}
 <button type="button" id="actualiserActifs" class="clair">Actualiser</button>
 <div id="listeActifs"></div>
 </div>
-<div class="carte" id="alerteAdmin">
-<h2>Être prévenu des paiements</h2>
-<p class="petit">Active-le sur le téléphone que tu as sur toi : tu reçois une notification dès qu'un abonné envoie une preuve de paiement. Il faut que le serveur de notifications soit configuré plus bas.</p>
-<button type="button" id="alerterPaiements">🔔 Me prévenir sur ce téléphone</button>
-<p id="resultatAlerte" role="status"></p>
-</div>
 <div class="carte" id="demandes">
 <h2>Paiements à vérifier</h2>
 <p class="petit">Les abonnés collent ici le SMS de leur paiement. Compare avec le SMS que tu as reçu sur ton téléphone, puis active en un clic.</p>
@@ -96,16 +90,6 @@ button.clair{background:#f4dbe4;color:#5b1648}
 <label for="contact">Où t'envoyer la référence (ex. WhatsApp +226…)</label><input id="contact" maxlength="80">
 <button>Enregistrer</button>
 <p id="resultatNumeros" role="status"></p>
-</form>
-<form id="relais" class="carte">
-<h2>Relais pour les appels</h2>
-<p>Il sert quand un réseau mobile bloque les appels. Colle ici les trois informations données par ton fournisseur de relais (TURN). Les abonnés peuvent techniquement les voir : n'utilise jamais ton mot de passe personnel.</p>
-<label for="serveur">Adresse du serveur (ex. nom.exemple.com:3478)</label><input id="serveur" maxlength="300" autocapitalize="off" autocomplete="off">
-<label for="utilisateur">Nom d'utilisateur</label><input id="utilisateur" maxlength="200" autocapitalize="off" autocomplete="off">
-<label for="motdepasse">Mot de passe du relais</label><input id="motdepasse" maxlength="200" autocapitalize="off" autocomplete="off">
-<button>Enregistrer</button>
-<button type="button" id="tester" class="clair">Tester le relais</button>
-<p id="resultatRelais" role="status"></p>
 </form>
 <form id="notifications" class="carte">
 <h2>Notifications (application fermée)</h2>
@@ -162,8 +146,6 @@ try {
     chargerListes(); chargerPromos(); chargerDemandes(); chargerActifs();
     const c = await F.getDoc(F.doc(db, "config", "paiement"));
     if (c.exists()) ["orange", "moov", "contact", "offres"].forEach((n) => $(n).value = c.data()[n] || "");
-    const r = await F.getDoc(F.doc(db, "config", "relais")).catch(echec("resultatRelais"));
-    if (r?.exists?.()) champsRelais.forEach((n) => $(n).value = r.data()[n] || "");
     const n = await F.getDoc(F.doc(db, "config", "notifications")).catch(echec("resultatNotif"));
     if (n?.exists?.()) $("url").value = n.data().url || "";
   });
@@ -280,25 +262,6 @@ try {
   }
   $("actualiserActifs").onclick = chargerActifs;
 
-  // ===== Être prévenu des paiements =====
-  $("alerterPaiements").onclick = async () => {
-    const info = (t) => $("resultatAlerte").textContent = t;
-    try {
-      if (!("Notification" in window) || !("serviceWorker" in navigator)) return info("Ce navigateur ne gère pas les notifications.");
-      if (await Notification.requestPermission() !== "granted") return info("Autorise les notifications dans les réglages du navigateur.");
-      info("Activation…");
-      const url = await verifierServeur();
-      const { cle } = await (await fetch(url)).json();
-      const deB64 = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-      const service = (await navigator.serviceWorker.getRegistration()) || (await navigator.serviceWorker.register("sw.js"));
-      await navigator.serviceWorker.ready;
-      let abo = await service.pushManager.getSubscription();
-      if (!abo) abo = await service.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: deB64(cle) });
-      await F.setDoc(F.doc(db, "config", "adminPush"), { abo: JSON.stringify(abo), date: F.serverTimestamp() });
-      info("✅ C'est fait : ce téléphone sera prévenu à chaque nouvelle preuve de paiement.");
-    } catch (e) { info("❌ " + (e.code || e.message)); }
-  };
-
   async function chargerListes() {
     try {
       const r = await F.getDocs(F.collection(db, "abonnements"));
@@ -355,33 +318,6 @@ try {
   $("retirer").onclick = () => {
     const u = lireCode();
     if (u && confirm("Retirer l'abonnement de ce code ?")) F.deleteDoc(refAbo(u)).then(() => $("resultat").textContent = "Abonnement retiré.").catch(echec("resultat"));
-  };
-  const champsRelais = ["serveur", "utilisateur", "motdepasse"];
-  const valeursRelais = () => Object.fromEntries(champsRelais.map((n) => [n, $(n).value.trim()]));
-  $("relais").onsubmit = (e) => {
-    e.preventDefault();
-    F.setDoc(F.doc(db, "config", "relais"), valeursRelais())
-      .then(() => $("resultatRelais").textContent = "✅ Enregistré").catch(echec("resultatRelais"));
-  };
-  // N'accepte que les chemins passant par le relais : s'il n'y en a aucun, il ne marche pas
-  $("tester").onclick = async () => {
-    const v = valeursRelais(), info = (t) => $("resultatRelais").textContent = t;
-    if (!v.serveur) return info("Écris d'abord l'adresse du serveur.");
-    info("Test en cours (10 secondes au plus)…");
-    let pc;
-    try {
-      const urls = v.serveur.split(",").map((x) => x.trim()).filter(Boolean)
-        .flatMap((x) => /^turns?:/.test(x) ? [x] : ["turn:" + x, "turn:" + x + "?transport=tcp"]);
-      pc = new RTCPeerConnection({ iceTransportPolicy: "relay", iceServers: [{ urls, username: v.utilisateur, credential: v.motdepasse }] });
-      const trouve = new Promise((ok) => {
-        pc.onicecandidate = (e) => { if (e.candidate?.candidate.includes(" typ relay")) ok(true); };
-        setTimeout(() => ok(false), 10000);
-      });
-      pc.createDataChannel("test");
-      await pc.setLocalDescription(await pc.createOffer());
-      info(await trouve ? "✅ Le relais répond. Pense à enregistrer." : "❌ Le relais ne répond pas. Vérifie les trois champs et ta connexion.");
-    } catch (e) { info("❌ Adresse ou identifiants non valides. (" + e.name + ")"); }
-    pc?.close();
   };
   $("fabriquer").onclick = async () => {
     if (!confirm("Fabriquer une nouvelle clé ? Si tu en as déjà mis une dans Cloudflare et que tu la remplaces, chacun devra rouvrir l'application.")) return;

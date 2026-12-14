@@ -3362,8 +3362,7 @@ try {
       try {
         await F.setDoc(F.doc(db, "demandesPaiement", r), { uid: moi.uid, operateur: op.value, montant: m, sms: sms.value.trim().slice(0, 600), partenaire: p2, date: F.serverTimestamp(), etat: "attente" });
         localStorage.setItem("demandePaiement", r);
-        // Prévient le responsable sur son téléphone (si son serveur de notifications est prêt)
-        (async () => { try { const url = await adresseNotif(), d = (await F.getDoc(F.doc(db, "config", "adminPush"))).data(); if (url && d?.abo) fetch(url, { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + await auth.currentUser.getIdToken(), "Content-Type": "application/json" }, body: JSON.stringify({ abonnement: JSON.parse(d.abo), type: "paiement" }) }); } catch {} })();
+        // L'alerte push administrateur est désactivée : son abonnement ne doit pas être lisible par tous.
         info.textContent = "✅ Preuve envoyée ! Le responsable la vérifie, puis active ton abonnement.";
         sms.value = montant.value = ref.value = part.value = ""; lu.textContent = ""; voirEtat(r);
       } catch (e) {
@@ -3609,30 +3608,9 @@ try {
     }, 5000);
   }
 
-  // Le relais fait passer l'appel quand le réseau bloque la liaison directe
-  // Relais Cloudflare (via ton Worker) : gardé 12 h sur le téléphone
-  async function relaisCloudflare() {
-    try {
-      const c = JSON.parse(localStorage.getItem("relaisCF") || "null");
-      if (c && Date.now() - c.t < 12 * 3600000 && c.ice?.length) return c.ice;
-      const url = await adresseNotif(); if (!url) return [];
-      const r = await fetch(url.replace(/\/$/, "") + "/turn", { method: "POST", headers: { Authorization: "Bearer " + await auth.currentUser.getIdToken(), "Content-Type": "application/json" }, body: "{}" });
-      if (!r.ok) return [];
-      const j = await r.json(), ice = Array.isArray(j.iceServers) ? j.iceServers : j.iceServers ? [j.iceServers] : [];
-      const propre = ice.map((s) => ({ ...s, urls: (Array.isArray(s.urls) ? s.urls : [s.urls]).filter((u) => /^turns?:/.test(u)) })).filter((s) => s.urls.length && s.username);
-      if (propre.length) try { localStorage.setItem("relaisCF", JSON.stringify({ t: Date.now(), ice: propre })); } catch {}
-      return propre;
-    } catch { return []; }
-  }
-  async function serveurRelais() {
-    try {
-      const d = (await F.getDoc(F.doc(db, "config", "relais"))).data();
-      if (!d?.serveur) return await relaisCloudflare();
-      const urls = d.serveur.split(",").map((x) => x.trim()).filter(Boolean)
-        .flatMap((x) => /^turns?:/.test(x) ? [x] : ["turn:" + x, "turn:" + x + "?transport=tcp"]);
-      return [{ urls, username: d.utilisateur, credential: d.motdepasse }];
-    } catch { return []; }
-  }
+    // Offre zéro budget : aucun identifiant TURN permanent n'est envoyé au navigateur.
+  // Les appels utilisent STUN direct. Certains réseaux restrictifs peuvent donc bloquer la liaison.
+  async function serveurRelais() { return []; }
   async function preparer(a) {
     const flux = await navigator.mediaDevices.getUserMedia({ audio: true, video: a.video ? { facingMode: "user", width: { ideal: eco() ? 320 : 640 } } : false });
     if (appel !== a) { flux.getTracks().forEach((t) => t.stop()); return false; }

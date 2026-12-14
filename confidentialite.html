@@ -16,7 +16,7 @@
 <h2>Abonnement</h2>
 <p>Ton code d'abonné, la date de fin de ton abonnement ou le début de ton essai, et la référence de chaque paiement activé sont enregistrés. Le paiement se fait en dehors de l'application, par mobile money. La référence de paiement et la date d'essai sont conservées même après suppression du compte.</p>
 <h2>Appels</h2>
-<p>Les appels ne sont pas enregistrés. Le son et l'image passent directement entre les deux téléphones : ton adresse IP peut donc être visible par ton partenaire. Un serveur de Google sert à établir la liaison. Si le réseau bloque la liaison directe, le son et l'image (chiffrés) passent par un serveur relais d'une autre entreprise.</p>
+<p>Les appels ne sont pas enregistrés. Le son et l'image passent directement entre les deux téléphones : ton adresse IP peut donc être visible par ton partenaire. Un serveur STUN de Google aide à établir la liaison. La version actuelle n'active pas de serveur relais TURN : si le réseau bloque la liaison directe, l'appel peut échouer.</p>
 <h2>Notifications</h2>
 <p>Si tu actives les alertes, une adresse technique de notification de ton téléphone est enregistrée, visible par les membres de ton espace. Un serveur Cloudflare envoie la notification, via le service de ton navigateur (Google, par exemple). Il ne reçoit ni le texte des messages ni les noms.</p>
 <h2>Profil et musique</h2>
