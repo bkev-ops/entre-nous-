@@ -105,6 +105,7 @@ try {
   let db;
   try { db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }), experimentalAutoDetectLongPolling: true }); }
   catch { db = F.getFirestore(app); }
+  window.Chiffre?.init({ F, db, auth });
   let moi = null, profil = null, relations = [], bloques = [];
   const personnes = new Map(), ecoutes = new Map(), statuts = new Map();
   let arrets = [];
@@ -261,7 +262,8 @@ try {
       F.setDoc(F.doc(db, ...chemin, "vues", moi), { date: F.serverTimestamp() }).catch(() => {});
       // La réponse arrive dans la discussion privée, avec le statut cité
       const repondre = essayer(async (texte) => {
-        await F.addDoc(F.collection(db, "discussions", paire(moi, s.uid), "messages"), { uid: moi, texte, date: F.serverTimestamp(), reponse: { id: s.id, nom: "Statut", texte: (s.texte || (estVideo(s.video) ? "🎥 Vidéo" : estImage(s.image) ? "📷 Photo" : "🎤 Vocal")).slice(0, 100) } });
+        const canalR = "p:" + s.uid; await window.Chiffre.demarrerPaire(canalR, s.uid);
+        await F.addDoc(F.collection(db, "discussions", paire(moi, s.uid), "messages"), await window.Chiffre.fermer(canalR, { uid: moi, texte, date: F.serverTimestamp(), reponse: { id: s.id, nom: "Statut", texte: (s.texte || (estVideo(s.video) ? "🎥 Vidéo" : estImage(s.image) ? "📷 Photo" : "🎤 Vocal")).slice(0, 100) } }));
         info.textContent = "Envoyé dans votre discussion ✓";
       });
       const rang = el("div", undefined, "rang");
@@ -441,7 +443,7 @@ try {
   });
 
   // ===== Discussions et groupes (même salle) =====
-  let salle = null, arretSalle = null, groupes = [];
+  let salle = null, arretSalle = null, groupes = [], arretMajChiffre = null;
   const nouveaux = new Set(), veilles = new Map();
   const vuLe = (u) => { try { return Number(localStorage.getItem("vu_" + moi + "_" + u)) || 0; } catch { return 0; } };
   const noterVu = (u, t) => { try { localStorage.setItem("vu_" + moi + "_" + u, t); } catch {} };
@@ -494,8 +496,14 @@ try {
     arretEpingles?.(); arretEpingles = null; infos.epingles = []; infos.posEp = 0;
     if (infos.groupe) {
       arretEpingles = F.onSnapshot(F.doc(db, "groupes", infos.groupe, "partie", "epingles"), (d) => {
-        try { infos.epingles = d.exists() ? (JSON.parse(d.data().v).l || []) : []; } catch { infos.epingles = []; }
-        if (salle === infos) peindreEpingles(infos);
+        (async () => {
+          try {
+            let v = d.exists() ? d.data().v : null;
+            if (typeof v === "string" && v.startsWith("c1:")) v = await window.Chiffre.lire("g:" + infos.groupe, v);
+            infos.epingles = v ? (JSON.parse(v).l || []) : [];
+          } catch { infos.epingles = []; }
+          if (salle === infos) peindreEpingles(infos);
+        })();
       }, () => {});
     } else { try { infos.epingles = JSON.parse(localStorage.getItem(cleEpingles(infos)) || "[]"); } catch { infos.epingles = []; } peindreEpingles(infos); }
   }
@@ -504,7 +512,7 @@ try {
     if (l.some((p) => p.id === id)) l = l.filter((p) => p.id !== id);
     else { if (l.length >= 5) return alert("5 messages épinglés au maximum : désépingle-en un d'abord."); l.push({ id, nom: m.uid === moi ? profil.pseudo : nom(m.uid), texte: apercu(m) }); }
     infos.epingles = l; peindreEpingles(infos);
-    if (infos.groupe) await F.setDoc(F.doc(db, "groupes", infos.groupe, "partie", "epingles"), { v: JSON.stringify({ l }), par: moi }).catch(() => alert("Épinglage refusé : seuls les administrateurs peuvent épingler dans un groupe."));
+    if (infos.groupe) await F.setDoc(F.doc(db, "groupes", infos.groupe, "partie", "epingles"), { v: await window.Chiffre.texte("g:" + infos.groupe, JSON.stringify({ l })), par: moi }).catch(() => alert("Épinglage refusé : seuls les administrateurs peuvent épingler dans un groupe."));
     else { try { localStorage.setItem(cleEpingles(infos), JSON.stringify(l)); } catch {} }
   }
 
@@ -605,6 +613,7 @@ try {
     cineGroupe?.arreter(); cineGroupe = null;
     arretEpingles?.(); arretEpingles = null; $("barreEpingle").hidden = true;
     arretSalle?.(); arretSalle = null; salle = null; arretsVotes.forEach((a) => a()); arretsVotes = [];
+    arretMajChiffre?.(); arretMajChiffre = null;
     annulerVocal(); citer(null); fermerActions();
     $("salle").hidden = true; $("fils").replaceChildren(); $("saisie").value = "";
   }
@@ -630,7 +639,26 @@ try {
     $("outilsSalle").replaceChildren(...infos.outils, eph);
     $("salle").hidden = false;
     const connus = new Map();
-    arretSalle = F.onSnapshot(F.query(F.collection(db, ...infos.chemin), F.orderBy("date"), F.limitToLast(50)), essayer(async (r) => {
+    infos.canal = infos.autre ? "p:" + infos.autre : "g:" + infos.groupe;
+    if (infos.autre) window.Chiffre?.demarrerPaire(infos.canal, infos.autre);
+    else { const gs = groupes.find((x) => x.id === infos.groupe); window.Chiffre?.demarrerGroupe(infos.groupe, gs?.membres || infos.membres || [], gs?.createur); }
+    const peindreCadenas = () => {
+      const e = window.Chiffre?.etat(infos.canal) || "attente";
+      let b = $("cadenasSalle"); if (!b) { b = el("span"); b.id = "cadenasSalle"; b.style.cssText = "cursor:pointer;font-size:14px;margin-left:4px"; $("titreSalle").after(b); }
+      b.textContent = e === "actif" ? "🔒" : "🔓";
+      b.onclick = () => alert(e === "actif" ? "🔒 Les messages, photos et vocaux de cette discussion sont chiffrés de bout en bout : seuls les membres peuvent les lire."
+        : infos.groupe ? "🔓 Pas encore chiffré : tous les membres du groupe doivent avoir ouvert la dernière version de l'application."
+        : "🔓 Pas encore chiffré : ton ami doit ouvrir la dernière version de l'application.");
+    };
+    peindreCadenas();
+    let dernierR = null, tourR = 0;
+    const retraiter = () => { if (dernierR) traiterSalle(dernierR); };
+    arretMajChiffre = window.Chiffre?.surMaj(() => { if (salle !== infos) return; peindreCadenas(); retraiter(); }) || null;
+    const traiterSalle = essayer(async (r0) => {
+      const tour = ++tourR;
+      let r = r0;
+      try { r = { docs: await window.Chiffre.docs(infos.canal, r0.docs) }; } catch {}
+      if (tour !== tourR) return;
       await Promise.all(r.docs.map((d) => d.data().uid === moi || personnes.has(d.data().uid) ? 0 : connaitre(d.data().uid)));
       if (salle !== infos) return;
       // On garde les bulles existantes pour ne pas couper un vocal
@@ -638,7 +666,8 @@ try {
       r.docs.filter((d) => fini(d) && d.data().uid === moi).forEach((d) => F.deleteDoc(d.ref).catch(() => {}));
       const noeuds = r.docs.filter((d) => !fini(d)).map((d) => {
         const m = d.data({ serverTimestamps: "estimate" });
-        if (!connus.has(d.id)) connus.set(d.id, bulle(infos, d.id, m));
+        if (!connus.has(d.id) || (connus.get(d.id)._ill && !m.illisible)) { connus.set(d.id, bulle(infos, d.id, m)); }
+        connus.get(d.id)._ill = !!m.illisible;
         infos.reactions.set(d.id, m.reactions || {});
         peindreReactions(infos, connus.get(d.id), m.reactions || {});
         return connus.get(d.id);
@@ -651,7 +680,8 @@ try {
       const m = r.docs.at(-1)?.data({ serverTimestamps: "estimate" });
       const cle = infos.autre || "g_" + infos.groupe;
       if (m) { noterVu(cle, m.date.toDate().getTime()); cloche?.lu(cle); if (infos.autre) { nouveaux.delete(infos.autre); dessinerAmis(); } }
-    }), () => { fermerSalle(); etat("Cette discussion n'est plus accessible."); });
+    });
+    arretSalle = F.onSnapshot(F.query(F.collection(db, ...infos.chemin), F.orderBy("date"), F.limitToLast(50)), (r) => { dernierR = r; traiterSalle(r); }, () => { fermerSalle(); etat("Cette discussion n'est plus accessible."); });
   }
   function ouvrirDiscussion(u) {
     ouvrirSalle({ titre: nom(u), autre: u, chemin: ["discussions", paire(moi, u), "messages"], outils: [] });
@@ -682,12 +712,18 @@ try {
     try {
       // Si le serveur ne répond pas vite (réseau faible), on prévient au lieu de laisser croire que c'est perdu
       let lent = setTimeout(() => etat("⏳ Connexion lente : ton message partira dès que le réseau revient."), 8000);
-      const envoi = F.addDoc(F.collection(db, ...salle.chemin), { uid: moi, texte: "", date: F.serverTimestamp(), ...donnees, ...(reponse ? { reponse } : {}), ...(salle.ephemere?.() && donnees.genre !== "jeu" ? { expire: Date.now() + 24 * 3600000 } : {}) });
+      const cheminS = salle.chemin, canalS = salle.canal;
+      const msg = await window.Chiffre.fermer(canalS, { uid: moi, texte: "", date: F.serverTimestamp(), ...donnees, ...(reponse ? { reponse } : {}), ...(salle.ephemere?.() && donnees.genre !== "jeu" ? { expire: Date.now() + 24 * 3600000 } : {}) });
+      const envoi = F.addDoc(F.collection(db, ...cheminS), msg);
       envoi.finally(() => { clearTimeout(lent); }).then(() => etat("")).catch(() => {});
       await Promise.race([envoi, new Promise((ok) => setTimeout(ok, 12000))]);
       if (donnees.genre !== "jeu") notifierCercle(salle.autre ? [salle.autre] : salle.membres || [], salle.groupe || "");
       return true;
-    } catch (e) { alert("Message non envoyé" + (e?.code ? " (" + e.code + ")" : "") + ". Vérifie ta connexion puis réessaie."); return false; }
+    } catch (e) {
+      if (e?.code === "attente") alert("🔒 Le groupe prépare sa clé de sécurité (un membre est arrivé ou parti). Réessaie dans quelques secondes.");
+      else alert("Message non envoyé" + (e?.code ? " (" + e.code + ")" : "") + ". Vérifie ta connexion puis réessaie.");
+      return false;
+    }
   }
   const plateauSalle = window.Stickers?.plateau({
     envoyerCode: (id) => envoyerSalle({ texte: "[[s:" + id + "]]" }),
@@ -735,7 +771,9 @@ try {
       medias.append(el("b", "Photos partagées"));
       z.append(medias);
       const r = await F.getDocs(F.query(F.collection(db, "discussions", paire(moi, u), "messages"), F.orderBy("date"), F.limitToLast(50))).catch(() => ({ docs: [] }));
-      const photos = r.docs.map((d) => d.data()).filter((m) => m.genre === "image" && estImage(m.media));
+      await window.Chiffre.demarrerPaire("p:" + u, u);
+      const lisibles = await window.Chiffre.docs("p:" + u, r.docs).catch(() => r.docs);
+      const photos = lisibles.map((d) => d.data()).filter((m) => m.genre === "image" && estImage(m.media));
       const g = el("div", undefined, "medias");
       photos.forEach((m) => { const i = el("img"); i.src = m.media; i.alt = "Photo partagée"; i.onclick = () => agrandir(m.media); g.append(i); });
       medias.append(photos.length ? g : el("p", "Aucune photo pour le moment.", "petit"));
@@ -866,6 +904,7 @@ try {
           if (!(await confirmer("Supprimer ce groupe pour tout le monde ?"))) return;
           const m = await F.getDocs(F.collection(db, "groupes", g.id, "messages"));
           for (const d of m.docs) await F.deleteDoc(F.doc(db, "groupes", g.id, "messages", d.id));
+          try { const kk = await F.getDocs(F.collection(db, "groupes", g.id, "cles")); for (const d of kk.docs) await F.deleteDoc(d.ref); } catch {}
           await F.deleteDoc(ref);
         }), "clair"));
       } else if (!estAdmin(g)) rang.append(bouton("Quitter", essayer(async () => { if ((await confirmer("Quitter ce groupe ?"))) await F.updateDoc(ref, { membres: g.membres.filter((u) => u !== moi) }); }), "clair"));
@@ -914,6 +953,7 @@ try {
       const liste = r.docs.map((d) => ({ id: d.id, ...d.data() }));
       await Promise.all([...new Set(liste.flatMap((g) => [g.createur, ...(g.admins || []), ...g.membres.slice(0, 20)]))].filter((u) => u && u !== moi && !personnes.has(u)).map(connaitre));
       groupes = liste;
+      if (salle?.groupe) { const gs = groupes.find((x) => x.id === salle.groupe); if (gs) window.Chiffre?.demarrerGroupe(gs.id, gs.membres, gs.createur); }
       suivreLien();
       if (salle?.groupe && !groupes.some((g) => g.id === salle.groupe)) fermerSalle();
       dessinerGroupes();
