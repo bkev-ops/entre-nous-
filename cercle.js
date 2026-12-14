@@ -305,81 +305,29 @@ try {
   const dureeVideoChoisie = () => Number($("dureeVideo").value) || 10;
   async function reduireVideo(fichier, progres) {
     if (typeof MediaRecorder === "undefined") throw new Error("Ce téléphone ne sait pas préparer la vidéo.");
-    const v = document.createElement("video");
-    v.muted = false; v.playsInline = true; v.preload = "auto"; v.setAttribute("playsinline", "");
-    v.style.cssText = "position:fixed;left:-9999px;width:2px;height:2px";
-    document.body.append(v);
-    const source = URL.createObjectURL(fichier);
-    let flux = null, ctxAudio = null, dessin = null, rec = null;
-    try {
-      v.src = source;
-      await new Promise((ok, ko) => {
-        let termine = false;
-        const fin = (fn, valeur) => { if (termine) return; termine = true; clearTimeout(limite); fn(valeur); };
-        const limite = setTimeout(() => fin(ko, new Error("La vidéo met trop de temps à se charger. Essaie un autre fichier.")), 12000);
-        v.onloadeddata = () => fin(ok);
-        v.onerror = () => fin(ko, new Error("Ce téléphone ne sait pas lire cette vidéo (format spécial). Utilise « 📹 Filmer ici »."));
-        v.load();
-      });
-      const [LARG, VBITS, ABITS] = REGLAGES_VIDEO[dureeVideoChoisie()];
-      const L = LARG, H = Math.round(L * (v.videoHeight || 240) / (v.videoWidth || 320) / 2) * 2;
-      const cv = document.createElement("canvas"); cv.width = L; cv.height = H;
-      const g = cv.getContext("2d");
-      flux = cv.captureStream(15);
-      try {
-        ctxAudio = new (window.AudioContext || window.webkitAudioContext)();
-        await ctxAudio.resume();
-        const src = ctxAudio.createMediaElementSource(v), dest = ctxAudio.createMediaStreamDestination();
-        src.connect(dest);
-        dest.stream.getAudioTracks().forEach((t) => flux.addTrack(t));
-      } catch {}
-      const types = ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm"];
-      const type = types.find((t) => MediaRecorder.isTypeSupported(t));
-      if (!type) throw new Error("Ce téléphone ne sait pas préparer la vidéo.");
-      const morceaux = [];
-      rec = new MediaRecorder(flux, { mimeType: type, videoBitsPerSecond: VBITS, audioBitsPerSecond: ABITS });
-      rec.ondataavailable = (e) => { if (e.data.size) morceaux.push(e.data); };
-      const fini = new Promise((ok, ko) => {
-        rec.onstop = ok;
-        rec.onerror = () => ko(new Error("Erreur pendant l'encodage de la vidéo."));
-      });
-      const duree = Math.min(dureeVideoChoisie(), isFinite(v.duration) ? v.duration : dureeVideoChoisie());
-      dessin = setInterval(() => { try { g.drawImage(v, 0, 0, L, H); } catch {} }, 66);
-      rec.start(500);
-      await Promise.race([
-        v.play(),
-        new Promise((_, ko) => setTimeout(() => ko(new Error("La lecture vidéo est bloquée. Réessaie ou utilise « 📹 Filmer ici ».")), 10000))
-      ]);
-      const debut = Date.now();
-      await new Promise((ok) => {
-        const t = setInterval(() => {
-          const s = (Date.now() - debut) / 1000;
-          progres?.(Math.max(0, Math.ceil(duree - s)));
-          if (s >= duree || v.ended) { clearInterval(t); ok(); }
-        }, 250);
-      });
-      v.pause();
-      clearInterval(dessin); dessin = null;
-      if (rec.state !== "inactive") rec.stop();
-      await fini;
-      const blob = new Blob(morceaux, { type: "video/webm" });
-      const url = await new Promise((ok, ko) => {
-        const lec = new FileReader();
-        lec.onload = () => ok(lec.result);
-        lec.onerror = () => ko(new Error("Impossible de terminer la préparation de la vidéo."));
-        lec.readAsDataURL(blob);
-      });
-      if (url.length > 690000) throw new Error("Vidéo trop lourde même réduite. Choisis une vidéo plus courte ou une durée plus courte.");
-      return url;
-    } finally {
-      clearInterval(dessin);
-      try { if (rec && rec.state !== "inactive") rec.stop(); } catch {}
-      flux?.getTracks().forEach((t) => t.stop());
-      try { await ctxAudio?.close(); } catch {}
-      v.pause();
-      URL.revokeObjectURL(source);
-      v.remove();
-    }
+    const v = document.createElement("video"); v.muted = false; v.playsInline = true; v.preload = "auto"; v.setAttribute("playsinline", ""); v.style.cssText = "position:fixed;left:-9999px;width:2px;height:2px"; document.body.append(v); v.src = URL.createObjectURL(fichier);
+    try { await new Promise((ok, ko) => { v.onloadeddata = ok; v.onerror = () => ko(new Error("x")); setTimeout(() => ko(new Error("x")), 8000); v.load(); }); }
+    catch { v.remove(); throw new Error("Ce téléphone ne sait pas lire cette vidéo (format spécial). Utilise « 📹 Filmer ici »."); }
+    const [LARG, VBITS, ABITS] = REGLAGES_VIDEO[dureeVideoChoisie()], L = LARG, H = Math.round(L * (v.videoHeight || 240) / (v.videoWidth || 320) / 2) * 2, cv = document.createElement("canvas"); cv.width = L; cv.height = H;
+    const g = cv.getContext("2d"), flux = cv.captureStream(15);
+    let ctxAudio = null;
+    try { ctxAudio = new (window.AudioContext || window.webkitAudioContext)(); await ctxAudio.resume(); const src = ctxAudio.createMediaElementSource(v), dest = ctxAudio.createMediaStreamDestination(); src.connect(dest); dest.stream.getAudioTracks().forEach((t) => flux.addTrack(t)); } catch {}
+    const types = ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm"], type = types.find((t) => MediaRecorder.isTypeSupported(t));
+    if (!type) throw new Error("Ce téléphone ne sait pas préparer la vidéo.");
+    const morceaux = [], rec = new MediaRecorder(flux, { mimeType: type, videoBitsPerSecond: VBITS, audioBitsPerSecond: ABITS });
+    rec.ondataavailable = (e) => e.data.size && morceaux.push(e.data);
+    const duree = Math.min(dureeVideoChoisie(), isFinite(v.duration) ? v.duration : dureeVideoChoisie());
+    const fini = new Promise((ok) => { rec.onstop = ok; });
+    const dessin = setInterval(() => { try { g.drawImage(v, 0, 0, L, H); } catch {} }, 66);
+    rec.start(500); await v.play();
+    const debut = Date.now();
+    await new Promise((ok) => { const t = setInterval(() => { const s = (Date.now() - debut) / 1000; progres?.(Math.max(0, Math.ceil(duree - s))); if (s >= duree || v.ended) { clearInterval(t); ok(); } }, 250); });
+    v.pause(); clearInterval(dessin); rec.state !== "inactive" && rec.stop(); await fini;
+    flux.getTracks().forEach((t) => t.stop()); ctxAudio?.close().catch(() => {}); URL.revokeObjectURL(v.src); v.remove();
+    const blob = new Blob(morceaux, { type: "video/webm" });
+    const url = await new Promise((ok, ko) => { const lec = new FileReader(); lec.onload = () => ok(lec.result); lec.onerror = ko; lec.readAsDataURL(blob); });
+    if (url.length > 690000) throw new Error("Vidéo trop lourde même réduite. Choisis une vidéo plus courte ou une durée plus courte.");
+    return url;
   }
   $("dureeVideo").onchange = () => { if ($("videoStatut").files[0]) $("videoStatut").onchange(); };
   let videoPrete = "";
