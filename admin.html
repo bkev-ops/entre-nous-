@@ -91,16 +91,6 @@ button.clair{background:#f4dbe4;color:#5b1648}
 <button>Enregistrer</button>
 <p id="resultatNumeros" role="status"></p>
 </form>
-<form id="relais" class="carte">
-<h2>Relais pour les appels</h2>
-<p>Il sert quand un réseau mobile bloque les appels. Colle ici les trois informations données par ton fournisseur de relais (TURN). Les abonnés peuvent techniquement les voir : n'utilise jamais ton mot de passe personnel.</p>
-<label for="serveur">Adresse du serveur (ex. nom.exemple.com:3478)</label><input id="serveur" maxlength="300" autocapitalize="off" autocomplete="off">
-<label for="utilisateur">Nom d'utilisateur</label><input id="utilisateur" maxlength="200" autocapitalize="off" autocomplete="off">
-<label for="motdepasse">Mot de passe du relais</label><input id="motdepasse" maxlength="200" autocapitalize="off" autocomplete="off">
-<button>Enregistrer</button>
-<button type="button" id="tester" class="clair">Tester le relais</button>
-<p id="resultatRelais" role="status"></p>
-</form>
 <form id="notifications" class="carte">
 <h2>Notifications (application fermée)</h2>
 <p><b>1.</b> Fabrique la clé secrète, copie-la et colle-la <b>uniquement dans Cloudflare</b> (variable CLE_PRIVEE). Ne l'envoie à personne.</p>
@@ -156,8 +146,6 @@ try {
     chargerListes(); chargerPromos(); chargerDemandes(); chargerActifs();
     const c = await F.getDoc(F.doc(db, "config", "paiement"));
     if (c.exists()) ["orange", "moov", "contact", "offres"].forEach((n) => $(n).value = c.data()[n] || "");
-    const r = await F.getDoc(F.doc(db, "config", "relais")).catch(echec("resultatRelais"));
-    if (r?.exists?.()) champsRelais.forEach((n) => $(n).value = r.data()[n] || "");
     const n = await F.getDoc(F.doc(db, "config", "notifications")).catch(echec("resultatNotif"));
     if (n?.exists?.()) $("url").value = n.data().url || "";
   });
@@ -330,33 +318,6 @@ try {
   $("retirer").onclick = () => {
     const u = lireCode();
     if (u && confirm("Retirer l'abonnement de ce code ?")) F.deleteDoc(refAbo(u)).then(() => $("resultat").textContent = "Abonnement retiré.").catch(echec("resultat"));
-  };
-  const champsRelais = ["serveur", "utilisateur", "motdepasse"];
-  const valeursRelais = () => Object.fromEntries(champsRelais.map((n) => [n, $(n).value.trim()]));
-  $("relais").onsubmit = (e) => {
-    e.preventDefault();
-    F.setDoc(F.doc(db, "config", "relais"), valeursRelais())
-      .then(() => $("resultatRelais").textContent = "✅ Enregistré").catch(echec("resultatRelais"));
-  };
-  // N'accepte que les chemins passant par le relais : s'il n'y en a aucun, il ne marche pas
-  $("tester").onclick = async () => {
-    const v = valeursRelais(), info = (t) => $("resultatRelais").textContent = t;
-    if (!v.serveur) return info("Écris d'abord l'adresse du serveur.");
-    info("Test en cours (10 secondes au plus)…");
-    let pc;
-    try {
-      const urls = v.serveur.split(",").map((x) => x.trim()).filter(Boolean)
-        .flatMap((x) => /^turns?:/.test(x) ? [x] : ["turn:" + x, "turn:" + x + "?transport=tcp"]);
-      pc = new RTCPeerConnection({ iceTransportPolicy: "relay", iceServers: [{ urls, username: v.utilisateur, credential: v.motdepasse }] });
-      const trouve = new Promise((ok) => {
-        pc.onicecandidate = (e) => { if (e.candidate?.candidate.includes(" typ relay")) ok(true); };
-        setTimeout(() => ok(false), 10000);
-      });
-      pc.createDataChannel("test");
-      await pc.setLocalDescription(await pc.createOffer());
-      info(await trouve ? "✅ Le relais répond. Pense à enregistrer." : "❌ Le relais ne répond pas. Vérifie les trois champs et ta connexion.");
-    } catch (e) { info("❌ Adresse ou identifiants non valides. (" + e.name + ")"); }
-    pc?.close();
   };
   $("fabriquer").onclick = async () => {
     if (!confirm("Fabriquer une nouvelle clé ? Si tu en as déjà mis une dans Cloudflare et que tu la remplaces, chacun devra rouvrir l'application.")) return;
