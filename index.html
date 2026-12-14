@@ -242,6 +242,8 @@
       <p class="petit">Chaque espace est séparé : chat, listes, jeux et album.</p>
       <div id="listeEspaces"></div>
       <button class="large" type="button" id="nouvelEspace">Nouvel espace</button>
+      <button class="large clair" type="button" id="retrouverEspaces">🔎 Retrouver mes espaces manquants</button>
+      <p class="petit" id="etatRetrouver" role="status"></p>
       <form id="codeEspaces" class="carte">
         <b>Protéger cette page</b>
         <input id="nouveauPinE" type="password" inputmode="numeric" pattern="\d{4,6}" maxlength="6" required autocomplete="off" aria-label="Code à 4 à 6 chiffres" placeholder="Code à 4 à 6 chiffres" style="margin-top:8px">
@@ -3087,6 +3089,26 @@ try {
 
   // Signale les nouveaux messages des autres espaces, sans s'y montrer en ligne
   let veilles = [];
+  el$("retrouverEspaces").onclick = async () => {
+    const info = el$("etatRetrouver"), uid = auth.currentUser?.uid;
+    if (!uid) { info.textContent = "Connecte-toi d'abord (onglet Chat)."; return; }
+    info.textContent = "Recherche…";
+    try {
+      const r = await F.getDocs(F.query(F.collection(db, "couples"), F.where("membres", "array-contains", uid)));
+      const pris = new Set(espaces.map((x) => localStorage.getItem(prefixeDe(x.id) + "couple_" + uid)).filter(Boolean));
+      const manquants = r.docs.map((d) => d.id).filter((id) => !pris.has(id));
+      if (!manquants.length) { info.textContent = "Aucun espace manquant : tous tes espaces sont déjà là (" + espaces.length + ")."; return; }
+      let ajoutes = 0;
+      for (const id of manquants) {
+        if (espaces.length >= 5) break;
+        const e = { id: "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5) };
+        espaces.push(e); ajoutes++;
+        try { localStorage.setItem(prefixeDe(e.id) + "couple_" + uid, id); localStorage.setItem("espaces", JSON.stringify(espaces)); } catch {}
+      }
+      info.textContent = ajoutes ? "✅ " + ajoutes + " espace(s) retrouvé(s)." + (manquants.length > ajoutes ? " (5 espaces au maximum : supprime-en un pour récupérer les autres.)" : "") : "5 espaces au maximum : supprime-en un pour en récupérer d'autres.";
+      listerEspaces(); window.suivreEspaces?.();
+    } catch (e) { info.textContent = "Recherche impossible : vérifie la connexion et que les nouvelles règles Firestore sont publiées."; }
+  };
   window.suivreEspaces = () => {
     veilles.forEach((a) => a()); veilles = [];
     const moi = auth.currentUser?.uid;
@@ -3362,7 +3384,8 @@ try {
       try {
         await F.setDoc(F.doc(db, "demandesPaiement", r), { uid: moi.uid, operateur: op.value, montant: m, sms: sms.value.trim().slice(0, 600), partenaire: p2, date: F.serverTimestamp(), etat: "attente" });
         localStorage.setItem("demandePaiement", r);
-        // L'alerte push administrateur est désactivée : son abonnement ne doit pas être lisible par tous.
+        // Prévient le responsable sur son téléphone (si son serveur de notifications est prêt)
+        (async () => { try { const url = await adresseNotif(), d = (await F.getDoc(F.doc(db, "config", "adminPush"))).data(); if (url && d?.abo) fetch(url, { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + await auth.currentUser.getIdToken(), "Content-Type": "application/json" }, body: JSON.stringify({ abonnement: JSON.parse(d.abo), type: "paiement" }) }); } catch {} })();
         info.textContent = "✅ Preuve envoyée ! Le responsable la vérifie, puis active ton abonnement.";
         sms.value = montant.value = ref.value = part.value = ""; lu.textContent = ""; voirEtat(r);
       } catch (e) {
@@ -3608,9 +3631,30 @@ try {
     }, 5000);
   }
 
-    // Offre zéro budget : aucun identifiant TURN permanent n'est envoyé au navigateur.
-  // Les appels utilisent STUN direct. Certains réseaux restrictifs peuvent donc bloquer la liaison.
-  async function serveurRelais() { return []; }
+  // Le relais fait passer l'appel quand le réseau bloque la liaison directe
+  // Relais Cloudflare (via ton Worker) : gardé 12 h sur le téléphone
+  async function relaisCloudflare() {
+    try {
+      const c = JSON.parse(localStorage.getItem("relaisCF") || "null");
+      if (c && Date.now() - c.t < 12 * 3600000 && c.ice?.length) return c.ice;
+      const url = await adresseNotif(); if (!url) return [];
+      const r = await fetch(url.replace(/\/$/, "") + "/turn", { method: "POST", headers: { Authorization: "Bearer " + await auth.currentUser.getIdToken(), "Content-Type": "application/json" }, body: "{}" });
+      if (!r.ok) return [];
+      const j = await r.json(), ice = Array.isArray(j.iceServers) ? j.iceServers : j.iceServers ? [j.iceServers] : [];
+      const propre = ice.map((s) => ({ ...s, urls: (Array.isArray(s.urls) ? s.urls : [s.urls]).filter((u) => /^turns?:/.test(u)) })).filter((s) => s.urls.length && s.username);
+      if (propre.length) try { localStorage.setItem("relaisCF", JSON.stringify({ t: Date.now(), ice: propre })); } catch {}
+      return propre;
+    } catch { return []; }
+  }
+  async function serveurRelais() {
+    try {
+      const d = (await F.getDoc(F.doc(db, "config", "relais"))).data();
+      if (!d?.serveur) return await relaisCloudflare();
+      const urls = d.serveur.split(",").map((x) => x.trim()).filter(Boolean)
+        .flatMap((x) => /^turns?:/.test(x) ? [x] : ["turn:" + x, "turn:" + x + "?transport=tcp"]);
+      return [{ urls, username: d.utilisateur, credential: d.motdepasse }];
+    } catch { return []; }
+  }
   async function preparer(a) {
     const flux = await navigator.mediaDevices.getUserMedia({ audio: true, video: a.video ? { facingMode: "user", width: { ideal: eco() ? 320 : 640 } } : false });
     if (appel !== a) { flux.getTracks().forEach((t) => t.stop()); return false; }
