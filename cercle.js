@@ -330,8 +330,6 @@ try {
     if (!blob.size) throw new Error("La vidéo préparée est vide. Réessaie avec une autre vidéo.");
     if (blob.size > 10 * 1024 * 1024) throw new Error("Vidéo trop lourde après réduction (10 Mo maximum). Essaie une durée plus courte.");
     return blob;
-    if (url.length > 690000) throw new Error("Vidéo trop lourde même réduite. Choisis une vidéo plus courte ou une durée plus courte.");
-    return url;
   }
   $("dureeVideo").onchange = () => { if ($("videoStatut").files[0]) $("videoStatut").onchange(); };
   let videoPrete = "";
