@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Entre Nous</title>
 <link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
 <link rel="icon" href="icone-192.png">
 <meta name="theme-color" content="#b4235a">
 <style>
@@ -496,6 +499,7 @@
 <script src="etude.js"></script>
 <script src="plus.js"></script>
 <script src="accueil.js"></script>
+<script src="reseau.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 // Lien de parrainage : on garde le code de la personne qui t'a invité
@@ -1982,10 +1986,15 @@ try {
     } catch (e) { info.textContent = "Export impossible : vérifie ta connexion."; }
   };
   // Dit clairement quand un message n'est pas parti (réseau lent ou refus du serveur)
-  function suivreEnvoi(promesse) {
+  function suivreEnvoi(promesse, brouillon) {
     const lent = setTimeout(() => etat("⏳ Connexion lente : ton message partira dès que le réseau revient."), 8000);
     promesse.then(() => { clearTimeout(lent); if (el$("etatEntete").textContent.startsWith("⏳")) majPresence(); })
-      .catch((e) => { clearTimeout(lent); signaler(e); alert("Message non envoyé" + (e?.code ? " (" + e.code + ")" : "") + "."); });
+      .catch((e) => {
+        clearTimeout(lent); signaler(e);
+        const zone = el$("texte");
+        if (brouillon && zone && !zone.value.trim()) { zone.value = brouillon; zone.dispatchEvent(new Event("input")); }
+        alert("Message non envoyé" + (e?.code ? " (" + e.code + ")" : "") + "." + (brouillon ? " Ton texte est remis dans la zone de saisie : réessaie." : ""));
+      });
   }
   // Les avis arrivent dans la collection « signalements » (lisible seulement dans la console Firebase), avec type = « avis »
   window.envoyerAvis = async (texte) => {
@@ -1998,7 +2007,7 @@ try {
     const message = { uid: auth.currentUser.uid, texte, date: F.serverTimestamp() };
     if (reponse) message.reponse = reponse;
     const c = code;
-    suivreEnvoi(window.Chiffre.fermer(c, message).then((m) => F.addDoc(F.collection(db, "couples", c, "messages"), m)));
+    suivreEnvoi(window.Chiffre.fermer(c, message).then((m) => F.addDoc(F.collection(db, "couples", c, "messages"), m)), silencieux === true || typeof texte !== "string" || texte.startsWith("[[") ? null : texte);
     if (silencieux !== true) notifier("message");
     annulerReponse(); descendre();
     return true;
@@ -3207,12 +3216,24 @@ try {
     }
   };
 
+  // Limite les essais de mot de passe : 5 erreurs de suite = 60 secondes d'attente
+  const essais = () => { try { return JSON.parse(localStorage.getItem("essaisConnexion") || "{}"); } catch { return {}; } };
+  const bloqueJusqua = () => Number(essais().jusqua) || 0;
   el$("compte").onsubmit = (e) => {
     e.preventDefault();
-    A.signInWithEmailAndPassword(auth, el$("email").value.trim(), el$("mdp").value).catch(signaler);
+    const reste = Math.ceil((bloqueJusqua() - Date.now()) / 1000);
+    if (reste > 0) return alert("Trop d'essais. Réessaie dans " + reste + " seconde(s).");
+    A.signInWithEmailAndPassword(auth, el$("email").value.trim(), el$("mdp").value).then(() => localStorage.removeItem("essaisConnexion")).catch((er) => {
+      const n = (Number(essais().n) || 0) + 1;
+      try { localStorage.setItem("essaisConnexion", JSON.stringify(n >= 5 ? { n: 0, jusqua: Date.now() + 60000 } : { n })); } catch {}
+      signaler(er);
+    });
   };
   el$("inscription").onclick = () => {
-    if (el$("compte").reportValidity()) A.createUserWithEmailAndPassword(auth, el$("email").value.trim(), el$("mdp").value).catch(signaler);
+    if (!el$("compte").reportValidity()) return;
+    const m = el$("mdp").value;
+    if (m.length < 8 || !/[A-Za-z]/.test(m) || !/[0-9]/.test(m)) return alert("Choisis un mot de passe plus solide : au moins 8 caractères, avec des lettres et des chiffres.");
+    A.createUserWithEmailAndPassword(auth, el$("email").value.trim(), m).catch(signaler);
   };
   el$("oubli").onclick = () => {
     if (el$("email").reportValidity() && el$("email").value) A.sendPasswordResetEmail(auth, el$("email").value.trim())
@@ -3707,7 +3728,7 @@ try {
         }
       }
       if (etatLien === "failed") finAppel("La connexion n'a pas pu s'établir. Certains réseaux mobiles bloquent les appels : essaie en Wi-Fi.");
-      if (etatLien === "disconnected") a.coupure = setTimeout(() => finAppel("L'appel a été coupé."), 10000);
+      if (etatLien === "disconnected") { infos.textContent = "📶 Connexion instable… reconnexion en cours"; a.coupure = setTimeout(() => finAppel("L'appel a été coupé : la connexion n'est pas revenue."), 15000); }
     };
     return true;
   }
