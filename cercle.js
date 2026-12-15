@@ -254,6 +254,7 @@ try {
         v.fige = true;
       }), "clair"), bouton("🗑 Supprimer", essayer(async () => {
         if (!(await confirmer("Supprimer ce statut ?"))) return;
+        if (s.storagePath) await S.deleteObject(S.ref(storage, s.storagePath)).catch(() => {});
         await F.deleteDoc(F.doc(db, ...chemin));
         fermerVisionneuse();
       }), "clair"));
@@ -331,7 +332,6 @@ try {
   }
   $("dureeVideo").onchange = () => { if ($("videoStatut").files[0]) $("videoStatut").onchange(); };
   let videoPrete = "";
-  const enUrl = (blob) => new Promise((ok, ko) => { const lec = new FileReader(); lec.onload = () => ok(lec.result); lec.onerror = ko; lec.readAsDataURL(blob); });
   function filmerIci() {
     const fond = el("div"); fond.id = "filmerIci"; fond.style.cssText = "position:fixed;inset:0;background:#000;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px";
     const apercu = el("video"); apercu.muted = true; apercu.autoplay = true; apercu.playsInline = true; apercu.setAttribute("playsinline", ""); apercu.style.cssText = "width:100%;max-width:420px;max-height:60vh;background:#222;border-radius:14px;object-fit:contain";
@@ -353,9 +353,9 @@ try {
       rec.ondataavailable = (e) => e.data.size && morceaux.push(e.data);
       rec.onstop = async () => {
         clearInterval(chrono); compteur.textContent = "Préparation…";
-        const url = await enUrl(new Blob(morceaux, { type: "video/webm" }));
-        if (url.length > 690000) { compteur.textContent = "Trop lourd. Filme moins longtemps ou choisis 20 / 30 s."; demarrer.hidden = false; arreter.hidden = true; return; }
-        videoPrete = url; $("videoStatut").value = ""; $("infoVideo").textContent = "🎥 Vidéo filmée prête (" + Math.round((Date.now() - debut) / 1000) + " s). Appuie sur Publier.";
+        const blob = new Blob(morceaux, { type: rec.mimeType || "video/webm" });
+        if (!blob.size || blob.size > 10 * 1024 * 1024) { compteur.textContent = "Vidéo trop lourde (10 Mo maximum). Filme moins longtemps."; demarrer.hidden = false; arreter.hidden = true; return; }
+        videoPrete = blob; $("videoStatut").value = ""; $("infoVideo").textContent = "🎥 Vidéo filmée prête (" + Math.round((Date.now() - debut) / 1000) + " s). Appuie sur Publier.";
         flux?.getTracks().forEach((t) => t.stop()); fond.remove();
       };
       rec.start(500); debut = Date.now(); demarrer.hidden = true; arreter.hidden = false; changer.hidden = true;
@@ -384,8 +384,20 @@ try {
     envoi.disabled = true;
     try {
       const image = f && !fv ? await reduire(f, 800) : "";
-      const video = videoPrete || (fv ? await reduireVideo(fv, (s) => etat("Préparation de la vidéo… " + s + " s (ne quitte pas l'écran)")) : "");
-      await F.addDoc(F.collection(db, "profils", moi, "statuts"), { texte, image, fond: fondChoisi, duree: Number($("dureeStatut").value) || 24, date: F.serverTimestamp(), ...(sonStatut ? { audio: sonStatut } : {}), ...(video ? { video } : {}) });
+      const videoBlob = videoPrete || (fv ? await reduireVideo(fv, (secondes) => etat("Préparation de la vidéo… " + secondes + " s (ne quitte pas l’écran)")) : null);
+      let video = "", storagePath = "";
+      if (videoBlob) {
+        if (!(videoBlob instanceof Blob) || !videoBlob.size || videoBlob.size > 10 * 1024 * 1024) throw new Error("Vidéo invalide ou trop lourde (10 Mo maximum).");
+        storagePath = "statusVideos/" + moi + "/" + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2)) + ".webm";
+        const fichierStocke = await S.uploadBytes(S.ref(storage, storagePath), videoBlob, { contentType: videoBlob.type || "video/webm" });
+        video = await S.getDownloadURL(fichierStocke.ref);
+      }
+      try {
+        await F.addDoc(F.collection(db, "profils", moi, "statuts"), { texte, image, fond: fondChoisi, duree: Number($("dureeStatut").value) || 24, date: F.serverTimestamp(), ...(sonStatut ? { audio: sonStatut } : {}), ...(video ? { video, storagePath } : {}) });
+      } catch (e) {
+        if (storagePath) await S.deleteObject(S.ref(storage, storagePath)).catch(() => {});
+        throw e;
+      }
       e.target.reset(); oublierSon(); videoPrete = ""; $("infoVideo").textContent = ""; e.target.hidden = true; etat("Statut publié.");
     } finally { envoi.disabled = false; }
   });
