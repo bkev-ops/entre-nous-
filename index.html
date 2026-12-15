@@ -242,7 +242,7 @@
       <p class="petit">Chaque espace est séparé : chat, listes, jeux et album.</p>
       <div id="listeEspaces"></div>
       <button class="large" type="button" id="nouvelEspace">Nouvel espace</button>
-      <button class="large clair" type="button" id="retrouverEspaces">🔎 Retrouver mes espaces manquants</button>
+      <button class="large clair" type="button" id="retrouverEspaces">🔎 Retrouver mes anciens espaces</button>
       <p class="petit" id="etatRetrouver" role="status"></p>
       <form id="codeEspaces" class="carte">
         <b>Protéger cette page</b>
@@ -3091,22 +3091,47 @@ try {
   let veilles = [];
   el$("retrouverEspaces").onclick = async () => {
     const info = el$("etatRetrouver"), uid = auth.currentUser?.uid;
+    let zone = el$("choixRetrouver");
+    if (!zone) { zone = document.createElement("div"); zone.id = "choixRetrouver"; info.after(zone); }
+    zone.replaceChildren();
     if (!uid) { info.textContent = "Connecte-toi d'abord (onglet Chat)."; return; }
-    info.textContent = "Recherche…";
+    info.textContent = "Recherche de tous tes couples…";
     try {
       const r = await F.getDocs(F.query(F.collection(db, "couples"), F.where("membres", "array-contains", uid)));
+      if (!r.docs.length) { info.textContent = "Aucun couple n'est lié à ce compte. L'espace a peut-être été créé avec une autre adresse e-mail."; return; }
       const pris = new Set(espaces.map((x) => localStorage.getItem(prefixeDe(x.id) + "couple_" + uid)).filter(Boolean));
-      const manquants = r.docs.map((d) => d.id).filter((id) => !pris.has(id));
-      if (!manquants.length) { info.textContent = "Aucun espace manquant : tous tes espaces sont déjà là (" + espaces.length + ")."; return; }
-      let ajoutes = 0;
-      for (const id of manquants) {
-        if (espaces.length >= 5) break;
-        const e = { id: "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5) };
-        espaces.push(e); ajoutes++;
-        try { localStorage.setItem(prefixeDe(e.id) + "couple_" + uid, id); localStorage.setItem("espaces", JSON.stringify(espaces)); } catch {}
-      }
-      info.textContent = ajoutes ? "✅ " + ajoutes + " espace(s) retrouvé(s)." + (manquants.length > ajoutes ? " (5 espaces au maximum : supprime-en un pour récupérer les autres.)" : "") : "5 espaces au maximum : supprime-en un pour en récupérer d'autres.";
-      listerEspaces(); window.suivreEspaces?.();
+      info.textContent = r.docs.length + " couple(s) trouvé(s) sur ce compte. Choisis celui à récupérer :";
+      const lignes = await Promise.all(r.docs.map(async (d) => {
+        const autre = (d.data().membres || []).find((u) => u !== uid);
+        let nom = autre ? "Personne inconnue" : "Pas encore de partenaire";
+        if (autre) { try { const p = await F.getDoc(F.doc(db, "profils", autre)); if (p.exists() && p.data().pseudo) nom = p.data().pseudo; } catch {} }
+        let dernier = "";
+        try {
+          const m = await F.getDocs(F.query(F.collection(db, "couples", d.id, "messages"), F.orderBy("date"), F.limitToLast(1)));
+          const t = m.docs[0]?.data({ serverTimestamps: "estimate" }).date?.toDate?.();
+          dernier = t ? "Dernier message : " + t.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "Aucun message";
+        } catch {}
+        return { id: d.id, nom, dernier, deja: pris.has(d.id) };
+      }));
+      lignes.forEach((l) => {
+        const carte = document.createElement("div"); carte.className = "carte";
+        const t = document.createElement("b"); t.textContent = "💞 " + l.nom;
+        const p = document.createElement("p"); p.className = "petit"; p.textContent = l.dernier + " · code …" + l.id.slice(-4);
+        const b = document.createElement("button"); b.type = "button"; b.className = l.deja ? "large clair" : "large";
+        if (l.deja) { b.textContent = "✔ Déjà dans ta liste"; b.disabled = true; }
+        else {
+          b.textContent = "Récupérer cet espace";
+          b.onclick = () => {
+            if (espaces.length >= 5) { info.textContent = "5 espaces au maximum : supprime-en un d'abord."; return; }
+            const e = { id: "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), surnom: l.nom !== "Personne inconnue" && l.nom !== "Pas encore de partenaire" ? l.nom : undefined };
+            espaces.push(e);
+            try { localStorage.setItem(prefixeDe(e.id) + "couple_" + uid, l.id); localStorage.setItem("espaces", JSON.stringify(espaces)); } catch {}
+            b.textContent = "✅ Récupéré"; b.disabled = true; b.className = "large clair";
+            listerEspaces(); window.suivreEspaces?.();
+          };
+        }
+        carte.append(t, p, b); zone.append(carte);
+      });
     } catch (e) { info.textContent = "Recherche impossible : vérifie la connexion et que les nouvelles règles Firestore sont publiées."; }
   };
   window.suivreEspaces = () => {
