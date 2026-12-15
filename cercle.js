@@ -19,7 +19,7 @@ function avatar(p) {
   if (estImage(p.photo)) { a.style.backgroundImage = 'url("' + p.photo + '")'; a.textContent = ""; }
   return a;
 }
-const estVideo = (x) => typeof x === "string" && /^data:video\/(webm|mp4);base64,[A-Za-z0-9+/=]+$/.test(x);
+const estVideo = (x) => typeof x === "string" && (/^data:video\/(webm|mp4);base64,[A-Za-z0-9+/=]+$/.test(x) || /^https:\/\/(firebasestorage\.googleapis\.com|storage\.googleapis\.com)\//.test(x));
 const estAudio = (x) => typeof x === "string" && /^data:audio\/[a-z0-9]+;base64,[A-Za-z0-9+/=]+$/.test(x);
 
 // Premier appui : enregistre. Second appui : arrête et rend le son.
@@ -92,7 +92,7 @@ function reduire(fichier, max) {
 }
 
 try {
-  const [{ initializeApp }, A, F] = await Promise.all(["app", "auth", "firestore"].map((m) => import(base + m + ".js")));
+  const [{ initializeApp }, A, F, S] = await Promise.all(["app", "auth", "firestore", "storage"].map((m) => import(base + m + ".js")));
   const app = initializeApp({
     apiKey: "AIzaSyB0WHg_daLhagakHq6saeJPDlbqDVW8abw",
     authDomain: "entre-nous-af19d.firebaseapp.com",
@@ -102,6 +102,7 @@ try {
     appId: "1:78256236423:web:96d9c16284e98ec7705522"
   });
   const auth = A.getAuth(app);
+  const storage = S.getStorage(app);
   let db;
   try { db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }), experimentalAutoDetectLongPolling: true }); }
   catch { db = F.getFirestore(app); }
@@ -326,7 +327,9 @@ try {
     v.pause(); clearInterval(dessin); rec.state !== "inactive" && rec.stop(); await fini;
     flux.getTracks().forEach((t) => t.stop()); ctxAudio?.close().catch(() => {}); URL.revokeObjectURL(v.src); v.remove();
     const blob = new Blob(morceaux, { type: "video/webm" });
-    const url = await new Promise((ok, ko) => { const lec = new FileReader(); lec.onload = () => ok(lec.result); lec.onerror = ko; lec.readAsDataURL(blob); });
+    if (!blob.size) throw new Error("La vidéo préparée est vide. Réessaie avec une autre vidéo.");
+    if (blob.size > 10 * 1024 * 1024) throw new Error("Vidéo trop lourde après réduction (10 Mo maximum). Essaie une durée plus courte.");
+    return blob;
     if (url.length > 690000) throw new Error("Vidéo trop lourde même réduite. Choisis une vidéo plus courte ou une durée plus courte.");
     return url;
   }
