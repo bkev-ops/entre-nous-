@@ -1,4 +1,4 @@
-const CACHE = "entre-nous-v12";
+const CACHE = "entre-nous-v13";
 const FICHIERS = ["./", "index.html", "cercle.html", "bienvenue.html", "cercle.js", "commun.js","cartes.js","etude.js","plus.js", "langue.js", "stickers.js", "ludo.js", "cine.js", "succes.js", "bonus.js", "finitions.js", "police.js", "reglages.js", "retour.js", "dialogues.js", "chiffre.js", "accueil.js", "vocal.js", "selecteurs.js", "bonus3.js", "bonus4.js", "bonus2.js", "moderne.css", "design.css", "jeux.js", "dames.js", "navale.js", "conquete.js", "aventure.js", "cloche.js", "effacer.js", "confidentialite.html", "manifest.json", "icone-192.png"];
 
 self.addEventListener("install", (e) => {
@@ -17,7 +17,7 @@ self.addEventListener("fetch", (e) => {
   const utile = url.origin === location.origin || url.href.startsWith("https://www.gstatic.com/firebasejs/");
   if (e.request.method !== "GET" || !utile) return;
   e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((copie) => {
-    const reseau = fetch(e.request).then((r) => {
+    const reseau = fetch(e.request, { cache: "no-cache" }).then((r) => {
       if (r.ok) { const c2 = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, c2)); }
       return r;
     }).catch(() => null);

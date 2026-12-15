@@ -335,6 +335,8 @@
         <input id="fondChat" type="file" accept="image/*" hidden>
         <div class="liste-actions">
           <button type="button" id="phraseSecours">🔑 Nouvelle phrase de secours (chiffrement)</button>
+          <button type="button" id="majForcee">🔄 Forcer la mise à jour de l'application</button>
+          <p class="petit" id="versionApp"></p>
           <button type="button" id="alertes">🔔 Activer les alertes</button>
           <button type="button" id="testerAlertes" hidden>🧪 Tester les alertes</button>
           <p class="petit" id="aideAlertes" hidden>Pour recevoir les messages application fermée : dans les réglages du téléphone, ouvre Applications, ton navigateur (ou Entre Nous), Batterie, puis choisis « Sans restriction ». Garde aussi les notifications autorisées.</p>
@@ -3796,6 +3798,12 @@ try {
   el$("appelVocal").onclick = () => appeler(false);
   el$("appelVideo").onclick = () => appeler(true);
   el$("jeuxFenetre").onclick = () => window.Fenetre.choisir();
+  (async () => { try { const k = (await caches.keys()).find((n) => n.startsWith("entre-nous-")); el$("versionApp").textContent = "Version installée : " + (k ? k.replace("entre-nous-", "") : "inconnue"); } catch {} })();
+  el$("majForcee").onclick = async () => {
+    el$("versionApp").textContent = "Mise à jour…";
+    try { for (const n of await caches.keys()) await caches.delete(n); for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch {}
+    location.reload();
+  };
   el$("phraseSecours").onclick = async () => { el$("panneau").hidden = true; if (!(await window.Chiffre.changerPhrase())) alert("Le chiffrement n'est pas encore actif sur ce téléphone."); };
   addEventListener("pagehide", () => finAppel());
 
