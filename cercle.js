@@ -864,10 +864,12 @@ try {
       if (o.length < 2) return alert("Il faut au moins 2 choix.");
       envoyerSalle({ genre: "sondage", texte: JSON.stringify({ q, o }) });
     }, "clair");
+    const interBouton = bouton("⚔️ Inter-Cercles", () => { if (!window.creerInterCercles) return alert("Chargement…"); window.creerInterCercles({ F, db, moi, g, nom, el, bouton, reduire, confirmer })(); }, "clair");
     const ludoBouton = bouton("🎲 Ludo", () => ouvrirLudo(g), "clair");
+    const defisBouton = bouton("🏆 Défis", () => { if (!window.creerDefisGroupe) return alert("Chargement…"); window.creerDefisGroupe({ F, db, moi, g, nom, el, bouton, reduire, confirmer })(); }, "clair");
     const cineBouton = bouton("🎬 Ciné", () => cineGroupe?.proposer(), "clair");
     const jeuxPlateau = [["♟️ Dames", () => window.creerDames, "dames"], ["🚢 Navale", () => window.creerNavale, "navale"], ["🗺️ Conquête", () => window.creerConquete, "conquete"], ["🧭 Aventure", () => window.creerAventure, "aventure"]].map(([t, f, d]) => bouton(t, () => ouvrirJeuGroupe(g, f(), d, t), "clair"));
-    return [cineBouton, ludoBouton, ...jeuxPlateau, sondageBouton, ...Object.keys(jeux).map((type) => bouton(type, () => {
+    return [defisBouton, interBouton, cineBouton, ludoBouton, ...jeuxPlateau, sondageBouton, ...Object.keys(jeux).map((type) => bouton(type, () => {
       const cible = hasard(g.membres);
       envoyerSalle({ genre: "jeu", texte: "🎲 " + type + " pour " + (cible === moi ? profil.pseudo : nom(cible)) + " : " + hasard(jeux[type]) });
     }, "clair"))];
@@ -1019,6 +1021,57 @@ try {
   }
   document.querySelectorAll(".rechercheCercle").forEach((i) => i.addEventListener("input", () => { rechercheCercle = i.value; document.querySelectorAll(".rechercheCercle").forEach((x) => { if (x !== i) x.value = i.value; }); appliquerRecherche(); }));
 
+  // ===== Découvrir de nouvelles personnes (visibles seulement si elles l'ont choisi) =====
+  const quotaDecouverte = () => { try { return Number(localStorage.getItem("decouv_" + moi + "_" + new Date().toISOString().slice(0, 10))) || 0; } catch { return 0; } };
+  const noterDemande = () => { try { localStorage.setItem("decouv_" + moi + "_" + new Date().toISOString().slice(0, 10), quotaDecouverte() + 1); } catch {} };
+  async function ouvrirDecouverte() {
+    document.getElementById("decouverte")?.remove();
+    const fond = el("div"); fond.id = "decouverte";
+    fond.style.cssText = "position:fixed;inset:0;z-index:30;overflow:auto;padding:12px 12px 40px;background:" + getComputedStyle(document.body).backgroundColor;
+    const zone = el("div");
+    fond.append(bouton("← Retour", () => fond.remove(), "clair"), el("h2", "🌍 Découvrir des personnes"), zone);
+    document.body.append(fond);
+    if (profil?.visible !== true) {
+      const c = el("div", undefined, "carte");
+      c.append(el("p", "Pour voir les autres, tu dois aussi apparaître dans « Découvrir ». Seuls ton nom, ta photo, ton actu et tes passions seront visibles, jamais ta position. Tu peux te cacher à tout moment dans « Moi »."), bouton("✅ Je veux apparaître", essayer(async () => { await enregistrerProfil({ visible: true }); if ($("visible")) $("visible").checked = true; fond.remove(); ouvrirDecouverte(); })));
+      zone.append(c); return;
+    }
+    const barre = el("input"); barre.type = "search"; barre.placeholder = "🔎 Passion ou prénom…"; barre.maxLength = 30;
+    const liste = el("div"); zone.append(el("p", "Personnes majeures qui ont choisi d'être visibles. Sois respectueux : une demande refusée ou ignorée ne se renouvelle pas.", "petit"), barre, liste);
+    liste.append(el("p", "Chargement…", "petit"));
+    let gens = [];
+    try {
+      const r = await F.getDocs(F.query(F.collection(db, "profils"), F.where("visible", "==", true), F.where("adulte", "==", true), F.limit(40)));
+      const connus = new Set(relations.map(autre));
+      gens = r.docs.filter((d) => d.id !== moi && !bloques.includes(d.id) && !connus.has(d.id)).map((d) => ({ u: d.id, ...d.data() }));
+    } catch { liste.replaceChildren(el("p", "Chargement impossible pour le moment.", "petit")); return; }
+    const miennes = new Set(profil.passions || []);
+    const dessiner = () => {
+      const mots = sansAccent(barre.value).split(/\s+/).filter(Boolean);
+      const vus = gens.map((p) => ({ p, communes: (p.passions || []).filter((x) => miennes.has(x)).length, q: sansAccent((p.pseudo || "") + " " + (p.bio || "") + " " + (p.passions || []).join(" ")) }))
+        .filter((x) => mots.every((m) => x.q.includes(m))).sort((a, b) => b.communes - a.communes);
+      if (!vus.length) return liste.replaceChildren(el("p", mots.length ? "Personne ne correspond." : "Personne à découvrir pour l'instant. Reviens plus tard !", "petit"));
+      liste.replaceChildren(...vus.map(({ p, communes }) => {
+        const c = el("div", undefined, "carte"), tete = el("div", undefined, "rang");
+        tete.append(avatar(p), el("b", p.pseudo || "Membre"));
+        c.append(tete);
+        if (p.bio) c.append(el("p", p.bio, "petit"));
+        if ((p.passions || []).length) c.append(el("p", p.passions.map((x) => (miennes.has(x) ? "✨ " : "") + x).join(" · ")));
+        if (communes) c.append(el("p", communes + " passion(s) en commun", "petit"));
+        const rang = el("div", undefined, "rang");
+        const demande = bouton("👋 Demander en ami", essayer(async () => {
+          if (quotaDecouverte() >= 10) return alert("Tu as atteint la limite de 10 demandes aujourd'hui. Reviens demain.");
+          await F.setDoc(F.doc(db, "relations", paire(moi, p.u)), { membres: [moi, p.u].sort(), de: moi, etat: "attente" });
+          noterDemande(); demande.textContent = "Demande envoyée ✅"; demande.disabled = true;
+        }));
+        rang.append(demande, bouton("Signaler", () => signalerPersonne(p.u, "profil"), "clair"), bouton("Bloquer", () => Promise.resolve(bloquer(p.u)).then(() => { gens = gens.filter((x) => x.u !== p.u); dessiner(); }), "clair"));
+        c.append(rang); return c;
+      }));
+    };
+    barre.addEventListener("input", dessiner); dessiner();
+  }
+  if ($("decouvrir")) $("decouvrir").onclick = ouvrirDecouverte;
+
   // ===== Profil =====
   function ouvrir() {
     $("monCode").textContent = profil.code;
@@ -1026,6 +1079,7 @@ try {
     $("monPseudo").value = profil.pseudo;
     $("maBio").value = profil.bio || "";
     passionsChoisies = Array.isArray(profil.passions) ? profil.passions.slice(0, 8) : []; peindrePassions();
+    if ($("visible")) $("visible").checked = profil.visible === true;
     peindreMoi();
     etat("");
     // On revient à la page et à la discussion où on était
@@ -1071,7 +1125,7 @@ try {
   $("profil").onsubmit = essayer(async (e) => {
     e.preventDefault();
     const pseudo = $("monPseudo").value.trim();
-    if (pseudo) await enregistrerProfil({ pseudo, bio: $("maBio").value.trim(), passions: passionsChoisies.slice(0, 8) });
+    if (pseudo) await enregistrerProfil({ pseudo, bio: $("maBio").value.trim(), passions: passionsChoisies.slice(0, 8), visible: $("visible") ? $("visible").checked : profil.visible === true });
   });
   $("copierCode").onclick = () => navigator.clipboard.writeText(profil.code).then(() => $("copierCode").textContent = "Copié ✓").catch(() => {});
   $("quitter").onclick = essayer(async () => {

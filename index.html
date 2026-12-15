@@ -499,6 +499,7 @@
 <script src="etude.js"></script>
 <script src="plus.js"></script>
 <script src="accueil.js"></script>
+<script src="lab.js"></script>
 <script src="reseau.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -1549,6 +1550,7 @@ try {
   try { db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }), experimentalAutoDetectLongPolling: true }); }
   catch { db = F.getFirestore(app); }
   window.Chiffre.init({ F, db, auth });
+  window.EN = { F, db, auth };
   let code = null, arreter = null;
   window.coupleCode = () => code;
   window.monUid = () => auth.currentUser?.uid || "";
