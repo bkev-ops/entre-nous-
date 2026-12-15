@@ -474,7 +474,7 @@ try {
   const fermerActions = () => { $("actions").hidden = true; $("actions").replaceChildren(); };
   function agrandir(src) {
     const z = $("loupe"), i = el("img"); i.src = src; i.alt = "Photo en grand";
-    z.replaceChildren(i); z.hidden = false; z.onclick = () => z.hidden = true;
+    z.replaceChildren(i, window.boutonTelecharger(() => i.src)); z.hidden = false; z.onclick = () => z.hidden = true;
   }
 
   // ----- Messages épinglés (groupe : partagés, réservés aux admins · discussion à deux : sur ce téléphone) -----

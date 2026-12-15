@@ -361,7 +361,7 @@
         <button class="large clair" type="button" id="fermerDessin">Annuler</button>
       </div>
       <div class="bandeau" id="recherche" hidden><input id="mot" aria-label="Rechercher dans les messages" placeholder="Rechercher dans les messages chargés"><button type="button" id="fermerRecherche" aria-label="Fermer la recherche">✕</button></div>
-      <div id="grand" hidden><img alt="Photo en grand"><button type="button" id="fermerGrand">Fermer</button></div>
+      <div id="grand" hidden><img alt="Photo en grand"><div class="rang"><button type="button" id="telechargerGrand">⬇️ Télécharger</button><button type="button" id="fermerGrand">Fermer</button></div></div>
       <div id="messages"></div>
       <div id="actions" hidden></div>
       <div class="bandeau" id="reponse" hidden><span id="reponseTexte"></span><button type="button" id="annulerReponse" aria-label="Annuler la réponse">✕</button></div>
@@ -1631,14 +1631,14 @@ try {
       const b = creer("button", "", "clair"); b.type = "button"; b.style.cssText = "display:block;margin:2px 0;font-size:14px;min-height:44px";
       b.onclick = () => {
         if (m.uid === moi || vueParMoi(b._m, moi)) return;
-        el$("grand").querySelector("img").src = m.media; el$("grand").hidden = false;
+        el$("grand").querySelector("img").src = m.media; el$("telechargerGrand").hidden = true; el$("grand").hidden = false;
         F.updateDoc(refMessage(id), { ["reactions." + moi]: "👁" }).catch(signaler);
       };
       bulle._une = b; bulle.append(b);
     } else if (m.genre === "image" && m.media?.startsWith("data:image/")) {
       const i = creer("img"); i.src = m.media; i.alt = window.Stickers?.estMien(m) ? "Autocollant" : "Photo"; i.tabIndex = 0;
       if (window.Stickers?.estMien(m)) i.className = "moi";
-      i.onclick = () => { if (window.Stickers?.estMien(m)) return; el$("grand").querySelector("img").src = m.media; el$("grand").hidden = false; };
+      i.onclick = () => { if (window.Stickers?.estMien(m)) return; el$("grand").querySelector("img").src = m.media; el$("telechargerGrand").hidden = false; el$("grand").hidden = false; };
       i.onkeydown = (e) => { if (e.key === "Enter") i.onclick(); };
       bulle.append(i);
     } else if (m.genre === "audio" && m.media?.startsWith("data:audio/")) {
@@ -1812,6 +1812,7 @@ try {
   el$("mot").oninput = filtrer;
   el$("fermerRecherche").onclick = () => { el$("recherche").hidden = true; el$("mot").value = ""; filtrer(); descendre(); };
   el$("fermerGrand").onclick = () => el$("grand").hidden = true;
+  el$("telechargerGrand").onclick = () => window.telechargerImage(el$("grand").querySelector("img").src);
   const descendre = () => requestAnimationFrame(() => el$("messages").scrollTop = el$("messages").scrollHeight);
 
   // « Vu » : seulement quand la conversation est vraiment affichée
@@ -3085,7 +3086,7 @@ window.calculerSemaine = async () => {
   const fiche = creer("div"); fiche.id = "fiche"; fiche.hidden = true;
   const loupe = creer("div"); loupe.id = "loupe"; loupe.hidden = true; loupe.onclick = () => loupe.hidden = true;
   document.body.append(fiche, loupe);
-  const agrandir = (src) => { const i = creer("img"); i.src = src; i.alt = "Photo en grand"; loupe.replaceChildren(i); loupe.hidden = false; };
+  const agrandir = (src) => { const i = creer("img"); i.src = src; i.alt = "Photo en grand"; loupe.replaceChildren(i, window.boutonTelecharger(() => i.src)); loupe.hidden = false; };
   const toucheFiche = (texte, faire, classe) => { const b = creer("button", texte, classe); b.type = "button"; b.onclick = faire; return b; };
   function dessinerFiche(moiMeme) {
     const profilLocal = lire("profil", null);
@@ -3291,6 +3292,7 @@ window.calculerSemaine = async () => {
     e.preventDefault();
     const reste = Math.ceil((bloqueJusqua() - Date.now()) / 1000);
     if (reste > 0) return alert("Trop d'essais. Réessaie dans " + reste + " seconde(s).");
+    window.Chiffre?.memoriserMdp?.(el$("mdp").value);
     A.signInWithEmailAndPassword(auth, el$("email").value.trim(), el$("mdp").value).then(() => localStorage.removeItem("essaisConnexion")).catch((er) => {
       const n = (Number(essais().n) || 0) + 1;
       try { localStorage.setItem("essaisConnexion", JSON.stringify(n >= 5 ? { n: 0, jusqua: Date.now() + 60000 } : { n })); } catch {}
@@ -3301,6 +3303,7 @@ window.calculerSemaine = async () => {
     if (!el$("compte").reportValidity()) return;
     const m = el$("mdp").value;
     if (m.length < 8 || !/[A-Za-z]/.test(m) || !/[0-9]/.test(m)) return alert("Choisis un mot de passe plus solide : au moins 8 caractères, avec des lettres et des chiffres.");
+    window.Chiffre?.memoriserMdp?.(m);
     A.createUserWithEmailAndPassword(auth, el$("email").value.trim(), m).catch(signaler);
   };
   el$("oubli").onclick = () => {
@@ -4210,6 +4213,7 @@ el$("manques").onclick = () => {
     arretsSignaux.forEach((a) => a()); arretsSignaux = [];
     monLu = null; dejaVus = null; queueMicrotask(majNonLus);
     if (utilisateur && !document.getElementById("espaces").hidden && !document.getElementById("contenuEspaces").hidden) queueMicrotask(() => window.suivreEspaces());
+    if (!utilisateur) window.Chiffre?.memoriserMdp?.(null);
     window.Chiffre?.arreter(); arreter?.(); arreter = null; arretPartage?.(); arretPartage = null; suiviAov?.(); suiviAov = null; suiviDuo?.(); suiviDuo = null; arretInvitation?.(); window.Succes?.arreter(); el$("invitation").hidden = true; membresDuo = []; suivi?.(); suivi = null; el$("recherche").hidden = true; el$("grand").hidden = true; veilles.forEach((a) => a()); veilles = []; arretJeu?.(); arretJeu = null; arretPresence?.(); arretAlbum?.(); clearInterval(minuterie); presenceAutre = null;
     poserPhoto("i2", null); poserPhoto("initiale", null); el$("albumCommun").replaceChildren(); el$("ajoutCommun").hidden = true; el$("dessin").hidden = true;
     el$("etatCommun").textContent = "Connecte le chat pour partager des photos."; el$("etatSuppr").textContent = "Connecte d'abord le chat."; arretLecture?.(); arretLecture = null; docs = []; bulles.clear(); luParAutre = 0; dernierVu = ""; annulerReponse(); fermerActions(); el$("panneau").hidden = true; points = {};  partie = { manche: "debut", joue: [] }; resultat = null; precedent = annoncee = ""; enregistreur?.stop(); code = null;

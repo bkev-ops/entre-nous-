@@ -34,11 +34,30 @@
     const base = await S.importKey("raw", enc.encode(normaliser(phrase)), "PBKDF2", false, ["deriveKey"]);
     return S.deriveKey({ name: "PBKDF2", salt: sel, iterations: 250000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
   }
+  // Sauvegarde automatique protégée par le mot de passe du compte (retrouvée sans rien noter sur un nouveau téléphone)
+  let mdpMemoire = null, mdpMinuterie = null;
+  const memoriserMdp = (m) => { mdpMemoire = m || null; clearTimeout(mdpMinuterie); if (m) mdpMinuterie = setTimeout(() => { mdpMemoire = null; }, 120000); };
+  async function cleMdp(mdp, sel) {
+    const base = await S.importKey("raw", enc.encode(String(mdp)), "PBKDF2", false, ["deriveKey"]);
+    return S.deriveKey({ name: "PBKDF2", salt: sel, iterations: 250000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  async function ouvrirParMdp(pw, mdp) {
+    if (!pw || !mdp) return null;
+    try { const k = await cleMdp(mdp, deb64(pw.sel)); return JSON.parse(dec.decode(await S.decrypt({ name: "AES-GCM", iv: deb64(pw.iv) }, k, deb64(pw.data)))); } catch { return null; }
+  }
+  async function sauvegarderMdp(uid, paire) {
+    if (!mdpMemoire) return false;
+    const sel = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const k = await cleMdp(mdpMemoire, sel);
+    const data = new Uint8Array(await S.encrypt({ name: "AES-GCM", iv }, k, enc.encode(JSON.stringify(paire))));
+    await F.setDoc(F.doc(db, "sauvegardes", uid), { pw: { sel: b64(sel), iv: b64(iv), data: b64(data) }, date: F.serverTimestamp() }, { merge: true });
+    return true;
+  }
   async function sauvegarder(uid, paire, phrase) {
     const sel = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
     const k = await cleSecours(phrase, sel);
     const data = new Uint8Array(await S.encrypt({ name: "AES-GCM", iv }, k, enc.encode(JSON.stringify(paire))));
-    await F.setDoc(F.doc(db, "sauvegardes", uid), { sel: b64(sel), iv: b64(iv), data: b64(data), date: F.serverTimestamp() });
+    await F.setDoc(F.doc(db, "sauvegardes", uid), { sel: b64(sel), iv: b64(iv), data: b64(data), date: F.serverTimestamp() }, { merge: true });
   }
   async function restaurer(uid, phrase) {
     const d = await F.getDoc(F.doc(db, "sauvegardes", uid));
@@ -82,12 +101,21 @@
       // clé locale connue : s'assurer qu'elle est publiée et sauvegardée
       await publier(uid, loc.pub);
       const sv = await F.getDoc(F.doc(db, "sauvegardes", uid));
-      if (!sv.exists()) { const phrase = nouvellePhrase(); await sauvegarder(uid, loc, phrase); await montrerPhrase(phrase, "🔒 Phrase de secours"); }
+      if (mdpMemoire) {
+        // met à jour la sauvegarde par mot de passe (ajout, ou mot de passe changé)
+        if (!(await ouvrirParMdp(sv.exists() ? sv.data().pw : null, mdpMemoire))) { try { await sauvegarderMdp(uid, loc); } catch {} }
+      } else if (!sv.exists()) { const phrase = nouvellePhrase(); await sauvegarder(uid, loc, phrase); await montrerPhrase(phrase, "🔒 Phrase de secours"); }
       return loc;
     }
-    if (distant.exists() && (await F.getDoc(F.doc(db, "sauvegardes", uid))).exists()) {
-      // nouveau téléphone : retrouver la clé avec la phrase
-      for (;;) {
+    const svDistant = distant.exists() ? await F.getDoc(F.doc(db, "sauvegardes", uid)) : null;
+    if (svDistant && svDistant.exists()) {
+      // nouveau téléphone : d'abord avec le mot de passe (automatique), sinon avec la phrase
+      const auto = await ouvrirParMdp(svDistant.data().pw, mdpMemoire);
+      if (auto) { ecrireLocale(uid, auto); await publier(uid, auto.pub); return auto; }
+      if (!svDistant.data().data) {
+        const repart = await window.confirmer("🔒 Ton mot de passe a changé et aucune phrase de secours n'avait été notée.\nTes anciens messages chiffrés resteront illisibles, mais la suite sera protégée.", { oui: "Continuer", non: "Plus tard" });
+        if (!repart) return "bloque";
+      } else for (;;) {
         const t = await window.demander("🔒 Nouveau téléphone.\nEntre ta phrase de secours (16 caractères) pour relire tes messages.", "");
         if (t === null) {
           const repart = await window.confirmer("Tu as perdu ta phrase ?\nTu peux repartir à zéro : tes anciens messages chiffrés resteront illisibles pour toi, mais la suite sera protégée.", { oui: "Repartir à zéro", non: "Plus tard", danger: true });
@@ -96,7 +124,7 @@
         }
         if (!phraseValide(t)) { window.prevenir?.("La phrase doit avoir 16 caractères (lettres et chiffres)."); continue; }
         const paire = await restaurer(uid, t);
-        if (paire) { ecrireLocale(uid, paire); await publier(uid, paire.pub); return paire; }
+        if (paire) { ecrireLocale(uid, paire); await publier(uid, paire.pub); try { await sauvegarderMdp(uid, paire); } catch {} return paire; }
         window.prevenir?.("Phrase incorrecte. Vérifie chaque caractère.");
       }
     }
@@ -104,8 +132,9 @@
     const paire = await nouvellePaire(), phrase = nouvellePhrase();
     ecrireLocale(uid, paire);
     await publier(uid, paire.pub);
-    await sauvegarder(uid, paire, phrase);
-    await montrerPhrase(phrase, "🔒 Ta phrase de secours");
+    if (mdpMemoire && await sauvegarderMdp(uid, paire).catch(() => false)) {
+      window.prevenir?.("🔒 Tes messages sont chiffrés de bout en bout. Sur un nouveau téléphone, ton mot de passe suffira pour les retrouver.");
+    } else { await sauvegarder(uid, paire, phrase); await montrerPhrase(phrase, "🔒 Ta phrase de secours"); }
     return paire;
   }
 
@@ -345,6 +374,7 @@
       return o;
     },
     texte: (c, t) => chiffrerTexte(c, t),
+    memoriserMdp,
     // Nouvelle phrase de secours (réglages)
     async changerPhrase() {
       const uid = auth.currentUser?.uid, loc = uid && lireLocale(uid);

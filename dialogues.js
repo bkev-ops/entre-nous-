@@ -63,3 +63,18 @@
   const brancher = () => window.Retour?.ajouter?.(() => { if (ouvert) { ouvert._annuler(); return true; } return false; });
   brancher(); document.addEventListener("DOMContentLoaded", brancher);
 })();
+
+// ⬇️ Télécharger une image (data:… ou lien) dans la galerie / les téléchargements du téléphone
+window.telechargerImage = async function (src) {
+  try {
+    const blob = await (await fetch(src)).blob();
+    const ext = (blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg").replace(/[^a-z0-9]/gi, "") || "jpg";
+    const nom = "entre-nous-" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + "." + ext;
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nom;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+  } catch { window.prevenir ? window.prevenir("Téléchargement impossible. Appuie longuement sur la photo pour l'enregistrer.") : alert("Téléchargement impossible."); }
+};
+window.boutonTelecharger = function (getSrc) {
+  const b = document.createElement("button"); b.type = "button"; b.textContent = "⬇️ Télécharger"; b.className = "telechargerImage";
+  b.onclick = (e) => { e.stopPropagation(); window.telechargerImage(getSrc()); }; return b;
+};
