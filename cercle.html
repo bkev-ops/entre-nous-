@@ -159,6 +159,8 @@
       <input id="codeAmi" required maxlength="8" placeholder="Code d'un ami" aria-label="Code d'un ami" autocapitalize="characters">
       <div class="rang"><button>Envoyer une demande</button></div>
     </form>
+    <input class="rechercheCercle" type="search" placeholder="🔎 Chercher un ami, un groupe, une passion…" aria-label="Recherche" maxlength="40">
+    <p id="infoRecherche" class="petit"></p>
     <div id="listeAmis"></div>
     <h2>Personnes bloquées</h2>
     <div id="bloques"></div>
@@ -169,6 +171,7 @@
       <input id="nomGroupe" required maxlength="30" placeholder="Nom du groupe" aria-label="Nom du groupe">
       <div class="rang"><button>Créer un groupe</button></div>
     </form>
+    <input class="rechercheCercle" type="search" placeholder="🔎 Chercher un groupe…" aria-label="Recherche de groupe" maxlength="40">
     <div id="listeGroupes"></div>
   </section>
 
@@ -180,6 +183,8 @@
     <form id="profil" class="carte">
       <label for="monPseudo">Nom</label><input id="monPseudo" required maxlength="30">
       <label for="maBio">Actu</label><input id="maBio" maxlength="140" placeholder="Quelques mots sur toi">
+      <label>Mes passions (8 maximum)</label>
+      <div id="mesPassions"></div>
       <label class="rang"><input type="checkbox" id="apparaitre" checked> Montrer à mes amis quand je suis en ligne</label>
       <div class="rang"><button>Enregistrer</button></div>
     </form>

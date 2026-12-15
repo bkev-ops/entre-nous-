@@ -1286,6 +1286,44 @@ pageJeux.append(el("h1", "Jeux à deux"), el("p", "Connecte le chat pour jouer e
 });
 document.querySelector("main").append(pageJeux);
 
+// ===== Résumé de la semaine : calculé sur ton téléphone, rien n'est envoyé =====
+window.ouvrirOutil = (id) => outils.find((o) => o.id === id)?.ouvrir();
+outil("resume", "Jour", "📊 Ta semaine à deux", (sec) => {
+  const zone = el("div"); zone.append(el("p", "Calcul de votre semaine…", "petit")); sec.append(zone);
+  semaine().then((r) => peindreSemaine(zone, r)).catch((e) => { console.error("resume", e); zone.replaceChildren(el("p", "Impossible de calculer pour le moment. Vérifie ta connexion et réessaie.", "petit")); });
+});
+const semaine = () => window.calculerSemaine ? window.calculerSemaine() : Promise.resolve(null);
+function peindreSemaine(zone, r) {
+  if (!r) { zone.replaceChildren(el("p", "Connecte d'abord le chat (onglet Chat) pour voir votre semaine.", "petit")); return; }
+  const { moi, lui, nom } = r;
+  const ligne = (ic, titre, a, b) => {
+    const l = el("div", undefined, "carte"); l.style.cssText = "display:flex;align-items:center;gap:12px";
+    const g = el("div"); g.style.flex = "1";
+    g.append(el("b", ic + " " + titre));
+    const p = el("p", "Toi : " + a + "  ·  " + nom + " : " + b, "petit"); p.style.margin = "4px 0 0"; g.append(p);
+    l.append(g); return l;
+  };
+  const gagnant = (a, b, mot) => a === b ? "" : (a > b ? "Tu es" : nom + " est") + " " + mot;
+  const cartes = [];
+  const t = el("div", undefined, "carte"); t.style.cssText = "text-align:center;background:linear-gradient(145deg,var(--a),var(--b));color:#fff";
+  const gros = el("div", String(r.total)); gros.style.cssText = "font:700 56px/1.1 Georgia,serif";
+  t.append(el("div", "Cette semaine, vous avez échangé"), gros, el("div", "messages, photos et vocaux 💕"));
+  cartes.push(t);
+  cartes.push(ligne("💬", "Messages", moi.msgs, lui.msgs), ligne("🖼️", "Photos", moi.photos, lui.photos), ligne("🎤", "Vocaux", moi.vocaux, lui.vocaux), ligne("💕", "Mots doux", moi.tendres, lui.tendres));
+  const titres = [];
+  const b1 = gagnant(moi.msgs, lui.msgs, "le plus bavard 💬"), b2 = gagnant(moi.tendres, lui.tendres, "le plus romantique 💕"), b3 = gagnant(moi.photos, lui.photos, "celui qui partage le plus de photos 📸");
+  [b1, b2, b3].forEach((x) => x && titres.push(x));
+  if (r.jourTop) titres.push("Votre jour préféré pour discuter : " + r.jourTop + " 📅");
+  if (r.momentTop) titres.push("Vous parlez surtout " + r.momentTop + " 🌙");
+  if (r.total === 0) titres.push("Pas encore de messages cette semaine : écris un petit mot doux ❤️");
+  const k = el("div", undefined, "carte"); k.append(el("b", "🏅 Titres de la semaine")); titres.forEach((x) => { const p = el("p", x); p.style.margin = "6px 0 0"; k.append(p); });
+  cartes.push(k);
+  const texte = "📊 Notre semaine sur Entre Nous\n" + r.total + " messages, photos et vocaux échangés 💕\n" + (titres.length ? titres.join("\n") : "");
+  const partage = bouton("Partager notre semaine", () => navigator.share ? navigator.share({ text: texte }).catch(() => {}) : navigator.clipboard?.writeText(texte).then(() => alert("Copié : colle-le où tu veux.")));
+  partage.style.width = "100%";
+  zone.replaceChildren(...cartes, partage);
+}
+
 // ===== Jeu en fenêtre : on joue sans quitter la discussion =====
 window.Fenetre = (() => {
   let actif = null, veut = null, taille = 1, reduit = false;
@@ -2002,6 +2040,34 @@ try {
     await F.addDoc(F.collection(db, "signalements"), { de: auth.currentUser.uid, type: "avis", motif: String(texte).trim().slice(0, 300), date: F.serverTimestamp() });
     return true;
   };
+window.calculerSemaine = async () => {
+  const c = code, moiUid = auth.currentUser?.uid;
+  if (!c || !moiUid) return null;
+  const depuis = new Date(Date.now() - 7 * 864e5);
+  const r = await F.getDocs(F.query(F.collection(db, "couples", c, "messages"), F.where("date", ">", depuis), F.orderBy("date"), F.limitToLast(1500)));
+  const docs = await window.Chiffre.docs(c, r.docs);
+  const noms = { [moiUid]: "Toi" }, S = {};
+  const tendre = /je t['’]?aime|tu me manques|je pense à toi|❤|💕|😘|🥰|💖|💗|😍|mon amour|chéri|bébé/i;
+  const jours = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"], parJour = new Array(7).fill(0), parMoment = { "le matin": 0, "l'après-midi": 0, "le soir": 0, "la nuit": 0 };
+  docs.forEach((d) => {
+    const m = d.data({ serverTimestamps: "estimate" }); if (!m.uid || !m.date?.toDate) return;
+    if (m.genre === "jeu") return;
+    const x = S[m.uid] = S[m.uid] || { msgs: 0, mots: 0, photos: 0, vocaux: 0, tendres: 0 };
+    const t = typeof m.texte === "string" ? m.texte : "";
+    if (m.genre === "image" && m.media) x.photos++;
+    else if (m.genre === "audio") x.vocaux++;
+    else if (t && !t.startsWith("[[")) { x.msgs++; x.mots += t.split(/\s+/).filter(Boolean).length; if (tendre.test(t)) x.tendres++; }
+    else return;
+    const dt = m.date.toDate(); parJour[dt.getDay()]++;
+    const h = dt.getHours(); parMoment[h < 6 ? "la nuit" : h < 12 ? "le matin" : h < 18 ? "l'après-midi" : "le soir"]++;
+  });
+  const autreUid = Object.keys(S).find((u) => u !== moiUid);
+  const moi = S[moiUid] || { msgs: 0, mots: 0, photos: 0, vocaux: 0, tendres: 0 }, lui = (autreUid && S[autreUid]) || { msgs: 0, mots: 0, photos: 0, vocaux: 0, tendres: 0 };
+  const top = (o) => Object.entries(o).sort((a, b) => b[1] - a[1])[0];
+  const jourTop = Math.max(...parJour) > 0 ? jours[parJour.indexOf(Math.max(...parJour))] : "";
+  const momentTop = top(parMoment)[1] > 0 ? top(parMoment)[0] : "";
+  return { moi, lui, jourTop, momentTop, nom: (typeof nomPartenaire === "string" && nomPartenaire) || actif?.surnom || "Ta moitié", total: moi.msgs + lui.msgs + moi.photos + lui.photos + moi.vocaux + lui.vocaux };
+};
   window.envoyer = (texte, silencieux) => {
     if (!code) return false;
     const message = { uid: auth.currentUser.uid, texte, date: F.serverTimestamp() };

@@ -405,15 +405,18 @@ try {
       zoneAvatar.append(avatar(p), point);
       voir.append(zoneAvatar, el("b", (pin.includes(u) ? "📌 " : "") + nom(u)));
       tete.append(voir);
+      c.dataset.q = sansAccent(nom(u) + " " + (p.bio || "") + " " + (p.passions || []).join(" "));
+      const pp = (p.passions || []).length ? el("p", p.passions.slice(0, 4).join(" · "), "petit") : null;
       if (r.etat === "ami") rang.append(bouton(nouveaux.has(u) ? "💬 Discuter • nouveau" : "💬 Discuter", () => ouvrirDiscussion(u)), bouton("Retirer", essayer(async () => { if ((await confirmer("Retirer cet ami ?"))) await F.deleteDoc(ref); }), "clair"));
       else if (r.de === moi) rang.append(el("span", "Demande envoyée"), bouton("Annuler", essayer(() => F.deleteDoc(ref)), "clair"));
       else rang.append(bouton("Accepter", essayer(() => F.updateDoc(ref, { etat: "ami" }))), bouton("Refuser", essayer(() => F.deleteDoc(ref)), "clair"));
       if (r.etat === "ami") rang.append(bouton(pin.includes(u) ? "Désépingler" : "📌 Épingler", () => epingler(u), "clair"));
       rang.append(bouton("Bloquer", () => bloquer(u), "clair"), bouton("Signaler", () => signalerPersonne(u, "profil"), "clair"));
-      c.append(tete, rang);
+      c.append(tete); if (pp) c.append(pp); c.append(rang);
       return c;
     });
     $("listeAmis").replaceChildren(el("h2", "Mes amis et demandes"), ...(lignes.length ? lignes : [el("p", "Partage ton code avec un proche.", "petit")]));
+    appliquerRecherche();
     const recues = relations.filter((r) => r.etat === "attente" && r.de !== moi).length;
     document.querySelector('[data-page="amis"] span').textContent = recues ? "Amis (" + recues + ")" : "Amis";
   }
@@ -765,6 +768,7 @@ try {
     if (ami) actions.append(bouton("💬 Message", () => { fermerFiche(); ouvrirDiscussion(u); }));
     if (vivants(u).length) actions.append(bouton("◎ Statuts", () => { fermerFiche(); fermerSalle(); ouvrirVisionneuse(u); }, "clair"));
     z.replaceChildren(enteteFiche(p, nom(u), p.bio || "Pas encore de présentation."), actions);
+    if ((p.passions || []).length) { const cp = el("div", undefined, "carte"); cp.append(el("b", "Passions"), el("p", p.passions.join("  ·  "))); z.append(cp); }
     z.hidden = false;
     if (ami) {
       const medias = el("div", undefined, "carte");
@@ -870,7 +874,7 @@ try {
   }
   function dessinerGroupes() {
     const lignes = groupes.map((g) => {
-      const ref = F.doc(db, "groupes", g.id), c = el("div", undefined, "carte"), rang = el("div", undefined, "rang");
+      const ref = F.doc(db, "groupes", g.id), c = el("div", undefined, "carte"), rang = el("div", undefined, "rang"); c.dataset.q = sansAccent(g.nom || "");
       c.append(el("b", g.nom + (estMuet(g.id) ? " 🔕" : "")), el("div", g.membres.length + " membre" + (g.membres.length > 1 ? "s" : "") + " · " + resume(g), "petit"));
       rang.append(bouton("Ouvrir", () => ouvrirSalle({ titre: g.nom, groupe: g.id, membres: g.membres, chemin: ["groupes", g.id, "messages"], outils: outilsGroupe(g) })));
       const muet = bouton(estMuet(g.id) ? "🔔 Réactiver" : "🔕 Silence", () => { basculerMuet(g.id); dessinerGroupes(); }, "clair");
@@ -912,6 +916,7 @@ try {
       return c;
     });
     $("listeGroupes").replaceChildren(...(lignes.length ? lignes : [el("p", "Aucun groupe. Crée-en un, ajoute tes amis ou invite par lien (jusqu'à 256 personnes).", "petit")]));
+    appliquerRecherche();
   }
   $("creerGroupe").onsubmit = essayer(async (e) => {
     e.preventDefault();
@@ -985,12 +990,42 @@ try {
       .then((r) => r.docs.filter((d) => Date.now() - d.data().date.toDate().getTime() > (d.data().duree || 24) * 3600000).forEach((d) => F.deleteDoc(F.doc(db, "profils", moi, "statuts", d.id)))).catch(() => {});
   }
 
+  // ===== Passions et recherche =====
+  const PASSIONS = ["⚽ Foot", "🎵 Musique", "🎬 Cinéma", "📚 Lecture", "🍳 Cuisine", "✈️ Voyage", "🎮 Jeux", "💃 Danse", "🏋️ Sport", "📸 Photo", "🎨 Art", "👗 Mode", "💻 Technologie", "🌱 Nature", "🙏 Foi", "😂 Humour", "🐾 Animaux", "📖 Études", "💼 Business", "🎤 Chant"];
+  let passionsChoisies = [];
+  function peindrePassions() {
+    const z = $("mesPassions"); if (!z) return;
+    z.replaceChildren(...PASSIONS.map((p) => {
+      const b = bouton(p, () => {
+        if (passionsChoisies.includes(p)) passionsChoisies = passionsChoisies.filter((x) => x !== p);
+        else if (passionsChoisies.length < 8) passionsChoisies.push(p);
+        else alert("8 passions au maximum.");
+        peindrePassions();
+      }, passionsChoisies.includes(p) ? "" : "clair");
+      b.type = "button"; b.style.cssText = "margin:3px;padding:6px 10px;font-size:13px;min-height:0"; return b;
+    }));
+  }
+  const sansAccent = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  let rechercheCercle = "";
+  function appliquerRecherche() {
+    const mots = sansAccent(rechercheCercle).split(/\s+/).filter(Boolean);
+    let trouves = 0;
+    ["listeAmis", "listeGroupes"].forEach((id) => [...$(id).children].forEach((c) => {
+      if (!c.dataset.q) return;
+      const ok = mots.every((m) => c.dataset.q.includes(m));
+      c.hidden = !ok; if (ok) trouves++;
+    }));
+    const info = $("infoRecherche"); if (info) info.textContent = mots.length ? (trouves ? trouves + " résultat(s)" : "Aucun résultat : essaie un autre mot (nom, passion, groupe).") : "";
+  }
+  document.querySelectorAll(".rechercheCercle").forEach((i) => i.addEventListener("input", () => { rechercheCercle = i.value; document.querySelectorAll(".rechercheCercle").forEach((x) => { if (x !== i) x.value = i.value; }); appliquerRecherche(); }));
+
   // ===== Profil =====
   function ouvrir() {
     $("monCode").textContent = profil.code;
     $("monCodeProfil").textContent = profil.code;
     $("monPseudo").value = profil.pseudo;
     $("maBio").value = profil.bio || "";
+    passionsChoisies = Array.isArray(profil.passions) ? profil.passions.slice(0, 8) : []; peindrePassions();
     peindreMoi();
     etat("");
     // On revient à la page et à la discussion où on était
@@ -1036,7 +1071,7 @@ try {
   $("profil").onsubmit = essayer(async (e) => {
     e.preventDefault();
     const pseudo = $("monPseudo").value.trim();
-    if (pseudo) await enregistrerProfil({ pseudo, bio: $("maBio").value.trim() });
+    if (pseudo) await enregistrerProfil({ pseudo, bio: $("maBio").value.trim(), passions: passionsChoisies.slice(0, 8) });
   });
   $("copierCode").onclick = () => navigator.clipboard.writeText(profil.code).then(() => $("copierCode").textContent = "Copié ✓").catch(() => {});
   $("quitter").onclick = essayer(async () => {
