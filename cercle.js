@@ -94,12 +94,12 @@ function reduire(fichier, max) {
 try {
   const [{ initializeApp }, A, F] = await Promise.all(["app", "auth", "firestore"].map((m) => import(base + m + ".js")));
   const app = initializeApp({
-    apiKey: "AIzaSyB0WHg_daLhagakHq6saeJPDlbqDVW8abw",
-    authDomain: "entre-nous-af19d.firebaseapp.com",
-    projectId: "entre-nous-af19d",
-    storageBucket: "entre-nous-af19d.firebasestorage.app",
-    messagingSenderId: "78256236423",
-    appId: "1:78256236423:web:96d9c16284e98ec7705522"
+    apiKey: "AIzaSyDHFayC59InxUI_olQQVygfdoYOz9nq30k",
+    authDomain: "entre-nous-eabef.firebaseapp.com",
+    projectId: "entre-nous-eabef",
+    storageBucket: "entre-nous-eabef.firebasestorage.app",
+    messagingSenderId: "310539905694",
+    appId: "1:310539905694:web:6d73c0997e772df9bb298f"
   });
   const auth = A.getAuth(app);
   let db;

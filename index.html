@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
 <link rel="icon" href="icone-192.png">
+<script src="sombre.js"></script>
 <meta name="theme-color" content="#b4235a">
 <style>
   :root { --a:#b4235a; --b:#5b1648; --fond:#fbf3f5; --texte:#2d0f22; --doux:#f6dde5; }
@@ -1539,12 +1540,12 @@ const etat = (t) => { el$("etatChat").textContent = t; el$("etatEntete").textCon
 try {
   const [{ initializeApp }, A, F] = await Promise.all(["app", "auth", "firestore"].map((m) => import(base + m + ".js")));
   const app = initializeApp({
-    apiKey: "AIzaSyB0WHg_daLhagakHq6saeJPDlbqDVW8abw",
-    authDomain: "entre-nous-af19d.firebaseapp.com",
-    projectId: "entre-nous-af19d",
-    storageBucket: "entre-nous-af19d.firebasestorage.app",
-    messagingSenderId: "78256236423",
-    appId: "1:78256236423:web:96d9c16284e98ec7705522"
+    apiKey: "AIzaSyDHFayC59InxUI_olQQVygfdoYOz9nq30k",
+    authDomain: "entre-nous-eabef.firebaseapp.com",
+    projectId: "entre-nous-eabef",
+    storageBucket: "entre-nous-eabef.firebasestorage.app",
+    messagingSenderId: "310539905694",
+    appId: "1:310539905694:web:6d73c0997e772df9bb298f"
   });
   const auth = A.getAuth(app);
   // Les messages déjà reçus restent lisibles sans Internet (comme sur WhatsApp), et ceux qu'on écrit partent au retour du réseau
