@@ -416,7 +416,7 @@ try {
       return c;
     });
     $("listeAmis").replaceChildren(el("h2", "Mes amis et demandes"), ...(lignes.length ? lignes : [el("p", "Partage ton code avec un proche.", "petit")]));
-    appliquerRecherche();
+    appliquerRecherche(); peindreAccueil();
     const recues = relations.filter((r) => r.etat === "attente" && r.de !== moi).length;
     document.querySelector('[data-page="amis"] span').textContent = recues ? "Amis (" + recues + ")" : "Amis";
   }
@@ -768,7 +768,12 @@ try {
     if (ami) actions.append(bouton("💬 Message", () => { fermerFiche(); ouvrirDiscussion(u); }));
     if (vivants(u).length) actions.append(bouton("◎ Statuts", () => { fermerFiche(); fermerSalle(); ouvrirVisionneuse(u); }, "clair"));
     z.replaceChildren(enteteFiche(p, nom(u), p.bio || "Pas encore de présentation."), actions);
-    if ((p.passions || []).length) { const cp = el("div", undefined, "carte"); cp.append(el("b", "Passions"), el("p", p.passions.join("  ·  "))); z.append(cp); }
+    if ((p.passions || []).length) {
+      const cp = el("div", undefined, "carte"), miennes = new Set(profil.passions || []), communes = new Set(p.passions.filter((x) => miennes.has(x)));
+      cp.append(el("b", "Passions"), el("p", p.passions.map((x) => (communes.has(x) ? "✨ " : "") + x).join("  ·  ")));
+      if (communes.size) cp.append(el("p", communes.size + " passion(s) en commun avec toi", "petit"));
+      cp.append(bouton("🧬 Voir son ADN", () => ouvrirADN(p, communes), "clair")); z.append(cp);
+    }
     z.hidden = false;
     if (ami) {
       const medias = el("div", undefined, "carte");
@@ -906,11 +911,28 @@ try {
           await Promise.all(r.docs.map((d) => F.deleteDoc(d.ref)));
           alert(r.size ? "Les liens de ce groupe ne marchent plus." : "Aucun lien actif.");
         }), "clair"));
+        const themeChoix = el("select"); themeChoix.setAttribute("aria-label", "Thème du groupe public"); themeChoix.append(...PASSIONS.map((t) => new Option(t, t)));
+        const vitrineRef = F.doc(db, "vitrine", g.id);
+        F.getDoc(vitrineRef).then((d) => { if (d.exists()) { themeChoix.value = d.data().theme; pub.textContent = "🧭 Retirer du Portail"; pub.dataset.actif = "1"; } }).catch(() => {});
+        const pub = bouton("🧭 Publier dans le Portail", essayer(async () => {
+          if (pub.dataset.actif === "1") {
+            const d = await F.getDoc(vitrineRef); if (d.exists()) await F.deleteDoc(F.doc(db, "invitations", d.data().jeton)).catch(() => {});
+            await F.deleteDoc(vitrineRef); pub.dataset.actif = ""; pub.textContent = "🧭 Publier dans le Portail"; return alert("Ton groupe n'est plus dans le Portail.");
+          }
+          if (!(await confirmer("Publier « " + g.nom + " » dans le Portail ? Tous les membres majeurs de l'app pourront voir son nom et sa description, et le rejoindre."))) return;
+          const desc = ((await window.demander("Décris ton groupe en une phrase (100 caractères)")) || "").trim().slice(0, 100);
+          const bits = crypto.getRandomValues(new Uint8Array(16)), jeton = [...bits].map((x) => x.toString(16).padStart(2, "0")).join("");
+          await F.setDoc(F.doc(db, "invitations", jeton), { groupe: g.id, nom: g.nom, createur: moi, date: F.serverTimestamp() });
+          await F.setDoc(vitrineRef, { nom: g.nom, desc, theme: themeChoix.value, createur: moi, jeton, date: Date.now() });
+          pub.dataset.actif = "1"; pub.textContent = "🧭 Retirer du Portail"; alert("Ton groupe est dans le Portail ✅");
+        }), "clair");
+        rang.append(themeChoix, pub);
         rang.append(bouton("Supprimer le groupe", essayer(async () => {
           if (!(await confirmer("Supprimer ce groupe pour tout le monde ?"))) return;
           const m = await F.getDocs(F.collection(db, "groupes", g.id, "messages"));
           for (const d of m.docs) await F.deleteDoc(F.doc(db, "groupes", g.id, "messages", d.id));
           try { const kk = await F.getDocs(F.collection(db, "groupes", g.id, "cles")); for (const d of kk.docs) await F.deleteDoc(d.ref); } catch {}
+          try { const v = await F.getDoc(F.doc(db, "vitrine", g.id)); if (v.exists()) { await F.deleteDoc(F.doc(db, "invitations", v.data().jeton)).catch(() => {}); await F.deleteDoc(v.ref); } } catch {}
           await F.deleteDoc(ref);
         }), "clair"));
       } else if (!estAdmin(g)) rang.append(bouton("Quitter", essayer(async () => { if ((await confirmer("Quitter ce groupe ?"))) await F.updateDoc(ref, { membres: g.membres.filter((u) => u !== moi) }); }), "clair"));
@@ -918,7 +940,7 @@ try {
       return c;
     });
     $("listeGroupes").replaceChildren(...(lignes.length ? lignes : [el("p", "Aucun groupe. Crée-en un, ajoute tes amis ou invite par lien (jusqu'à 256 personnes).", "petit")]));
-    appliquerRecherche();
+    appliquerRecherche(); peindreAccueil();
   }
   $("creerGroupe").onsubmit = essayer(async (e) => {
     e.preventDefault();
@@ -927,6 +949,31 @@ try {
     await F.addDoc(F.collection(db, "groupes"), { nom: n, createur: moi, membres: [moi] });
     e.target.reset();
   });
+
+  // ===== 🧭 Portail des communautés : groupes publics classés par thème =====
+  async function ouvrirPortail() {
+    document.getElementById("portail")?.remove();
+    const fond = el("div"); fond.id = "portail";
+    fond.style.cssText = "position:fixed;inset:0;z-index:30;overflow:auto;padding:12px 12px 40px;background:" + getComputedStyle(document.body).backgroundColor;
+    const puces = el("div"), liste = el("div");
+    fond.append(bouton("← Retour", () => fond.remove(), "clair"), el("h2", "🧭 Portail des communautés"), el("p", "Des groupes ouverts à tous les membres majeurs. Choisis un thème et rejoins ceux qui te ressemblent.", "petit"), puces, liste);
+    document.body.append(fond);
+    let tout = [], theme = "";
+    const dessiner = () => {
+      puces.replaceChildren(...["", ...PASSIONS].map((t) => { const b = bouton(t || "Tous", () => { theme = t; dessiner(); }, theme === t ? "" : "clair"); b.style.cssText = "margin:3px;padding:6px 10px;font-size:13px;min-height:0"; return b; }));
+      const vus = tout.filter((v) => (!theme || v.theme === theme) && !groupes.some((g) => g.id === v.id));
+      liste.replaceChildren(...(vus.length ? vus.map((v) => {
+        const k = el("div", undefined, "carte"); k.append(el("b", v.nom), el("p", (v.theme ? v.theme + " · " : "") + (v.desc || ""), "petit"));
+        const r = el("div", undefined, "rang");
+        r.append(bouton("Rejoindre", essayer(async () => { fond.remove(); await rejoindreParLien(v.jeton); })), bouton("Signaler", () => signalerPersonne(v.createur, "groupe public " + v.nom), "clair"));
+        k.append(r); return k;
+      }) : [el("p", theme ? "Aucun groupe public pour ce thème pour l'instant." : "Aucun groupe public pour l'instant. Crée le premier et publie-le !", "petit")]));
+    };
+    try { const r = await F.getDocs(F.query(F.collection(db, "vitrine"), F.orderBy("date", "desc"), F.limit(60))); tout = r.docs.map((d) => ({ id: d.id, ...d.data() })).filter((v) => !bloques.includes(v.createur)); }
+    catch { liste.replaceChildren(el("p", "Chargement impossible pour le moment.", "petit")); }
+    dessiner();
+  }
+  if ($("ouvrirPortail")) $("ouvrirPortail").onclick = ouvrirPortail;
 
   // Ouvre la discussion demandée par la cloche
   let jetonEnCours = "";
@@ -990,6 +1037,29 @@ try {
     // Ménage : mes statuts de plus de 24 h sont effacés
     F.getDocs(F.query(F.collection(db, "profils", moi, "statuts"), F.where("date", "<", new Date(Date.now() - JOUR))))
       .then((r) => r.docs.filter((d) => Date.now() - d.data().date.toDate().getTime() > (d.data().duree || 24) * 3600000).forEach((d) => F.deleteDoc(F.doc(db, "profils", moi, "statuts", d.id)))).catch(() => {});
+  }
+
+  // ===== Accueil du Cercle : amis en ligne, demandes, groupes, raccourcis =====
+  function peindreAccueil() {
+    const z = $("accueilCercle"); if (!z || !profil) return;
+    const amisUid = relations.filter((r) => r.etat === "ami").map(autre), enligne = amisUid.filter((u) => estEnLigne(u));
+    const recues = relations.filter((r) => r.etat === "attente" && r.de !== moi).length;
+    const puce = (u) => { const b = el("button", undefined, "puceAmi"); b.type = "button"; b.style.cssText = "display:inline-flex;flex-direction:column;align-items:center;gap:2px;margin:0 8px 0 0;background:none;border:0;padding:0;min-height:0;font-size:12px;color:inherit"; const a = avatar(personnes.get(u) || {}); a.style.position = "relative"; b.append(a, el("span", nom(u).slice(0, 9))); b.onclick = () => ouvrirDiscussion(u); return b; };
+    const bande = (items) => { const d = el("div"); d.style.cssText = "display:flex;overflow-x:auto;padding:6px 0"; d.append(...items); return d; };
+    const k = el("div", undefined, "carte");
+    k.append(el("b", "👋 Salut " + (profil.pseudo || "") + " !"));
+    k.append(el("p", (enligne.length ? "🟢 " + enligne.length + " ami(s) en ligne" : "Personne en ligne pour l'instant") + (recues ? " · 📩 " + recues + " demande(s)" : ""), "petit"));
+    if (enligne.length) k.append(bande(enligne.slice(0, 12).map(puce)));
+    if (recues) k.append(bouton("📩 Voir les demandes d'amis", () => afficher("amis"), "clair"));
+    if (groupes.length) {
+      k.append(el("p", "💬 Tes groupes", "petit"));
+      const d = el("div"); d.style.cssText = "display:flex;gap:6px;overflow-x:auto;padding:4px 0";
+      groupes.slice(0, 8).forEach((g) => { const b = bouton(g.nom, () => ouvrirSalle({ titre: g.nom, groupe: g.id, membres: g.membres, chemin: ["groupes", g.id, "messages"], outils: outilsGroupe(g) }), "clair"); b.style.cssText = "white-space:nowrap;min-height:0;padding:6px 12px;font-size:13px"; d.append(b); });
+      k.append(d);
+    }
+    const r = el("div", undefined, "rang");
+    r.append(bouton("🌍 Découvrir", () => ouvrirDecouverte(), "clair"), bouton("🧭 Portail", () => ouvrirPortail(), "clair"), bouton("🧬 Mon ADN", () => ouvrirADN(), "clair"));
+    k.append(r); z.replaceChildren(k);
   }
 
   // ===== Passions et recherche =====
@@ -1071,6 +1141,64 @@ try {
     barre.addEventListener("input", dessiner); dessiner();
   }
   if ($("decouvrir")) $("decouvrir").onclick = ouvrirDecouverte;
+
+  // ===== 🧬 ADN du profil : carte à partager =====
+  const STYLES_ADN = [["#b4235a", "#6a1b9a"], ["#0f766e", "#1d4ed8"], ["#ea580c", "#be123c"], ["#111827", "#7c3aed"]];
+  const chargerImage = (src) => new Promise((ok) => { if (!estImage(src)) return ok(null); const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+  async function dessinerADN(style, p, communes) {
+    p = p || profil; communes = communes || new Set(); const photo = await chargerImage(p.photo);
+    const L = 1080, H = 1350, cv = document.createElement("canvas"); cv.width = L; cv.height = H;
+    const g = cv.getContext("2d"), [c1, c2] = STYLES_ADN[style % STYLES_ADN.length];
+    const fond = g.createLinearGradient(0, 0, L, H); fond.addColorStop(0, c1); fond.addColorStop(1, c2);
+    g.fillStyle = fond; g.fillRect(0, 0, L, H);
+    g.fillStyle = "rgba(255,255,255,.08)"; for (let i = 0; i < 14; i++) { g.beginPath(); g.arc((i * 223) % L, (i * 389) % H, 60 + (i % 4) * 40, 0, 7); g.fill(); }
+    g.fillStyle = "#fff"; g.textAlign = "center";
+    g.font = "bold 40px sans-serif"; g.globalAlpha = .85; g.fillText("🧬  ADN  ·  ENTRE NOUS", L / 2, 90); g.globalAlpha = 1;
+    // Photo de profil dans un cercle (ou l'initiale)
+    const cx = L / 2, cy = 270, R = 130;
+    g.save(); g.beginPath(); g.arc(cx, cy, R + 10, 0, 7); g.fillStyle = "#fff"; g.fill(); g.restore();
+    g.save(); g.beginPath(); g.arc(cx, cy, R, 0, 7); g.clip();
+    if (photo) { const e = Math.max(2 * R / photo.width, 2 * R / photo.height); g.drawImage(photo, cx - photo.width * e / 2, cy - photo.height * e / 2, photo.width * e, photo.height * e); }
+    else { g.fillStyle = "rgba(255,255,255,.25)"; g.fillRect(cx - R, cy - R, 2 * R, 2 * R); g.fillStyle = "#fff"; g.font = "bold 150px sans-serif"; g.textBaseline = "middle"; g.fillText((p.pseudo || "?").charAt(0).toUpperCase(), cx, cy + 6); g.textBaseline = "alphabetic"; }
+    g.restore(); g.fillStyle = "#fff"; g.textAlign = "center";
+    g.font = "bold 88px Georgia, serif"; g.fillText((p.pseudo || "Moi").slice(0, 18), L / 2, 510);
+    if (p.bio) { g.font = "italic 42px Georgia, serif"; g.globalAlpha = .9; const mots = p.bio.split(" "); let l = "", y = 580; for (const m of mots) { if (g.measureText(l + m).width > 880) { g.fillText(l, L / 2, y); l = ""; y += 56; } l += m + " "; } g.fillText(l, L / 2, y); g.globalAlpha = 1; }
+    const liste = (p.passions || []).slice(0, 8); g.font = "bold 46px sans-serif"; g.textAlign = "left";
+    let x = 90, y = 720; const hauteur = 96;
+    liste.forEach((p_) => {
+      const t = (communes.has(p_) ? "✨ " : "") + p_, w = g.measureText(t).width + 70;
+      if (x + w > L - 90) { x = 90; y += hauteur + 26; }
+      g.fillStyle = "rgba(255,255,255,.95)"; g.beginPath(); g.roundRect(x, y, w, hauteur, 48); g.fill();
+      g.fillStyle = c1; g.fillText(t, x + 35, y + 65); x += w + 24;
+    });
+    if (!liste.length) { g.fillStyle = "#fff"; g.textAlign = "center"; g.font = "44px sans-serif"; g.fillText(p === profil ? "Choisis tes passions dans « Moi »" : "Pas encore de passions", L / 2, 800); }
+    g.fillStyle = "#fff"; g.textAlign = "center"; g.globalAlpha = .8; g.font = "36px sans-serif"; g.fillText("Rejoins-moi sur Entre Nous ❤️", L / 2, H - 80);
+    return cv;
+  }
+  let styleADN = 0; try { styleADN = Number(localStorage.getItem("styleADN")) || 0; } catch {}
+  function ouvrirADN(p, communes) {
+    p = p || profil;
+    document.getElementById("fenetreADN")?.remove();
+    const fond = el("div"); fond.id = "fenetreADN"; fond.style.cssText = "position:fixed;inset:0;z-index:30;overflow:auto;padding:12px 12px 40px;background:" + getComputedStyle(document.body).backgroundColor;
+    const vue = el("div"); vue.style.textAlign = "center";
+    const peindre = async () => { const cv = await dessinerADN(styleADN, p, communes); cv.style.cssText = "width:100%;max-width:360px;border-radius:18px;box-shadow:0 6px 20px rgba(0,0,0,.25)"; vue.replaceChildren(cv); return cv; };
+    peindre();
+    const rang = el("div", undefined, "rang");
+    rang.append(
+      bouton("🎨 Changer de style", () => { styleADN = (styleADN + 1) % STYLES_ADN.length; try { localStorage.setItem("styleADN", styleADN); } catch {} peindre(); }, "clair"),
+      bouton("📤 Partager", async () => {
+        const cv = await peindre();
+        cv.toBlob(async (b) => {
+          const f = new File([b], "mon-adn-entre-nous.png", { type: "image/png" });
+          try { if (navigator.canShare?.({ files: [f] })) return await navigator.share({ files: [f], text: "Mon ADN sur Entre Nous 🧬" }); } catch (e) { if (e.name === "AbortError") return; }
+          window.telechargerImage(cv.toDataURL("image/png"));
+        });
+      }),
+      bouton("⬇️ Télécharger", async () => window.telechargerImage((await dessinerADN(styleADN, p, communes)).toDataURL("image/png")), "clair"));
+    fond.append(bouton("← Retour", () => fond.remove(), "clair"), el("h2", p === profil ? "🧬 L'ADN de ton profil" : "🧬 ADN de " + (p.pseudo || "")), el("p", p === profil ? "Ta carte se met à jour quand tu changes tes passions dans « Moi »." : "✨ = passion que tu as aussi.", "petit"), vue, rang);
+    document.body.append(fond);
+  }
+  if ($("monADN")) $("monADN").onclick = () => ouvrirADN();
 
   // ===== Profil =====
   function ouvrir() {
@@ -1198,6 +1326,7 @@ try {
   }
   function peindrePresence() {
     document.querySelectorAll("[data-presence]").forEach((e) => { e.hidden = !estEnLigne(e.dataset.presence); });
+    peindreAccueil();
     const t = $("etatSalle");
     if (t) t.textContent = salle?.autre && estEnLigne(salle.autre) ? "● en ligne" : "";
   }

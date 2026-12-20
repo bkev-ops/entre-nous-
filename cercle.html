@@ -131,6 +131,7 @@
   </form>
 
   <section id="statuts" hidden>
+    <div id="accueilCercle"></div>
     <form id="publier" class="carte composeur" hidden>
       <textarea id="texteStatut" maxlength="300" rows="3" placeholder="Quoi de neuf ?" aria-label="Texte du statut"></textarea>
       <div id="fonds" class="rang"></div>
@@ -172,6 +173,7 @@
       <input id="nomGroupe" required maxlength="30" placeholder="Nom du groupe" aria-label="Nom du groupe">
       <div class="rang"><button>Créer un groupe</button></div>
     </form>
+    <button id="ouvrirPortail" type="button" class="clair">🧭 Portail des communautés</button>
     <input class="rechercheCercle" type="search" placeholder="🔎 Chercher un groupe…" aria-label="Recherche de groupe" maxlength="40">
     <div id="listeGroupes"></div>
   </section>
@@ -184,6 +186,7 @@
     <form id="profil" class="carte">
       <label for="monPseudo">Nom</label><input id="monPseudo" required maxlength="30">
       <label for="maBio">Actu</label><input id="maBio" maxlength="140" placeholder="Quelques mots sur toi">
+      <button id="monADN" type="button" class="clair">🧬 Voir et partager mon ADN</button>
       <label>Mes passions (8 maximum)</label>
       <div id="mesPassions"></div>
       <label class="rang"><input type="checkbox" id="visible"> 🌍 Me rendre visible dans « Découvrir » (adultes seulement, désactivable à tout moment, jamais ta position)</label>

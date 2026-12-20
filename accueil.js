@@ -34,6 +34,8 @@
   const lien = (icone, texte, page) => { const b = fab("button"); b.type = "button"; b.onclick = () => window.afficher?.(page); return tuile(b, icone, texte); };
   grille.append(lien("🖼️", "Nos souvenirs", "souvenirs"), lien("📅", "Notre calendrier", "dates"));
   { const r = fab("button"); r.type = "button"; r.onclick = () => window.ouvrirOutil?.("resume"); grille.append(tuile(r, "📊", "Ta semaine à deux")); }
+  { const r = fab("button"); r.type = "button"; r.onclick = () => window.ouvrirOutil?.("coffre"); grille.append(tuile(r, "🔒", "Coffre du futur")); }
+  { const r = fab("button"); r.type = "button"; r.onclick = () => window.ouvrirOutil?.("musee"); grille.append(tuile(r, "🏛️", "Musée des souvenirs")); }
   const duo = acc.querySelector(".duo");
   if (duo) { duo.replaceWith(grille); } else acc.querySelector(".hero")?.after(grille);
 

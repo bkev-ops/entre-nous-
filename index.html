@@ -500,6 +500,8 @@
 <script src="plus.js"></script>
 <script src="accueil.js"></script>
 <script src="lab.js"></script>
+<script src="coffre.js"></script>
+<script src="musee.js"></script>
 <script src="reseau.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -2392,7 +2394,23 @@ window.calculerSemaine = async () => {
   const refPush = (uid) => F.doc(db, "couples", code, "push", uid);
   const versB64 = (o) => btoa(String.fromCharCode(...new Uint8Array(o))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const deB64 = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  // Application Android native (Capacitor) : le téléphone s'enregistre auprès de Firebase Cloud Messaging
+  let jetonNatif = null;
+  async function activerPushNatif() {
+    const P = window.Capacitor?.Plugins?.PushNotifications; if (!P) return false;
+    let p = await P.checkPermissions(); if (p.receive !== "granted") p = await P.requestPermissions();
+    if (p.receive !== "granted") return false;
+    if (!jetonNatif) jetonNatif = await new Promise((ok, non) => {
+      P.addListener("registration", (t) => ok(t.value)); P.addListener("registrationError", (e) => non(new Error(e?.error || "inscription")));
+      P.register(); setTimeout(() => non(new Error("délai")), 20000);
+    });
+    const abo = JSON.stringify({ fcm: jetonNatif });
+    if (code) await F.setDoc(refPush(auth.currentUser.uid), { abo, date: F.serverTimestamp() });
+    await F.setDoc(F.doc(db, "pushCercle", auth.currentUser.uid), { abo, date: F.serverTimestamp() });
+    return true;
+  }
   async function activerPush() {
+    if (window.Capacitor?.isNativePlatform?.()) return activerPushNatif();
     if (!("PushManager" in window) || window.Notification?.permission !== "granted") return false;
     const url = await adresseNotif();
     if (!url) return false;
@@ -2412,16 +2430,17 @@ window.calculerSemaine = async () => {
     try {
       const salon = code, moi = auth.currentUser;
       const url = salon && await adresseNotif();
-      if (!url) return;
+      if (!url) return "serveur";
       const r = await F.getDocs(F.collection(db, "couples", salon, "push"));
       const autre = r.docs.find((d) => d.id !== moi.uid);
-      if (!autre) return;
+      if (!autre) return "pas-abonne";
       const envoi = (t) => fetch(url, { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + moi_jeton, "Content-Type": "application/json" }, body: JSON.stringify({ abonnement: JSON.parse(autre.data().abo), type: t, ...(rythme ? { rythme } : {}) }) });
       const moi_jeton = await moi.getIdToken();
       // « jeu » et « humeur » : si le serveur ne les connaît pas encore, on retombe sur un message normal
       const r2 = await envoi(type);
       if (!r2.ok && (type === "jeu" || type === "humeur")) await envoi("message");
-    } catch {}
+      return r2.ok ? "ok" : "refuse";
+    } catch { return "erreur"; }
   }
   async function couperPush() {
     try {
@@ -3633,7 +3652,7 @@ window.calculerSemaine = async () => {
 
   function montrerAppel(texte, boutons) {
     window.arreterMusique();
-    infos.textContent = texte;
+    infos.textContent = texte; infos.style.whiteSpace = "pre-line";
     commandes.replaceChildren(...boutons);
     zoneAppel.hidden = false;
   }
@@ -3833,8 +3852,12 @@ window.calculerSemaine = async () => {
       a.publie = true;
       await F.setDoc(a.ref, { id: a.id, de: moi, video, offre: a.pc.localDescription.sdp, date: F.serverTimestamp() });
       if (appel !== a) return;
-      notifier("appel");
       montrerAppel("Ça sonne chez " + nomAppel() + "…", boutonsEnCours(a));
+      notifier("appel").then((s) => {
+        if (appel !== a || s === "ok") return;
+        const cause = s === "pas-abonne" ? nomAppel() + " n'a pas activé les notifications : elle ne sonnera que si l'application est ouverte chez elle." : "La notification n'a pas pu être envoyée (" + (s || "inconnu") + "). " + nomAppel() + " ne sonnera que si l'application est ouverte.";
+        montrerAppel("Ça sonne chez " + nomAppel() + "…\n⚠️ " + cause, boutonsEnCours(a));
+      });
       a.delai = setTimeout(() => finAppel("Pas de réponse de " + nomAppel() + "."), 60000);
     } catch (e) { if (appel === a) erreurAppel(e); }
   }

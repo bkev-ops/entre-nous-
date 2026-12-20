@@ -362,7 +362,8 @@
     async fermer(c, msg) {
       const e = actuel(c);
       if (msg.genre === "jeu") return msg;
-      if (e?.attendre) { const x = new Error("Clé du groupe en préparation"); x.code = "attente"; throw x; }
+      // Clé du groupe pas encore reçue : on attend un peu, puis le message part en clair plutôt que de rester bloqué
+      for (let i = 0; e?.attendre && !e.courant && i < 16; i++) await new Promise((r) => setTimeout(r, 500));
       if (!e?.courant) return msg;
       const o = { ...msg };
       if (o.texte) o.texte = await chiffrerTexte(c, o.texte);
