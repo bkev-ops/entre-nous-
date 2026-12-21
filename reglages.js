@@ -7,7 +7,7 @@
 
   // ===== Mémoire des réglages de ce téléphone =====
   const DEF = { vu: true, ecrit: true, enLigne: true, entree: true, qualite: "normale", delaiVerrou: "60", discret: false, apercu: true, calme: false, calmeDe: 22, calmeA: 7,
-    types: { message: true, cercle: true, manques: true, jeu: true, humeur: true, coeur: true } };
+    types: { message: true, cercle: true, manques: true, jeu: true, humeur: true, coeur: true, appel: true } };
   const Reg = {
     get(k, d) { try { const v = localStorage.getItem("reg_" + k); return v == null ? (d !== undefined ? d : DEF[k]) : JSON.parse(v); } catch { return d !== undefined ? d : DEF[k]; } },
     set(k, v) { try { localStorage.setItem("reg_" + k, JSON.stringify(v)); } catch {} synchro(); },
@@ -98,7 +98,7 @@
         titre(p, "Mode discret");
         interrupteur(p, "Cacher l'appli quand je la quitte", "L'écran devient flou dans la liste des applis récentes", "discret");
         interrupteur(p, "Cacher le texte des notifications", "Les alertes affichent seulement « Nouveau message »", "apercuCache", (v) => Reg.set("apercu", !v));
-        note(p, "À savoir : tes messages ne sont pas chiffrés de bout en bout. Le responsable du projet peut techniquement les consulter (voir la politique de confidentialité). Ne partage ici ni mot de passe, ni code de carte.");
+        note(p, "À savoir : tes discussions (couple, messages privés, groupes) sont chiffrées de bout en bout, mais pas les statuts, les photos de profil ni les jeux : le responsable du projet peut techniquement les consulter (voir la politique de confidentialité). Ne partage ici ni mot de passe, ni code de carte.");
         deplacer(p, C.politique);
       } },
     { id: "disc", ic: "💬", t: "Discussions", s: "Envoi, photos, fond du chat, sauvegarde", mots: "entree envoyer photo qualite fond sauvegarde exporter ephemere",
@@ -113,7 +113,14 @@
         deplacer(p, C.export);
       } },
     { id: "app", ic: "🎨", t: "Apparence", s: "Couleur, police, taille du texte, animations", mots: "theme couleur sombre police taille animation langue",
-      build(p) { deplacer(p, C.themes); const att = setInterval(() => { const c = $("policeCarte"); if (c) { p.append(c); clearInterval(att); } }, 300); setTimeout(() => clearInterval(att), 15000); } },
+      build(p) {
+        titre(p, "Mode sombre");
+        { const l = el("div", null, "regInt"); l.style.flexDirection = "column"; l.style.alignItems = "stretch";
+          const t = el("div", null, "regTxt"); t.append(el("b", "Affichage"), el("small", "Sombre = moins fatiguant le soir et économise la batterie. Automatique suit le réglage de ton téléphone."));
+          const z = el("div", null, "regSeg"), peindre = () => [...z.children].forEach((b) => b.setAttribute("aria-pressed", String(window.ModeSombre?.lire() === b.dataset.v)));
+          [["clair", "☀️ Clair"], ["sombre", "🌙 Sombre"], ["auto", "🔄 Auto"]].forEach(([v, n]) => { const b = el("button", n, "clair"); b.type = "button"; b.dataset.v = v; b.onclick = () => { window.ModeSombre?.definir(v); peindre(); }; z.append(b); });
+          peindre(); l.append(t, z); p.append(l); }
+        deplacer(p, C.themes); const att = setInterval(() => { const c = $("policeCarte"); if (c) { p.append(c); clearInterval(att); } }, 300); setTimeout(() => clearInterval(att), 15000); } },
     { id: "accueil", ic: "🏠", t: "Accueil", s: "Choisir les cartes et leur ordre", mots: "accueil cartes ordre masquer afficher page principale",
       build(p) {
         const A = window.AccueilPerso; if (!A) { addEventListener("load", () => { p.replaceChildren(); SECTIONS.find((x) => x.id === "accueil").build(p); }); return; }
@@ -143,7 +150,7 @@
         bouton(p, "🔔 Activer les alertes sur ce téléphone", () => cliquer("alertes"), "");
         bouton(p, "🧪 Tester les alertes", () => cliquer("testerAlertes"));
         titre(p, "Recevoir une alerte pour");
-        const T = [["message", "Messages du chat"], ["jeu", "Invitations à jouer"], ["humeur", "Humeur et statut"], ["coeur", "Battements de cœur"], ["manques", "« Tu me manques »"], ["cercle", "Messages du Cercle"]];
+        const T = [["message", "Messages du chat"], ["jeu", "Invitations à jouer"], ["humeur", "Humeur et statut"], ["coeur", "Battements de cœur"], ["manques", "« Tu me manques »"], ["cercle", "Messages du Cercle"], ["appel", "Appels entrants"]];
         for (const [k, nom] of T) {
           const l = el("div", null, "regInt"), t = el("div", null, "regTxt"); t.append(el("b", nom));
           const b = el("button", null, "interrupteur"); b.type = "button"; b.setAttribute("role", "switch"); b.setAttribute("aria-label", nom);

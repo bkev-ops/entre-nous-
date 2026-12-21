@@ -55,6 +55,11 @@ button.clair{background:#f4dbe4;color:#5b1648}
 <button type="button" id="actualiserActifs" class="clair">Actualiser</button>
 <div id="listeActifs"></div>
 </div>
+<div class="carte" id="statsAdmin">
+<h2>Statistiques</h2>
+<p class="petit">Vue d'ensemble : abonnés et revenu estimé (1 000 FCFA par abonné et par mois, approximatif).</p>
+<div id="chiffresStats" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center"></div>
+</div>
 <div class="carte" id="alerteAdmin">
 <h2>Être prévenu des paiements</h2>
 <p class="petit">Active-le sur le téléphone que tu as sur toi : tu reçois une notification dès qu'un abonné envoie une preuve de paiement. Il faut que le serveur de notifications soit configuré plus bas.</p>
@@ -312,6 +317,11 @@ try {
         if (reste <= 3) l.style.background = reste > 0 ? "#fff3cd55" : "#f8d7da55";
         return l;
       }) : [ligne("Aucun abonné pour l'instant.")]);
+      {
+        const maintenant = Date.now(), actifs = liste.filter(([, d]) => d.fin.toMillis() > maintenant), bientot = actifs.filter(([, d]) => d.fin.toMillis() < maintenant + 7 * 86400000);
+        const cases = [["Abonnés actifs", actifs.length], ["Expirent sous 7 j", bientot.length], ["Revenu estimé /mois", (actifs.length * 1000).toLocaleString("fr-FR") + " F"], ["Déjà abonnés (total)", liste.length], ["Expirés", liste.length - actifs.length]];
+        const z = $("chiffresStats"); if (z) z.replaceChildren(...cases.map(([t, n]) => { const d = document.createElement("div"); d.style.cssText = "background:var(--doux,#f6dde5);border-radius:14px;padding:10px 4px"; const b = document.createElement("b"); b.style.cssText = "display:block;font-size:20px"; b.textContent = n; const s = document.createElement("span"); s.className = "petit"; s.textContent = t; d.append(b, s); return d; }));
+      }
       const p = await F.getDocs(F.collection(db, "parrainages"));
       const aRecompenser = p.docs.filter((d) => !d.data().offert);
       lignes("listeParrains", aRecompenser.length ? aRecompenser.map((d) => {

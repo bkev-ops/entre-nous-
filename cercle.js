@@ -870,11 +870,12 @@ try {
       envoyerSalle({ genre: "sondage", texte: JSON.stringify({ q, o }) });
     }, "clair");
     const interBouton = bouton("⚔️ Inter-Cercles", () => { if (!window.creerInterCercles) return alert("Chargement…"); window.creerInterCercles({ F, db, moi, g, nom, el, bouton, reduire, confirmer })(); }, "clair");
+    const quizBouton = bouton("🧠 Quiz", () => { if (!window.creerQuizGroupe) return alert("Chargement…"); window.creerQuizGroupe({ F, db, moi, g, nom, el, bouton, confirmer })(); }, "clair");
     const ludoBouton = bouton("🎲 Ludo", () => ouvrirLudo(g), "clair");
     const defisBouton = bouton("🏆 Défis", () => { if (!window.creerDefisGroupe) return alert("Chargement…"); window.creerDefisGroupe({ F, db, moi, g, nom, el, bouton, reduire, confirmer })(); }, "clair");
     const cineBouton = bouton("🎬 Ciné", () => cineGroupe?.proposer(), "clair");
     const jeuxPlateau = [["♟️ Dames", () => window.creerDames, "dames"], ["🚢 Navale", () => window.creerNavale, "navale"], ["🗺️ Conquête", () => window.creerConquete, "conquete"], ["🧭 Aventure", () => window.creerAventure, "aventure"]].map(([t, f, d]) => bouton(t, () => ouvrirJeuGroupe(g, f(), d, t), "clair"));
-    return [defisBouton, interBouton, cineBouton, ludoBouton, ...jeuxPlateau, sondageBouton, ...Object.keys(jeux).map((type) => bouton(type, () => {
+    return [defisBouton, quizBouton, interBouton, cineBouton, ludoBouton, ...jeuxPlateau, sondageBouton, ...Object.keys(jeux).map((type) => bouton(type, () => {
       const cible = hasard(g.membres);
       envoyerSalle({ genre: "jeu", texte: "🎲 " + type + " pour " + (cible === moi ? profil.pseudo : nom(cible)) + " : " + hasard(jeux[type]) });
     }, "clair"))];
