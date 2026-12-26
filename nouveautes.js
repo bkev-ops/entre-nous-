@@ -7,6 +7,16 @@
   const ecart = (a, b) => Math.round((jourDe(b) - jourDe(a)) / 86400000);
   const idUnique = () => Math.random().toString(36).slice(2, 10);
 
+  // Dates tirées du profil : mon anniversaire, celui de ma moitié (reçu d'elle), le début de votre histoire
+  const iso = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x || "");
+  function datesProfil() {
+    const p = window.profilCouple?.(); if (!p) return [];
+    const r = [], autre = p.amour || "ta moitié";
+    if (iso(p.monanniv)) r.push({ id: "p_moi", t: "Mon anniversaire", d: p.monanniv, k: "anniv", auto: true, moi: true });
+    if (iso(p.anniv)) r.push({ id: "p_autre", t: "Anniversaire de " + autre, d: p.anniv, k: "anniv", auto: true });
+    if (iso(p.debut)) r.push({ id: "p_debut", t: "Notre histoire a commencé", d: p.debut, k: "couple", auto: true });
+    return r;
+  }
   // ===== Magasin partagé =====
   const magasins = {};
   function magasin(nom, defaut) {
@@ -38,6 +48,7 @@
   const mDates = () => magasin("dates", () => ({ l: [] }));
   const mReves = () => magasin("reves", () => ({ l: [] }));
   const mPlanete = () => magasin("planete", () => ({ j: {} }));
+  const mDefi = () => magasin("defiduo", () => ({ j: {} }));
   const mChambre = () => magasin("chambre", () => ({ cases: {} }));
 
   // Zone de contenu qui se repeint avec le magasin
@@ -85,26 +96,27 @@
   ];
   const POSITIONS = [[150, 66, 26], [100, 72, 22], [196, 72, 22], [150, 64, 30], [124, 62, 32], [198, 78, 26], [220, 40, 24], [86, 36, 26], [150, 28, 30], [60, 70, 22], [150, 52, 40]];
   function dessinerPlanete(jours) {
-    const ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg"); s.setAttribute("viewBox", "0 0 300 300"); s.style.cssText = "width:100%;max-width:340px;display:block;margin:0 auto";
-    const ajoute = (n, a, t) => { const e = document.createElementNS(ns, n); for (const k in a) e.setAttribute(k, a[k]); if (t) e.textContent = t; s.append(e); return e; };
+    const ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg"); s.setAttribute("viewBox", "0 0 300 300"); s.style.cssText = "width:min(340px,92vw);height:min(340px,92vw);display:block;margin:0 auto";
+    const ajoute = (n, a, t) => { const e = document.createElementNS(ns, n); e.setAttribute("stroke", "none"); for (const k in a) e.setAttribute(k, a[k]); if (t) e.textContent = t; s.append(e); return e; };
     const nuit = jours >= 50;
     ajoute("rect", { width: 300, height: 300, rx: 24, fill: nuit ? "#1d1b3a" : "#cfe9ff" });
     if (nuit) for (let i = 0; i < 24; i++) ajoute("circle", { cx: (i * 97) % 300, cy: (i * 53) % 150, r: i % 3 ? 1 : 1.8, fill: "#fff", opacity: ".8" });
     ajoute("circle", { cx: 150, cy: 250, r: 120, fill: jours >= 1 ? "#6fcf6f" : "#c9a37a" });
     ajoute("circle", { cx: 150, cy: 250, r: 120, fill: "none", stroke: "#0002", "stroke-width": 3 });
     if (jours >= 30) ajoute("ellipse", { cx: 190, cy: 175, rx: 30, ry: 8, fill: "#5aa9e6" });
-    ETAPES.forEach(([min, ic, , i]) => { if (jours >= min && min > 0 && i !== 5 && i !== 1) { const [x, y, z] = POSITIONS[i]; ajoute("text", { x, y: y + 80, "font-size": z, "text-anchor": "middle" }, ic); } });
-    ajoute("text", { x: 150, y: 150, "font-size": 34, "text-anchor": "middle" }, jours >= 1 ? "🌱" : "🌰");
+    ETAPES.forEach(([min, ic, , i]) => { if (jours >= min && min > 0 && i !== 5 && i !== 1) { const [x, y, z] = POSITIONS[i]; ajoute("text", { x, y: y + 80, "font-size": z, "text-anchor": "middle", fill: "#000" }, ic); } });
+    ajoute("text", { x: 150, y: 150, "font-size": 34, "text-anchor": "middle", fill: "#000" }, jours >= 1 ? "🌱" : "🌰");
     return s;
   }
 
+  const MISSIONS_DUO = ["Dites-vous 3 choses que vous aimez chez l'autre", "Envoyez-vous une photo de ce que vous faites maintenant", "Racontez votre plus beau souvenir ensemble", "Envoyez un vocal de 30 secondes plein de tendresse", "Proposez une sortie pour ce week-end", "Écrivez un petit mot doux pour demain matin", "Partagez une chanson qui vous fait penser à l'autre", "Dites merci pour une chose précise d'aujourd'hui", "Racontez un rêve que vous voulez réaliser ensemble", "Envoyez un selfie avec votre plus beau sourire", "Choisissez ensemble un film pour ce soir", "Posez-vous une question que vous ne vous êtes jamais posée", "Faites-vous un compliment sur un détail inattendu", "Décrivez la journée parfaite à deux", "Envoyez un souvenir en photo et racontez-le", "Dites ce qui vous a fait rire cette semaine", "Imaginez votre maison idéale : décrivez une pièce", "Dites ce que vous admirez chez l'autre", "Racontez votre première impression de l'autre", "Faites une promesse simple pour la semaine", "Envoyez un câlin virtuel et dites pourquoi", "Racontez ce qui vous a manqué aujourd'hui", "Partagez un secret sans importance", "Écrivez une qualité de l'autre pour chaque lettre de son prénom", "Dites quel endroit vous voulez visiter ensemble", "Cuisinez ou commandez le même plat et comparez", "Racontez une chose que l'autre vous a apprise", "Dites un mot doux dans une autre langue", "Envoyez la photo qui vous fait sourire en ce moment", "Dites ce que vous aimeriez faire dans 5 ans ensemble"];
   const registre = () => {
     // ----- Dates importantes -----
     outil("dates", "Nous deux", "📅 Dates importantes", (sec) => {
       const m = mDates(); let edition = false;
       sec.append(el("p", "Anniversaires, premier rendez-vous, fiançailles… Tu es prévenu(e) le jour J et on te prépare un message tout prêt.", "petit"));
       zoneLiee(sec, m, (zone, v) => {
-        const lst = v.l.map((x) => ({ ...x, prochain: prochaine(x) })).sort((a, b) => a.prochain.reste - b.prochain.reste);
+        const lst = v.l.concat(datesProfil()).map((x) => ({ ...x, prochain: prochaine(x) })).sort((a, b) => a.prochain.reste - b.prochain.reste);
         const f = el("div", undefined, "carte");
         const forme = () => {
           const t = el("input"), d = el("input"), s = el("select"), info = el("p", "", "petit");
@@ -124,7 +136,8 @@
           k.append(el("b", (x.k === "anniv" ? "🎂 " : x.k === "couple" ? "💞 " : "📌 ") + x.t), el("p", new Date(x.d + "T12:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) + " · " + quand, "petit"));
           if (p.ans > 0 && x.k !== "unique") k.append(el("p", p.reste === 0 ? p.ans + " an" + (p.ans > 1 ? "s" : "") + " aujourd'hui !" : "Bientôt " + p.ans + " an" + (p.ans > 1 ? "s" : ""), "petit"));
           const r = el("div", undefined, "rang");
-          r.append(bouton("💌 Message prêt", () => partager(messageDe(x, p))), bouton("Supprimer", async () => { if (await window.confirmer("Supprimer « " + x.t + " » ?")) m.ecrire((z) => { z.l = z.l.filter((y) => y.id !== x.id); }).catch(echec(zone)); }, "clair"));
+          if (!x.moi) r.append(bouton("💌 Message prêt", () => partager(messageDe(x, p))));
+          if (!x.auto) r.append(bouton("Supprimer", async () => { if (await window.confirmer("Supprimer « " + x.t + " » ?")) m.ecrire((z) => { z.l = z.l.filter((y) => y.id !== x.id); }).catch(echec(zone)); }, "clair"));
           k.append(r); return k;
         };
         zone.replaceChildren(...rendu());
@@ -188,9 +201,25 @@
         OBJETS.forEach(([o, min]) => { const b = bouton(jours >= min ? o : "🔒", () => { if (jours < min) return window.prevenir("Débloqué à " + min + " jours à deux (tu en as " + jours + ")."); choix = o; zone.dispatchEvent(new Event("refaire")); }, o === choix ? "" : "clair"); pal.append(b); });
         pal.append(bouton("🧽", () => { choix = "gomme"; zone.dispatchEvent(new Event("refaire")); }, choix === "gomme" ? "" : "clair"));
         zone.onrefaire = null; zone.addEventListener("refaire", () => { m.prevenir(); }, { once: true });
-        zone.replaceChildren(el("p", "Choisis un objet puis touche une case. Touche à nouveau pour l'enlever.", "petit"), pal, grille, el("p", jours + " jour" + (jours > 1 ? "s" : "") + " à deux", "petit"));
+        zone.replaceChildren(el("p", "Choisis un objet puis touche une case. Touche à nouveau pour l'enlever.", "petit"), pal, grille, el("p", jours + " jour" + (jours > 1 ? "s" : "") + " à deux", "petit"), bouton("🔒 Écrire une lettre du futur (coffre)", () => window.ouvrirOutil?.("coffre"), "clair"));
       });
       mp.surMaj(() => m.prevenir());
+    });
+    // ----- Défi du jour à deux -----
+    outil("defiduo", "Nous deux", "🎯 Défi du jour à deux", (sec) => {
+      const m = mDefi(); marquerPresence();
+      sec.append(el("p", "Une petite mission chaque jour, pour vous deux. Quand vous l'avez faite tous les deux, c'est gagné !", "petit"));
+      zoneLiee(sec, m, (zone, v) => {
+        const d = aujourdhui(), n = Math.floor(jourDe(d) / 86400000), mission = MISSIONS_DUO[((n * 7) % MISSIONS_DUO.length + MISSIONS_DUO.length) % MISSIONS_DUO.length];
+        const j = v.j || {}, masque = j[d] || 0, nb = (masque & 1 ? 1 : 0) + (masque & 2 ? 1 : 0);
+        let serie = 0, cur = new Date(); const loc = (x) => x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0");
+        if (j[loc(cur)] !== 3) cur = new Date(cur.getTime() - 86400000); while (j[loc(cur)] === 3) { serie++; cur = new Date(cur.getTime() - 86400000); }
+        const total = Object.values(j).filter((x) => x === 3).length, k = el("div", undefined, "carte");
+        k.append(el("h2", "🎯 " + mission), el("p", nb === 2 ? "🎉 Vous l'avez fait tous les deux !" : nb === 1 ? "1 sur 2 l'a fait. En attente de l'autre…" : "Personne ne l'a encore fait.", "petit"));
+        monBit().then((bit) => { if (!bit || (masque & bit)) return;
+          k.append(bouton("✅ Je l'ai fait", () => m.ecrire((x) => { x.j = x.j || {}; x.j[d] = (x.j[d] || 0) | bit; }).catch(echec(zone)))); });
+        zone.replaceChildren(k, el("p", total + " défi" + (total > 1 ? "s" : "") + " réussi" + (total > 1 ? "s" : "") + " à deux" + (serie > 1 ? " · 🔥 " + serie + " jours d'affilée" : ""), "petit"));
+      });
     });
     // ----- Sauvegarde -----
     outil("sauvegarde", "Application", "💾 Sauvegarde", (sec) => {
@@ -261,25 +290,57 @@
     const m = mDates(); m.demarrer();
     m.surMaj((v) => {
       const acc = document.getElementById("accueil"); if (!acc) return;
-      const proches = v.l.map((x) => ({ x, p: prochaine(x) })).filter((o) => o.p.reste >= 0 && o.p.reste <= 7).sort((a, b) => a.p.reste - b.p.reste);
+      const proches = v.l.concat(datesProfil()).map((x) => ({ x, p: prochaine(x) })).filter((o) => o.p.reste >= 0 && o.p.reste <= 7).sort((a, b) => a.p.reste - b.p.reste);
       let z = document.getElementById("rappelDates");
       if (!proches.length) { z?.remove(); return; }
       if (!z) { z = el("div", undefined, "carte"); z.id = "rappelDates"; acc.insertBefore(z, acc.children[1] || null); }
-      z.replaceChildren(...proches.slice(0, 3).map(({ x, p }) => { const r = el("div"); r.append(el("b", p.reste === 0 ? "🎉 Aujourd'hui : " + x.t : "📅 " + x.t + " · dans " + p.reste + " j")); if (p.reste === 0) r.append(bouton("💌 Message prêt", () => partager(messageDe(x, p)))); return r; }));
+      z.replaceChildren(...proches.slice(0, 3).map(({ x, p }) => { const r = el("div"); r.append(el("b", p.reste === 0 ? "🎉 Aujourd'hui : " + x.t : "📅 " + x.t + " · dans " + p.reste + " j")); if (p.reste === 0 && !x.moi) r.append(bouton("💌 Message prêt", () => partager(messageDe(x, p)))); else if (p.reste === 0 && x.moi) r.append(el("p", "Joyeux anniversaire ! 🎂", "petit")); return r; }));
       const auj = proches.find((o) => o.p.reste === 0);
       try { const cle = "rappelNotif_" + aujourdhui(); if (auj && !localStorage.getItem(cle) && window.Notification?.permission === "granted") { localStorage.setItem(cle, "1"); new Notification("🎉 " + auj.x.t, { body: "C'est aujourd'hui ! Un message tout prêt t'attend.", icon: "icone-192.png" }); } } catch {}
     });
   }
 
+  // ===== Annonce de l'équipe (config/annonce) =====
+  function annonce() {
+    const en = EN(); if (!en) return;
+    en.F.getDoc(en.F.doc(en.db, "config", "annonce")).then((s) => {
+      if (!s.exists()) return; const a = s.data(), cle = "annonceVue_" + a.date;
+      if (!a.texte || (a.fin && Date.now() > a.fin)) return; try { if (localStorage.getItem(cle)) return; } catch {}
+      const acc = document.getElementById("accueil"); if (!acc || document.getElementById("annonceEquipe")) return;
+      const z = el("div", undefined, "carte"); z.id = "annonceEquipe"; z.append(el("b", "📣 " + (a.titre || "Nouveau")), el("p", a.texte), bouton("OK, compris", () => { try { localStorage.setItem(cle, "1"); } catch {} z.remove(); }, "clair"));
+      acc.insertBefore(z, acc.children[1] || null);
+    }).catch(() => {});
+  }
+  // Les anciens profils n'ont pas encore ta date d'anniversaire : on la demande une fois
+  function inviterAnniversaire() {
+    const p = window.profilCouple?.(); if (!p || iso(p.monanniv)) return;
+    const acc = document.getElementById("accueil"); if (!acc || document.getElementById("demandeAnniv")) return;
+    const z = el("div", undefined, "carte"); z.id = "demandeAnniv";
+    z.append(el("b", "🎂 Ajoute ta date d'anniversaire"), el("p", "Ta moitié la verra et pourra te la souhaiter. Son prénom et son anniversaire apparaîtront tout seuls quand elle se connectera.", "petit"), bouton("Ajouter", () => document.getElementById("modifier")?.click()));
+    acc.insertBefore(z, acc.children[1] || null);
+  }
+  // Compte resté seul : rappel doux pour inviter sa moitié
+  async function inviterMoitie() {
+    const en = EN(), c = CODE(); if (!en?.auth.currentUser || !c) return;
+    try {
+      const m = (await en.F.getDoc(en.F.doc(en.db, "couples", c))).data()?.membres || []; if (m.length >= 2) { document.getElementById("inviteSolo")?.remove(); window.marquerDuo?.(m); return; }
+      const acc = document.getElementById("accueil"); if (!acc || document.getElementById("inviteSolo")) return;
+      const z = el("div", undefined, "carte"); z.id = "inviteSolo";
+      z.append(el("b", "💌 Ta moitié n'est pas encore là"), el("p", "Envoie-lui l'invitation : en ouvrant le lien et en créant son compte, elle sera connectée à toi tout de suite. Son prénom et son anniversaire apparaîtront tout seuls.", "petit"), bouton("📲 Inviter sur WhatsApp", () => document.getElementById("inviterAccueil")?.click()));
+      acc.insertBefore(z, acc.children[1] || null);
+    } catch {}
+  }
   const depart = () => {
     registre();
+    setInterval(() => { if (EN()?.auth.currentUser && CODE()) inviterMoitie(); }, 60000); setTimeout(inviterMoitie, 4000);
+    setTimeout(inviterAnniversaire, 1500);
     // Tâches de fond une fois connecté : rappel de dates, planète, sauvegarde du jour
     const t = setInterval(() => {
       if (!EN()?.auth.currentUser || !CODE()) return; clearInterval(t);
-      rappelAccueil(); marquerPresence();
+      rappelAccueil(); marquerPresence(); annonce();
       setTimeout(() => { try { if (localStorage.getItem("sauvegardeJour") !== aujourdhui()) sauvegarder(); } catch {} }, 20000);
     }, 1500);
   };
   if (typeof outil === "function") depart(); else document.addEventListener("DOMContentLoaded", depart);
-  window.Nouveautes = { prochaine, statsPlanete };
+  window.Nouveautes = { prochaine, statsPlanete, magasin, monBit, zoneLiee, echec, aujourdhui, idUnique, jourDe };
 })();

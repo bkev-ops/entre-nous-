@@ -226,9 +226,9 @@
     <button class="clair" type="button" id="versEspaces" hidden>Mes espaces</button>
     <form id="formulaire" class="carte">
       <label for="moi">Ton prénom</label><input id="moi" required maxlength="30">
-      <label for="amour">Le prénom de ta moitié</label><input id="amour" required maxlength="30">
+      <label for="monanniv">Ta date d'anniversaire</label><input id="monanniv" type="date" required>
       <label for="debut">Ensemble depuis le</label><input id="debut" type="date" required>
-      <label for="anniv">Son anniversaire</label><input id="anniv" type="date" required>
+      <p class="petit">Le prénom et l'anniversaire de ta moitié apparaîtront tout seuls quand elle se connectera à votre espace.</p>
       <button class="large">Enregistrer</button>
     </form>
   </section>
@@ -503,6 +503,8 @@
 <script src="lab.js"></script>
 <script src="coffre.js"></script>
 <script src="nouveautes.js"></script>
+<script src="nouveautes2.js"></script>
+<script src="univers.js"></script>
 <script src="musee.js"></script>
 <script src="reseau.js"></script>
 <script>
@@ -587,17 +589,19 @@ const aujourdhuiTexte = () => new Date().toLocaleDateString("en-CA");
 
 function majAccueil() {
   setTimeout(() => window.majCaps?.(), 0);
-  $("noms").textContent = profil.moi + " & " + profil.amour;
+  const autreNom = profil.amour || "Ta moitié";
+  $("noms").textContent = profil.moi + " & " + autreNom;
   $("i1").textContent = profil.moi.charAt(0).toUpperCase();
-  $("i2").textContent = profil.amour.charAt(0).toUpperCase();
+  $("i2").textContent = autreNom.charAt(0).toUpperCase();
   $("jours").textContent = aujourdhui() - numero(profil.debut);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(profil.anniv || "")) { $("prochain").textContent = "Son anniversaire apparaîtra quand elle/il se connectera"; return; }
   const [, mois, date] = profil.anniv.split("-").map(Number);
   let annee = new Date().getFullYear();
   if (jour(annee, mois - 1, date) < aujourdhui()) annee++;
   const reste = jour(annee, mois - 1, date) - aujourdhui();
   $("prochain").textContent = reste === 0
-    ? profil.amour + " fête son anniversaire aujourd'hui !"
-    : profil.amour + " fête son anniversaire dans " + reste + " jour(s)";
+    ? autreNom + " fête son anniversaire aujourd'hui !"
+    : autreNom + " fête son anniversaire dans " + reste + " jour(s)";
 }
 
 function majMensiversaire() {
@@ -677,6 +681,7 @@ $("ajoutDate").onsubmit = (e) => {
   sauver("dates", dates); e.target.reset(); majListes();
 };
 window.monUid = () => { try { return window.__monUid || ""; } catch { return ""; } };
+window.profilCouple = () => lire("profil", null);
 window.nomDeLAutre = () => (typeof nomPartenaire !== "undefined" ? nomPartenaire : "") || "";
 window.ajouterEnvie = (titre) => {
   if (!titre || envies.some((x) => x.titre === titre)) return !!titre;
@@ -806,14 +811,14 @@ document.addEventListener("visibilitychange", () => {
 $("debut").max = aujourdhuiTexte();
 $("formulaire").onsubmit = (e) => {
   e.preventDefault();
-  const nouveau = {};
-  ["moi", "amour", "debut", "anniv"].forEach((c) => nouveau[c] = $(c).value.trim());
-  if (!nouveau.moi || !nouveau.amour || !sauver("profil", nouveau)) return;
+  const nouveau = { amour: profil?.amour || window.nomDeLAutre?.() || "Ta moitié", anniv: profil?.anniv || "", ...(profil || {}) };
+  ["moi", "debut", "monanniv"].forEach((c) => nouveau[c] = $(c).value.trim());
+  if (!nouveau.moi || !nouveau.debut || !sauver("profil", nouveau)) return;
   profil = nouveau;
   majAccueil(); majMensiversaire(); afficher("accueil");
 };
 $("modifier").onclick = () => {
-  ["moi", "amour", "debut", "anniv"].forEach((c) => $(c).value = profil[c]);
+  ["moi", "debut", "monanniv"].forEach((c) => $(c).value = profil[c] || "");
   afficher("profil");
 };
 
@@ -1169,7 +1174,7 @@ outil("seance", "Nous deux", "🎬 Regarder ensemble", (s) => {
   compte();
 });
 const menuPlus = el("section"); menuPlus.id = "plus"; menuPlus.hidden = true;
-menuPlus.append(el("h1", "Plus"), bouton("🌍 Espace Cercle : amis et statuts", () => window.ouvrirCercle(), "large"));
+menuPlus.append(el("h1", "Plus"), bouton("🌌 Univers Entre Nous", () => window.ouvrirOutil("univers"), "large"), bouton("🌍 Espace Cercle : amis et statuts", () => window.ouvrirCercle(), "large"));
 const iconesRubriques = { "Nous deux": "💞", "Surprises": "🎁", "Idées": "💡", "Organisation": "🗂️", "Étude": "📚", "Bien-être": "🧘", "Application": "⚙️" };
 ["Nous deux", "Surprises", "Idées", "Organisation", "Étude", "Bien-être", "Application"].forEach((g) => {
   const outilsDe = outils.filter((o) => o.groupe === g && o.id !== "roue");
@@ -1838,7 +1843,7 @@ try {
     el$("nomChat").textContent = nom;
     el$("initiale").textContent = nom.charAt(0).toUpperCase();
   }
-  const publierNom = () => { const moi = lire("profil", null)?.moi; if (moi) publier("nom_" + auth.currentUser.uid, moi); };
+  const publierNom = () => { const p = lire("profil", null), moi = p?.moi; if (moi) publier("nom_" + auth.currentUser.uid, moi); if (/^\d{4}-\d{2}-\d{2}$/.test(p?.monanniv || "")) publier("anniv_" + auth.currentUser.uid, p.monanniv); };
 
   function ouvrir(c) {
     code = c; seuil = lireSeuil(c); premierChargement = true; nvMsg = 0;
@@ -1858,7 +1863,7 @@ try {
     sur(() => suivreInvitations());
     sur(() => { window.cineCouple?.arreter(); window.cineCouple = window.creerCine?.({ F, db, auth, mode: "couple", ref: () => F.doc(db, "couples", c, "partage", "cine"), nom: () => actif.surnom || nomPartenaire || "Ta moitié", signaler, apresProposition: () => notifier("jeu") }); window.cineCouple?.demarrer(); window.Succes?.demarrer({ F, db, auth, code: () => code, membres: () => membresDuo, nomAutre: () => actif.surnom || nomPartenaire || "Ta moitié", stats: () => window.statsJour || {} }); })
     sur(() => suivreAppels());
-    F.getDoc(F.doc(db, "couples", c)).then((d) => membresDuo = d.data()?.membres || []).catch(() => {});
+    F.getDoc(F.doc(db, "couples", c)).then((d) => { membresDuo = d.data()?.membres || []; if (auth.currentUser) marquerActivite(auth.currentUser); }).catch(() => {});
     sur(() => suivrePresence());
     sur(() => suivreAlbum());
     sur(() => majSouvenirs());
@@ -2198,7 +2203,17 @@ window.calculerSemaine = async () => {
         if (window.noterPartieEnCours?.(d.id, valeur)) return;
         if (d.id.startsWith("appareils_")) { if (d.id === "appareils_" + auth.currentUser.uid) window.verifierAppareils?.(valeur); return; }
         if (d.id.startsWith("nom_")) {
-          if (d.id !== "nom_" + auth.currentUser.uid && typeof valeur === "string") { nomPartenaire = valeur.slice(0, 30); sauverLocal("nomAutre", nomPartenaire); majNom(); }
+          if (d.id !== "nom_" + auth.currentUser.uid && typeof valeur === "string") {
+            nomPartenaire = valeur.slice(0, 30); sauverLocal("nomAutre", nomPartenaire); majNom();
+            // Le prénom de la moitié vient d'elle-même : on le garde dans le profil local
+            const p = lire("profil", null); if (p && nomPartenaire && p.amour !== nomPartenaire) { sauverLocal("profil", { ...p, amour: nomPartenaire }); profil = lire("profil", null); try { majAccueil(); } catch {} }
+          }
+          return;
+        }
+        if (d.id.startsWith("anniv_")) {
+          if (d.id !== "anniv_" + auth.currentUser.uid && typeof valeur === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valeur)) {
+            const p = lire("profil", null); if (p && p.anniv !== valeur) { sauverLocal("profil", { ...p, anniv: valeur }); profil = lire("profil", null); try { majAccueil(); } catch {} }
+          }
           return;
         }
         if (d.id.startsWith("photo_")) {
@@ -3155,7 +3170,7 @@ window.calculerSemaine = async () => {
       const mes = await F.getDocs(F.query(F.collection(db, "couples", salon, nom), F.where(champ, "==", uid)));
       for (const d of mes.docs) await F.deleteDoc(F.doc(db, "couples", salon, nom, d.id));
     }
-    for (const [nom, id] of [["partage", "nom_" + uid], ["partage", "photo_" + uid], ["partage", "bio_" + uid], ["presence", uid], ["lecture", uid]])
+    for (const [nom, id] of [["partage", "nom_" + uid], ["partage", "photo_" + uid], ["partage", "bio_" + uid], ["partage", "anniv_" + uid], ["presence", uid], ["lecture", uid]])
       await F.deleteDoc(F.doc(db, "couples", salon, nom, id));
     await F.deleteDoc(F.doc(db, "couples", salon, "appels", "courant")).catch(() => {});
     await F.deleteDoc(F.doc(db, "couples", salon, "push", uid)).catch(() => {});
@@ -4214,14 +4229,17 @@ el$("manques").onclick = () => {
     setTimeout(() => alert(txt), 500);
   };
   // Dernière activité (une écriture par demi-heure) : sert uniquement au tableau « Utilisateurs actifs » du responsable
+  window.marquerDuo = (m) => { if (Array.isArray(m) && m.length >= 2 && membresDuo.length < 2) { membresDuo = m; if (auth.currentUser) marquerActivite(auth.currentUser); } };
   function marquerActivite(u) {
     try {
-      const k = "activiteMaj_" + u.uid, dernier = +localStorage.getItem(k) || 0;
-      if (Date.now() - dernier < 1800000) return;
-      localStorage.setItem(k, String(Date.now()));
+      const k = "activiteMaj_" + u.uid, kd = "activiteDuo_" + u.uid, dernier = +localStorage.getItem(k) || 0, duo = membresDuo.length >= 2;
+      // Une écriture par demi-heure, ou tout de suite quand le couple devient complet
+      if (Date.now() - dernier < 1800000 && (!duo || localStorage.getItem(kd) === "1")) return;
+      localStorage.setItem(k, String(Date.now())); if (duo) localStorage.setItem(kd, "1");
       const j = new Date(); const jour = j.getFullYear() + "-" + String(j.getMonth() + 1).padStart(2, "0") + "-" + String(j.getDate()).padStart(2, "0");
       const nom = String(profil?.moi || "").slice(0, 40);
-      F.setDoc(F.doc(db, "activite", u.uid), { jour, derniere: F.serverTimestamp(), nom }).catch(() => {});
+      const creation = Date.parse(u.metadata?.creationTime || "") || 0;
+      F.setDoc(F.doc(db, "activite", u.uid), { jour, derniere: F.serverTimestamp(), nom, duo, creation }).catch(() => {});
     } catch {}
   }
   A.onAuthStateChanged(auth, (utilisateur) => {

@@ -871,11 +871,12 @@ try {
     }, "clair");
     const interBouton = bouton("⚔️ Inter-Cercles", () => { if (!window.creerInterCercles) return alert("Chargement…"); window.creerInterCercles({ F, db, moi, g, nom, el, bouton, reduire, confirmer })(); }, "clair");
     const quizBouton = bouton("🧠 Quiz", () => { if (!window.creerQuizGroupe) return alert("Chargement…"); window.creerQuizGroupe({ F, db, moi, g, nom, el, bouton, confirmer })(); }, "clair");
+    const evBouton = bouton("📆 Événements", () => { if (!window.creerEvenements) return alert("Chargement…"); window.creerEvenements({ F, db, moi, g, nom, el, bouton, confirmer })(); }, "clair");
     const ludoBouton = bouton("🎲 Ludo", () => ouvrirLudo(g), "clair");
     const defisBouton = bouton("🏆 Défis", () => { if (!window.creerDefisGroupe) return alert("Chargement…"); window.creerDefisGroupe({ F, db, moi, g, nom, el, bouton, reduire, confirmer })(); }, "clair");
     const cineBouton = bouton("🎬 Ciné", () => cineGroupe?.proposer(), "clair");
     const jeuxPlateau = [["♟️ Dames", () => window.creerDames, "dames"], ["🚢 Navale", () => window.creerNavale, "navale"], ["🗺️ Conquête", () => window.creerConquete, "conquete"], ["🧭 Aventure", () => window.creerAventure, "aventure"]].map(([t, f, d]) => bouton(t, () => ouvrirJeuGroupe(g, f(), d, t), "clair"));
-    return [defisBouton, quizBouton, interBouton, cineBouton, ludoBouton, ...jeuxPlateau, sondageBouton, ...Object.keys(jeux).map((type) => bouton(type, () => {
+    return [defisBouton, quizBouton, evBouton, interBouton, cineBouton, ludoBouton, ...jeuxPlateau, sondageBouton, ...Object.keys(jeux).map((type) => bouton(type, () => {
       const cible = hasard(g.membres);
       envoyerSalle({ genre: "jeu", texte: "🎲 " + type + " pour " + (cible === moi ? profil.pseudo : nom(cible)) + " : " + hasard(jeux[type]) });
     }, "clair"))];
@@ -1064,11 +1065,13 @@ try {
   }
 
   // ===== Passions et recherche =====
-  const PASSIONS = ["⚽ Foot", "🎵 Musique", "🎬 Cinéma", "📚 Lecture", "🍳 Cuisine", "✈️ Voyage", "🎮 Jeux", "💃 Danse", "🏋️ Sport", "📸 Photo", "🎨 Art", "👗 Mode", "💻 Technologie", "🌱 Nature", "🙏 Foi", "😂 Humour", "🐾 Animaux", "📖 Études", "💼 Business", "🎤 Chant"];
+  // Huit familles d'intérêts (cahier Entre Nous Universe) : chacun choisit ce qu'il veut montrer
+  const FAMILLES = [["🎨 Créativité", ["📸 Photo", "🎨 Art", "👗 Mode", "✍️ Écriture"]], ["🎵 Musique", ["🎵 Musique", "🎤 Chant", "🎹 Instruments", "💃 Danse"]], ["🧭 Exploration", ["✈️ Voyage", "🌱 Nature", "🐾 Animaux"]], ["😂 Humour", ["😂 Humour", "🎬 Cinéma"]], ["♟️ Stratégie", ["🎮 Jeux", "🧩 Énigmes", "⚽ Foot", "🏋️ Sport"]], ["📚 Connaissances", ["📚 Lecture", "📖 Études", "🔬 Sciences", "🗣️ Langues"]], ["🤝 Communauté", ["🙏 Foi", "🤝 Entraide", "💼 Business", "🍳 Cuisine"]], ["💻 Technologie", ["💻 Technologie", "🧪 Inventions"]]];
+  const PASSIONS = FAMILLES.flatMap(([, l]) => l);
   let passionsChoisies = [];
   function peindrePassions() {
     const z = $("mesPassions"); if (!z) return;
-    z.replaceChildren(...PASSIONS.map((p) => {
+    z.replaceChildren(...FAMILLES.flatMap(([famille, liste]) => [Object.assign(el("p", famille, "petit"), { style: "margin:8px 0 0;font-weight:700" }), ...liste.map((p) => {
       const b = bouton(p, () => {
         if (passionsChoisies.includes(p)) passionsChoisies = passionsChoisies.filter((x) => x !== p);
         else if (passionsChoisies.length < 8) passionsChoisies.push(p);
@@ -1076,7 +1079,7 @@ try {
         peindrePassions();
       }, passionsChoisies.includes(p) ? "" : "clair");
       b.type = "button"; b.style.cssText = "margin:3px;padding:6px 10px;font-size:13px;min-height:0"; return b;
-    }));
+    })]));
   }
   const sansAccent = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   let rechercheCercle = "";
