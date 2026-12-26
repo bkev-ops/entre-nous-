@@ -13,14 +13,14 @@
     const en = EN(); if (!en?.auth.currentUser) return false;
     try {
       const s = await en.F.getDoc(en.F.doc(en.db, "univers", en.auth.currentUser.uid));
-      if (s.exists()) { try { perso.f = JSON.parse(s.data().f || "{}"); } catch {} try { perso.p = { ...perso.p, ...JSON.parse(s.data().p || "{}") }; } catch {} }
+      if (s.exists()) { try { perso.f = JSON.parse(s.data().f || "{}"); } catch {} try { perso.p = { ...perso.p, ...JSON.parse(s.data().p || "{}") }; } catch {} try { perso.m = JSON.parse(s.data().m || "null") || perso.m; } catch {} }
       perso.pret = true; nb(); return true;
     } catch { perso.pret = true; perso.erreur = true; nb(); return false; }
   }
   async function enregistrerPerso() {
     const en = EN(); if (!en?.auth.currentUser) throw new Error("hors-ligne");
     const f = JSON.stringify(perso.f), p = JSON.stringify(perso.p);
-    await en.F.setDoc(en.F.doc(en.db, "univers", en.auth.currentUser.uid), { f: f.slice(0, 6000), p: p.slice(0, 2000), maj: Date.now() });
+    await en.F.setDoc(en.F.doc(en.db, "univers", en.auth.currentUser.uid), { f: f.slice(0, 6000), p: p.slice(0, 2000), m: JSON.stringify(perso.m || { o: [], x: [] }).slice(0, 3400), maj: Date.now() });
   }
   async function pretPerso() { if (!perso.pret) { const t = Date.now(); while (!EN()?.auth.currentUser && Date.now() - t < 6000) await new Promise((r) => setTimeout(r, 300)); await chargerPerso(); } }
 
@@ -51,6 +51,7 @@
   const sans = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   const missionDuJour = () => { const n = Math.floor(Date.now() / 86400000 - new Date().getTimezoneOffset() / 1440); return MISSIONS[(n * 5) % MISSIONS.length]; };
 
+  window.UniversInfo = { niveau: async () => { await pretPerso(); const c = await compteurs(); return { ...niveauDe(c.xp), xp: c.xp }; } };
   const enregistrer = () => {
     const { zoneLiee } = N();
     const ouvrir = (id) => window.ouvrirOutil?.(id);
@@ -115,7 +116,7 @@
     }
 
     // ---- Planète personnelle ----
-    const THEMES = { prairie: ["Prairie", "#6fcf6f", "#cfe9ff"], desert: ["Désert", "#e8c07a", "#ffe9c9"], neige: ["Neige", "#eef6ff", "#b9d3ff"], lave: ["Lave", "#ff8a65", "#4a2b3d"], ocean: ["Océan", "#5aa9e6", "#d6f1ff"] };
+    const THEMES = { prairie: ["Prairie", "#6fcf6f", "#cfe9ff"], desert: ["Désert", "#e8c07a", "#ffe9c9"], neige: ["Neige", "#eef6ff", "#b9d3ff"], lave: ["Lave", "#ff8a65", "#4a2b3d"], ocean: ["Océan", "#5aa9e6", "#d6f1ff"], magique: ["Magique", "#b57cf0", "#2a1055"], futuriste: ["Futuriste", "#6cc4e6", "#0b1a2a"], celeste: ["Céleste", "#f1dc94", "#1c2b5a"] };
     const DECOS = [["🌱", "Pousse", 1], ["🌳", "Arbre", 1], ["🌻", "Tournesol", 2], ["⛲", "Fontaine", 2], ["🏡", "Maison", 3], ["🌉", "Pont", 3], ["🗿", "Statue", 4], ["🎪", "Chapiteau", 4], ["🦄", "Licorne", 5], ["✨", "Étincelles", 5], ["🏰", "Château", 6], ["🌈", "Arc-en-ciel", 7]];
     const TERRITOIRES = [["🏠", "Territoire personnel", 1, null], ["🌌", "Jardin des souvenirs", 2, () => ouvrir("musee")], ["🧑‍🤝‍🧑", "Village des amis", 3, () => window.ouvrirCercle?.()], ["🏘️", "Territoire des communautés", 4, () => window.ouvrirCercle?.("#groupes")], ["🖼️", "Territoire des créations", 5, () => ouvrir("photojour")]];
     function svgPlanete(p) {
@@ -132,7 +133,8 @@
       const uid = en.auth.currentUser.uid, ref = en.F.doc(en.db, "planetes", uid), p = perso.p;
       if (p.visite !== "amis") { await en.F.deleteDoc(ref).catch(() => {}); return; }
       const pseudo = String(window.profilCouple?.()?.moi || "Un ami").slice(0, 30);
-      await en.F.setDoc(ref, { nom: String(p.nom || "").slice(0, 24), theme: String(p.theme || "prairie").slice(0, 12), deco: JSON.stringify((p.deco || []).slice(0, 12)), visite: "amis", pseudo, maj: Date.now() });
+      const m = perso.m || { o: [], x: [] }, xp = (await compteurs()).xp;
+      await en.F.setDoc(ref, { nom: String(p.nom || "").slice(0, 24), theme: String(p.theme || "prairie").slice(0, 12), deco: JSON.stringify((p.deco || []).slice(0, 12)), visite: "amis", pseudo, carte: JSON.stringify((m.o || []).slice(0, 48)).slice(0, 1500), expo: JSON.stringify((m.x || []).slice(0, 6)).slice(0, 1200), niv: window.Monde ? window.Monde.niveauPlanete(xp) : 1, maj: Date.now() });
     }
     function carteVisites() {
       const k = carte(el("b", "👋 Visites"));
@@ -159,11 +161,13 @@
     async function visiter(x, zone) {
       const en = EN(), moi = en.auth.currentUser.uid; let deco = []; try { deco = JSON.parse(x.deco || "[]"); } catch {}
       const t = el("input"); t.maxLength = 80; t.placeholder = "Laisse un petit mot (80 caractères)"; const info = el("p", "", "petit"), liste = el("div");
-      zone.replaceChildren(svgPlanete({ nom: x.nom, theme: x.theme, deco }), el("b", "Planète de " + x.pseudo), t, info, bouton("✍️ Signer le livre d'or", async () => {
+      let expo = []; try { expo = JSON.parse(x.expo || "[]"); } catch {}
+      zone.replaceChildren(window.Scene3D ? window.Scene3D.vuePlanete({ nom: x.nom, theme: x.theme, deco }) : svgPlanete({ nom: x.nom, theme: x.theme, deco }), el("b", "Planète de " + x.pseudo + (x.niv && window.Monde ? " · niveau " + x.niv + " · " + window.Monde.nomNiveau(x.niv) : "")), ...(window.Monde && x.carte && x.carte !== "[]" ? [window.Monde.vueLecture(x.carte, x.theme)] : []), ...(expo.length ? [el("b", "🖼️ Galerie"), ...expo.filter((e) => Array.isArray(e)).slice(0, 6).map((e) => el("p", "🖼️ " + String(e[0]).slice(0, 30) + " — " + String(e[1]).slice(0, 120), "petit"))] : []), t, info, bouton("✍️ Signer le livre d'or", async () => {
         if (!t.value.trim()) return; try { await en.F.setDoc(en.F.doc(en.db, "planetes", x.u, "livre", moi), { nom: String(window.profilCouple?.()?.moi || "Un ami").slice(0, 30), texte: t.value.trim().slice(0, 80), date: Date.now() }); info.textContent = "✅ Mot envoyé."; t.value = ""; } catch { info.textContent = "Impossible (tu dois être son ami)."; }
       }), liste, bouton("← Retour", () => listerAmis(zone), "clair"));
       try { const s = await en.F.getDocs(en.F.collection(en.db, "planetes", x.u, "livre")); liste.replaceChildren(...s.docs.map((d) => el("p", "💬 " + d.data().nom + " : " + d.data().texte, "petit"))); } catch {}
     }
+    window.UniversAPI = { perso, enregistrerPerso, publier: publierPlanete, xp: async () => { await pretPerso(); return (await compteurs()).xp; } };
     outil("planete2", "Application", "🪐 Ma planète", (sec) => {
       const z = el("div"); sec.append(z); z.append(el("p", "Chargement…", "petit"));
       const peindre = (c) => {
@@ -171,7 +175,7 @@
         Object.entries(THEMES).forEach(([k, v]) => tm.append(new Option(v[0], k))); tm.value = p.theme;
         const garder = () => enregistrerPerso().then(() => publierPlanete()).then(() => peindre(c)).catch(() => alert("Enregistrement impossible."));
         const deco = el("div", undefined, "rang"); DECOS.forEach(([e, t, min]) => { const ok = n >= min, on = (p.deco || []).includes(e); deco.append(bouton(ok ? e : "🔒", () => { if (!ok) return window.prevenir("« " + t + " » se débloque au niveau " + min + "."); p.deco = on ? p.deco.filter((x) => x !== e) : [...(p.deco || []), e].slice(-12); garder(); }, on ? "" : "clair")); });
-        z.replaceChildren(svgPlanete(p), carte(el("b", "Niveau " + n + " · " + c.xp + " XP"), nom, tm, bouton("Enregistrer", () => { p.nom = nom.value.trim().slice(0, 24); p.theme = tm.value; garder(); })),
+        z.replaceChildren(window.Scene3D ? window.Scene3D.vuePlanete(p) : svgPlanete(p), (() => { const lv = window.Monde ? window.Monde.niveauPlanete(c.xp) : 1; return carte(el("b", "🌍 Niveau de planète " + lv + " · " + (window.Monde ? window.Monde.nomNiveau(lv) : "")), el("p", "Construis ton monde : maisons, jardins, monuments. Tes amis le visitent en lecture seule.", "petit"), bouton("🏗️ Construire mon monde", () => window.Monde?.ouvrir(window.UniversAPI))); })(), carte(el("b", "Niveau " + n + " · " + c.xp + " XP"), nom, tm, bouton("Enregistrer", () => { p.nom = nom.value.trim().slice(0, 24); p.theme = tm.value; garder(); })),
           carte(el("b", "Décorations"), el("p", "Touche pour poser ou retirer (12 au maximum). Elles se débloquent avec ton niveau : gratuitement, jamais avec de l'argent.", "petit"), deco),
           carte(el("b", "Territoires"), ...TERRITOIRES.map(([ic, t, min, f]) => { const ok = n >= min, r = el("div"); r.append(el("p", (ok ? ic : "🔒") + " " + t + (ok ? "" : " · niveau " + min), "petit")); if (ok && f) r.append(bouton("Visiter", f, "clair")); return r; })),
           carteVisites(),

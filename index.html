@@ -502,8 +502,11 @@
 <script src="accueil.js"></script>
 <script src="lab.js"></script>
 <script src="coffre.js"></script>
+<script src="scene3d.js"></script>
+<script src="navigation.js"></script>
 <script src="nouveautes.js"></script>
 <script src="nouveautes2.js"></script>
+<script src="monde.js"></script>
 <script src="univers.js"></script>
 <script src="musee.js"></script>
 <script src="reseau.js"></script>
@@ -553,15 +556,17 @@ let dates = lire("dates", []);
 let envies = lire("envies", []);
 
 const pages = {
-  accueil: ["Accueil", "M3 11 12 4l9 7M5 10v10h14V10"],
-  chat: ["Chat", "M4 5h16v11H9l-5 4z"],
-  souvenirs: ["Photos", "M4 5h16v14H4zM4 16l5-5 5 5 3-3 3 3"],
-  jeux: ["Jeux", "M7 8h10a5 5 0 0 1 0 10l-3-3h-4l-3 3a5 5 0 0 1 0-10zM8 11v3M6.5 12.5h3M16 12h.01"],
-  dates: ["Dates", "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5"],
-  plus: ["Plus", "M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"]
+  accueil: ["Accueil", window.Navigation.ICONES.accueil],
+  couple: ["Couple", window.Navigation.ICONES.couple],
+  chat: ["Messages", window.Navigation.ICONES.chat],
+  univers: ["Univers", window.Navigation.ICONES.univers],
+  communaute: ["Communauté", window.Navigation.ICONES.communaute],
+  monprofil: ["Profil", window.Navigation.ICONES.monprofil]
 };
+// Les anciennes pages restent atteignables ; elles allument l'icône de leur famille
+const familleNav = { souvenirs: "couple", jeux: "couple", dates: "couple", plus: "couple", reglages: "monprofil", profil: "monprofil" };
 for (const [id, [nom, trace]] of Object.entries(pages)) {
-  const b = bouton("", () => afficher(id));
+  const b = bouton("", () => id === "communaute" ? window.ouvrirCercle() : afficher(id));
   b.dataset.page = id;
   b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + trace + '"/></svg>';
   b.append(nom);
@@ -575,7 +580,7 @@ function afficher(page) {
   if (!profil && page === "accueil") page = "profil";
   if (memoriserPage) try { localStorage.setItem("dernierePage", page); } catch {}
   document.querySelectorAll("section").forEach((s) => s.hidden = s.id !== page);
-  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("actif", b.dataset.page === page));
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("actif", b.dataset.page === (familleNav[page] || page)));
   $("menu").hidden = page === "profil";
   const flottant = $("musiqueFlottante");
   if (flottant) flottant.hidden = page === "profil" || brut("musiqueCachee", false);
@@ -1211,6 +1216,7 @@ const iconesRubriques = { "Nous deux": "💞", "Surprises": "🎁", "Idées": "�
   new MutationObserver(() => { if (!menuPlus.hidden) peindreRecents(); }).observe(menuPlus, { attributes: true, attributeFilter: ["hidden"] });
 }
 document.querySelector("main").append(menuPlus);
+window.Navigation.init(document.querySelector("main"));
 // ===== Battement de cœur : un rythme tapé ici fait vibrer le téléphone de l'autre personne =====
 const RYTHMES = [["💓 Battement", [120, 100, 200]], ["💕 Je t'aime (3 coups)", [90, 140, 90, 140, 90]], ["🌙 Bonne nuit (lent)", [400, 300, 400]]];
 window.battreCoeur = (rythme) => {
@@ -1524,7 +1530,7 @@ if (profil) {
   try {
     const outilAvant = outils.find((o) => o.id === pageAvant && !["abonnement", "roue"].includes(o.id));
     if (outilAvant) outilAvant.ouvrir();
-    else if (pageAvant && pageAvant !== "accueil" && pageAvant !== "profil" && document.querySelector('nav button[data-page="' + pageAvant + '"]')) afficher(pageAvant);
+    else if (pageAvant && pageAvant !== "accueil" && pageAvant !== "profil" && document.getElementById(pageAvant)) afficher(pageAvant);
     // Ouverture directe sur la conversation (plus de première page) dès qu'un chat a déjà été ouvert
     else if (localStorage.getItem("chatOuvert") === "1" && localStorage.getItem("ouvrirDirect") !== "0") afficher("chat");
   } catch {}

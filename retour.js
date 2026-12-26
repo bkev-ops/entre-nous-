@@ -16,6 +16,7 @@
     if ((e = $(".st-zoom"))) { e.click(); return true; }
     if (visible("#verrou")) return true;                       // écran verrouillé : on ne fait rien
     if ((e = visible("#tourGuide"))) { e.remove(); return true; }
+    if ((e = document.getElementById("livre") || document.getElementById("fondTraduire"))) { e.remove(); return true; }
     if ((e = document.getElementById("histoFond"))) { e.remove(); return true; }
     if ((e = visible("#grand"))) { e.hidden = true; return true; }
     if ((e = visible("#plateauStickers"))) { e.hidden = true; return true; }
@@ -43,7 +44,7 @@
 
   // ===== Application principale =====
   const pagePrincipale = () => document.querySelector("main > section:not([hidden])")?.id || "accueil";
-  const PAGES = ["chat", "souvenirs", "dates", "jeux", "plus", "reglages", "profil"];
+  const PAGES = ["couple", "univers", "monprofil", "chat", "souvenirs", "dates", "jeux", "plus", "reglages", "profil"];
   let pret = false, minuteur = null;
 
   function toast(t) {
