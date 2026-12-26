@@ -93,7 +93,7 @@
   function appliquerMaison() {
     const p = monde.parcelles[maisonCfg.p]; if (!p) return;
     monde.scene.remove(p.g); const g = monde.maison(maisonCfg.m, window.LifeWorld.COULEURS[maisonCfg.c]?.[1]); g.position.set(p.x, 0, p.z); g.rotation.y = p.rot; monde.scene.add(g); p.g = g;
-    monde.interactifs = monde.interactifs.filter((i) => i.id !== "maison"); monde.interactifs.push({ id: "maison", x: p.porte[0], z: p.porte[1], r: 3, label: "Ma maison" });
+    monde.interactifs = monde.interactifs.filter((i) => i.id !== "maison"); monde.interactifs.push({ id: "maison", x: p.porte[0], z: p.porte[1], r: 3, label: "Entrer chez moi" });
   }
   function placerDevantMaison() {
     const p = monde.parcelles[maisonCfg.p]; etat.x = p.x + Math.sin(p.rot) * 8.2; etat.z = p.z + Math.cos(p.rot) * 8.2; etat.rot = p.rot; etat.y = 0; etat.assis = false; joueur.userData.assis = false; cy = p.rot + Math.PI;
@@ -109,6 +109,7 @@
     remplacer(nv); etat.x = x; etat.z = z; etat.rot = rot; etat.y = 0; etat.vy = 0; etat.assis = false; joueur.userData.assis = false; cy = rot + Math.PI; interCourante = null;
     $("#lifeInter").style.display = "none"; $("#lifeCarte").style.display = lieu.dedans ? "none" : ""; fermerPanneau();
   }
+  function sur(f) { try { f(); } catch (e) { toast("Oups : " + (e && e.message ? e.message : e)); } }
   function entrerMaison(decorer) {
     retour = { x: etat.x, z: etat.z, rot: etat.rot }; lieuMaison = window.LifeMaison.construire(monInterieur); aller(lieuMaison, lieuMaison.depart.x, lieuMaison.depart.z, lieuMaison.depart.rot);
     toast("🏠 Chez toi"); if (decorer) demarrerEdition();
@@ -250,7 +251,7 @@
   function editerMaison() {
     const W = window.LifeWorld; apercu = false;
     const bt = (t, f, c) => { const x = el("button", t, "go"); if (c) x.style.background = c; x.onclick = f; return x; };
-    const nodes = [bt("🚪 Entrer chez moi", () => { fermerPanneau(); if (lieu === monde) entrerMaison(false); }), bt("🛠️ Décorer l'intérieur", () => { fermerPanneau(); if (lieu === monde) entrerMaison(true); }, "#3f8f7a"),
+    const nodes = [bt("🚪 Entrer chez moi", () => { fermerPanneau(); if (lieu === monde) sur(() => entrerMaison(false)); else toast("Tu es déjà à l'intérieur."); }), bt("🛠️ Décorer l'intérieur", () => { fermerPanneau(); if (lieu === monde) sur(() => entrerMaison(true)); }, "#3f8f7a"),
       rang("Qui peut visiter ma maison ?"), chips(["🔒 Privée", "🚪 Portes ouvertes aux amis"], vis === "amis" ? 1 : 0, (i) => { vis = i ? "amis" : "prive"; sauverPub(); toast(vis === "amis" ? "Tes amis peuvent visiter (jamais modifier)" : "Ta maison est privée"); }),
       rang("Façade · modèle"), chips(W.MODELES, maisonCfg.m, (i) => { maisonCfg.m = i; appliquerMaison(); sauver(); }), rang("Façade · couleur des murs"), couleurs(W.COULEURS, maisonCfg.c, (i) => { maisonCfg.c = i; appliquerMaison(); sauver(); })];
     const tp = el("button", "📍 Me ramener devant ma maison", "go"); tp.style.background = "rgba(255,255,255,.18)"; tp.onclick = () => { if (lieu === monde) { placerDevantMaison(); fermerPanneau(); } }; nodes.push(tp);
@@ -262,7 +263,7 @@
     if (i.id === "banc") { etat.x = i.x; etat.z = i.z; etat.rot = i.ang + Math.PI; etat.assis = true; joueur.userData.assis = true; toast("Tu es assis. Bouge pour te relever."); return; }
     if (i.id === "fontaine") return toast("⛲ La fontaine de la place des Rencontres. L'eau est fraîche !");
     if (i.id === "parc") return toast("🌳 L'étang du parc. Les canards arrivent bientôt…");
-    if (i.id === "maison") return editerMaison();
+    if (i.id === "maison") return sur(() => entrerMaison(false));
     if (i.id === "sortie") return sortirLieu();
     if (i.id === "objet") {
       const o = i.o, a = window.LifeMaison.INFO[o.id].act;
@@ -302,7 +303,7 @@
     $("#lifeCache").onclick = () => { interfaceCachee = !interfaceCachee; racine.querySelectorAll(".cachable").forEach((e) => { e.style.display = interfaceCachee ? "none" : ""; }); $("#lifeCache").style.opacity = interfaceCachee ? ".45" : "1"; if (interfaceCachee) toast("Touche 👁️ pour réafficher"); };
     $("#lifeCarteBtn").onclick = () => { const c = $("#lifeCarte"); c.classList.toggle("grand"); };
     $("#lifePers").onclick = () => editerAvatar(false);
-    $("#lifeMaison").onclick = () => { if (lieu === monde) editerMaison(); else toast("Sors d'abord dans la rue pour ouvrir ce menu."); };
+    $("#lifeMaison").onclick = () => { if (lieu === monde) editerMaison(); else if (editeur) toast("Touche ✅ Terminer pour finir la décoration."); else toast("Tu es chez toi ! Pour sortir, va vers la porte (👉 Sortir)."); };
     $("#lifeSac").onclick = () => toast("🎒 Le sac arrive avec les objets à débloquer.");
     $("#lifeAmis").onclick = amisMaisons;
     $("#lifeQualite").onclick = () => { leger = !leger; try { localStorage.setItem("lifeLeger", leger ? "1" : "0"); } catch {} appliquerQualite(); toast(leger ? "⚙️ Mode léger activé" : "⚙️ Mode complet activé"); };
