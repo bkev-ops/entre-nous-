@@ -199,6 +199,7 @@
     // ---- La Ville ----
     outil("ville", "Application", "🏙️ La Ville Entre Nous", (sec) => {
       sec.append(el("p", "Chaque bâtiment ouvre une vraie fonction de l'application.", "petit"));
+      sec.append(carte(el("b", "🌆 Entre Nous Life · Les Jardins de Nova"), el("p", "Ton quartier en 3D : avatar, maison, parc.", "petit"), bouton("🚶 Entrer dans Nova", () => window.Life?.ouvrir())));
       const batiments = [
         ["🏛️", "Place centrale", "Annonces et nouveautés", () => ouvrir("place")], ["🎬", "Cinéma", "Regarder ensemble", () => ouvrir("seance")], ["📚", "Bibliothèque", "Étude et révisions", () => ouvrir("rebours")], ["🏟️", "Stade", "Jeux, défis, tournois", () => window.afficher?.("jeux")],
         ["🛍️", "Marché", "Décorations de ta planète", () => ouvrir("planete2")], ["🧪", "Laboratoire", "Idées, bugs, journal", () => ouvrir("lab")], ["☕", "Café", "Amis, groupes, Portail", () => window.ouvrirCercle?.()], ["🛟", "Accueil des visiteurs", "Aide et questions", () => ouvrir("aide")],

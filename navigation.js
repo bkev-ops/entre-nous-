@@ -63,7 +63,7 @@ body.enUnivers #menu button.actif{color:#ff3fb4}
     u.append(el("div", "🧬 ADN Entre Nous", "nTitre"), hero, adn, ident);
     u.querySelector(".nTitre").style.cssText = "font-size:26px;font-weight:800;text-align:center;margin-top:4px";
     const grille = el("div", undefined, "nGrille deux"); grille.style.marginTop = "6px";
-    [["🪐", "Ma planète", () => ouvre("planete2")], ["🛂", "Passeport", () => ouvre("passeport")], ["👻", "Défi Fantôme", () => ouvre("fanty")], ["🏙️", "La Ville", () => ouvre("ville")], ["🔍", "Découvrir", () => window.ouvrirCercle?.()], ["🔐", "Confidentialité", () => { window.afficher("reglages"); }]].forEach(([ic, t, f]) => { const b = el("button", undefined, "nTuile"); b.type = "button"; b.append(el("span", ic, "ic"), el("span", t)); b.onclick = f; grille.append(b); });
+    [["🪐", "Ma planète", () => ouvre("planete2")], ["🛂", "Passeport", () => ouvre("passeport")], ["👻", "Défi Fantôme", () => ouvre("fanty")], ["🏙️", "La Ville", () => ouvre("ville")], ["🌆", "Entre Nous Life", () => window.Life?.ouvrir()], ["🔍", "Découvrir", () => window.ouvrirCercle?.()], ["🔐", "Confidentialité", () => { window.afficher("reglages"); }]].forEach(([ic, t, f]) => { const b = el("button", undefined, "nTuile"); b.type = "button"; b.append(el("span", ic, "ic"), el("span", t)); b.onclick = f; grille.append(b); });
     u.append(grille, el("p", "Entre Nous : un monde, mille possibilités. ❤️", "nDevise"));
     let profilCercle = null;
     async function charger() {
