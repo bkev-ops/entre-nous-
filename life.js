@@ -7,7 +7,8 @@
   let leger = false, modeCam = "suivi", cy = 0, cp = 0.5, dist = 8, apercu = false, interfaceCachee = false;
   const etat = { x: 0, z: 0, y: 0, vy: 0, rot: 0, assis: false, courir: false, vitesse: 0 };
   const joy = { x: 0, y: 0 }, touches = {}, pnjs = [];
-  let interCourante = null, lastSave = 0, niveauTxt = "";
+  let interCourante = null, lastSave = 0, niveauTxt = "", niveauN = 1;
+  let lieu, monInterieur = null, vis = "prive", editeur = null, retour = null, lieuMaison = null, debutTap = null;
   const $ = (s) => racine.querySelector(s);
   const el = (t, txt, cl) => { const e = document.createElement(t); if (txt !== undefined) e.textContent = txt; if (cl) e.className = cl; return e; };
 
@@ -60,17 +61,24 @@
       if (s.exists()) { try { avatar = window.LifeAvatar.nettoyer(JSON.parse(s.data().a || "{}")); } catch {} try { maisonCfg = { ...maisonCfg, ...JSON.parse(s.data().h || "{}") }; } catch {} }
       else premiere = true;
     } catch { premiere = !charge; }
+    try { const p = await en.F.getDoc(en.F.doc(en.db, "lifepub", en.auth.currentUser.uid)); if (p.exists()) { try { monInterieur = window.LifeMaison.nettoyer(JSON.parse(p.data().i || "null")); } catch {} if (p.data().vis === "amis") vis = "amis"; } } catch {}
+    if (!monInterieur) monInterieur = window.LifeMaison.nettoyer(null);
     if (!avatar.n) { try { avatar.n = (window.profilCouple?.()?.moi || "").slice(0, 16); } catch {} }
   }
   async function sauver() {
     const en = EN(); if (!en?.auth.currentUser) return;
     try { await en.F.setDoc(en.F.doc(en.db, "life", en.auth.currentUser.uid), { a: JSON.stringify(avatar).slice(0, 380), h: JSON.stringify(maisonCfg).slice(0, 90), maj: Date.now() }); lastSave = Date.now(); } catch { toast("Sauvegarde impossible pour l'instant"); }
+    sauverPub();
+  }
+  async function sauverPub() {
+    const en = EN(); if (!en?.auth.currentUser || !monInterieur) return;
+    try { await en.F.setDoc(en.F.doc(en.db, "lifepub", en.auth.currentUser.uid), { nom: (avatar.n || "Voisin").slice(0, 16), h: JSON.stringify(maisonCfg).slice(0, 90), i: JSON.stringify(monInterieur).slice(0, 1700), vis, maj: Date.now() }); } catch { toast("Maison non enregistrée (règles Firestore publiées ?)"); }
   }
   const hash = (s) => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 
   // ===== monde =====
   function monterScene() {
-    monde = window.LifeWorld.construire({ leger });
+    monde = window.LifeWorld.construire({ leger }); monde.bornes = { x0: -monde.LIMITE, x1: monde.LIMITE, z0: -monde.LIMITE, z1: monde.LIMITE }; lieu = monde;
     const uid = EN()?.auth.currentUser?.uid || "x";
     if (maisonCfg.p < 0 || maisonCfg.p > 11) maisonCfg.p = hash(uid) % 12;
     appliquerMaison();
@@ -92,17 +100,75 @@
   }
   function refaireAvatar() {
     const nv = window.LifeAvatar.creer(avatar); nv.position.copy(joueur.position); nv.rotation.copy(joueur.rotation);
-    monde.scene.remove(joueur); joueur = nv; monde.scene.add(joueur); etiq = window.LifeAvatar.etiquette(avatar.n || "Moi"); joueur.add(etiq); joueur.userData.assis = etat.assis;
+    lieu.scene.remove(joueur); joueur = nv; lieu.scene.add(joueur); etiq = window.LifeAvatar.etiquette(avatar.n || "Moi"); joueur.add(etiq); joueur.userData.assis = etat.assis;
+  }
+
+  // ===== changer de lieu =====
+  function remplacer(nv) { lieu.scene.remove(joueur); lieu = nv; lieu.scene.add(joueur); }
+  function aller(nv, x, z, rot) {
+    remplacer(nv); etat.x = x; etat.z = z; etat.rot = rot; etat.y = 0; etat.vy = 0; etat.assis = false; joueur.userData.assis = false; cy = rot + Math.PI; interCourante = null;
+    $("#lifeInter").style.display = "none"; $("#lifeCarte").style.display = lieu.dedans ? "none" : ""; fermerPanneau();
+  }
+  function entrerMaison(decorer) {
+    retour = { x: etat.x, z: etat.z, rot: etat.rot }; lieuMaison = window.LifeMaison.construire(monInterieur); aller(lieuMaison, lieuMaison.depart.x, lieuMaison.depart.z, lieuMaison.depart.rot);
+    toast("🏠 Chez toi"); if (decorer) demarrerEdition();
+  }
+  function sortirLieu() { const r = retour || { x: monde.depart.x, z: monde.depart.z, rot: 0 }; editeur = null; aller(monde, r.x, r.z, r.rot); retour = null; }
+  async function visiterMaison(u, nom, data) {
+    retour = lieu === monde ? { x: etat.x, z: etat.z, rot: etat.rot } : retour; const v = window.LifeMaison.construire(data); v.visiteur = true;
+    aller(v, v.depart.x, v.depart.z, v.depart.rot); toast("🏠 Chez " + nom + " · tu peux t'asseoir, mais pas modifier");
+  }
+  async function amisMaisons() {
+    const en = EN(); if (!en?.auth.currentUser) return; const moi = en.auth.currentUser.uid, zone = el("div"); zone.append(el("p", "Recherche de tes amis…"));
+    panneau("👥 Visiter un ami", [zone]);
+    try {
+      const rs = await en.F.getDocs(en.F.query(en.F.collection(en.db, "relations"), en.F.where("membres", "array-contains", moi)));
+      const ids = rs.docs.filter((d) => d.data().etat === "ami").map((d) => d.data().membres.find((x) => x !== moi)), trouves = [];
+      for (const u of ids) { try { const sn = await en.F.getDoc(en.F.doc(en.db, "lifepub", u)); if (sn.exists() && sn.data().vis === "amis") trouves.push({ u, ...sn.data() }); } catch {} }
+      zone.replaceChildren(...(trouves.length ? trouves.map((x) => { const b = el("button", "🏠 Maison de " + (x.nom || "un ami"), "go"); b.onclick = () => { let dd = null; try { dd = JSON.parse(x.i); } catch {} visiterMaison(x.u, x.nom || "un ami", dd); }; return b; }) : [el("p", "Aucun ami n'a encore ouvert sa maison. Chacun choisit dans « Ma maison » : Privée ou Portes ouvertes.")]));
+    } catch { zone.replaceChildren(el("p", "Impossible de charger tes amis.")); }
+  }
+
+  // ===== décoration de l'intérieur =====
+  const ray = () => new THREE.Raycaster();
+  function demarrerEdition() {
+    editeur = { outil: "poser", sel: "canape" }; panneauEdition();
+  }
+  function terminerEdition() { if (!editeur) return; editeur = null; monInterieur = lieu.serialiser(); sauverPub(); fermerPanneau(); toast("Maison enregistrée ✨"); }
+  function panneauEdition() {
+    const M = window.LifeMaison, e = editeur;
+    const nodes = [el("p", e.outil === "poser" ? "Choisis un meuble, puis touche le sol pour le poser. (" + lieu.objets.length + "/" + M.MAX_OBJETS + ")" : e.outil === "tourner" ? "Touche un meuble pour le tourner." : "Touche un meuble pour le retirer."), chips(["➕ Poser", "🔄 Tourner", "🗑️ Retirer"], ["poser", "tourner", "retirer"].indexOf(e.outil), (i) => { e.outil = ["poser", "tourner", "retirer"][i]; panneauEdition(); })];
+    if (e.outil === "poser") {
+      const w = el("div", undefined, "chips"); w.style.marginTop = "8px";
+      M.CATALOGUE.forEach(([id, nom, , , niv]) => { const b = el("button", niv > niveauN ? "🔒 niv. " + niv : nom, "chip" + (id === e.sel ? " on" : "")); b.type = "button"; b.onclick = () => { if (niv > niveauN) return toast("Se débloque au niveau " + niv + " du Passeport"); e.sel = id; panneauEdition(); }; w.append(b); });
+      nodes.push(w);
+    }
+    nodes.push(rang("Murs"), couleurs(M.MURS, lieu.data.m, (i) => recolorer({ m: i })), rang("Sol"), couleurs(M.SOLS, lieu.data.s, (i) => recolorer({ s: i })));
+    const p = panneau("🛠️ Décorer ma maison", nodes); const f = p.lastChild; f.textContent = "✅ Terminer"; f.style.background = "#8e5bd6"; f.onclick = terminerEdition; p.style.maxHeight = "44vh";
+  }
+  function recolorer(ch) { const d = { ...lieu.serialiser(), ...ch }; const nv = window.LifeMaison.construire(d); nv.data.m = d.m; nv.data.s = d.s; remplacer(nv); lieuMaison = nv; panneauEdition(); }
+  function tapEdition(ev) {
+    if (!editeur) return; const r = canvas.getBoundingClientRect(), rc = ray();
+    rc.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1), camera);
+    if (editeur.outil === "poser") {
+      const sol = lieu.scene.children.find((m) => m.userData.sol), h = rc.intersectObject(sol)[0]; if (!h) return;
+      const f = window.LifeMaison.INFO[editeur.sel], cx = Math.floor(h.point.x + 5) - Math.floor((f.w - 1) / 2), cz = Math.floor(h.point.z + 4) - Math.floor((f.d - 1) / 2);
+      if (lieu.ajouter(editeur.sel, cx, cz, 0)) panneauEdition(); else if (lieu.objets.length >= window.LifeMaison.MAX_OBJETS) toast("Ta maison est pleine"); else toast("Place occupée ou hors de la pièce");
+      return;
+    }
+    const hs = rc.intersectObjects(lieu.objets.map((o) => o.g), true)[0]; if (!hs) return;
+    let n = hs.object; while (n && n.userData.oi === undefined) n = n.parent; if (!n) return;
+    if (editeur.outil === "retirer") { lieu.retirer(n.userData.oi); panneauEdition(); } else if (!lieu.tourner(n.userData.oi)) toast("Pas assez de place pour le tourner");
   }
 
   // ===== collisions =====
   function pousser() {
     const R = 0.45;
-    for (const c of monde.colliders) {
+    for (const c of lieu.colliders) {
       const dx = etat.x - c.x, dz = etat.z - c.z, px = c.hw + R - Math.abs(dx), pz = c.hd + R - Math.abs(dz);
       if (px > 0 && pz > 0) { if (px < pz) etat.x += dx >= 0 ? px : -px; else etat.z += dz >= 0 ? pz : -pz; }
     }
-    const L = monde.LIMITE; etat.x = Math.max(-L, Math.min(L, etat.x)); etat.z = Math.max(-L, Math.min(L, etat.z));
+    const b = lieu.bornes; etat.x = Math.max(b.x0, Math.min(b.x1, etat.x)); etat.z = Math.max(b.z0, Math.min(b.z1, etat.z));
   }
   const diffAng = (a, b) => { let d = b - a; while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832; return d; };
 
@@ -111,13 +177,13 @@
     if (!actif) return; raf = requestAnimationFrame(boucle);
     if (leger && t - dernierRendu < 32) return;
     const dt = Math.min(0.05, (t - (dernier || t)) / 1000); dernier = t; dernierRendu = t;
-    mettreAJour(dt); renderer.render(monde.scene, camera);
+    mettreAJour(dt); renderer.render(lieu.scene, camera);
   }
   function mettreAJour(dt) {
     let ix = joy.x + (touches.d || touches.ArrowRight ? 1 : 0) - (touches.a || touches.q || touches.ArrowLeft ? 1 : 0), iz = joy.y + (touches.s || touches.ArrowDown ? 1 : 0) - (touches.w || touches.z || touches.ArrowUp ? 1 : 0);
     const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
     let v = 0;
-    if (len > 0.12 && !apercu) {
+    if (len > 0.12 && !apercu && !editeur) {
       if (etat.assis) lever();
       const mx = Math.cos(cy) * ix + Math.sin(cy) * iz, mz = -Math.sin(cy) * ix + Math.cos(cy) * iz, vit = (etat.courir || touches.Shift ? 7 : 3.6) * Math.min(1, len);
       etat.x += mx * vit * dt; etat.z += mz * vit * dt; v = vit; pousser();
@@ -129,24 +195,27 @@
     etat.vitesse = v;
     joueur.position.set(etat.x, etat.y, etat.z); joueur.rotation.y = etat.rot; window.LifeAvatar.animer(joueur, dt, etat.y > 0.05 ? 0 : v);
     // habitants
-    pnjs.forEach((p) => {
+    if (lieu === monde) pnjs.forEach((p) => {
       if (leger && !p.leger) { p.g.visible = false; return; } p.g.visible = true;
       const [tx, tz] = p.c[p.i], dx = tx - p.g.position.x, dz = tz - p.g.position.z, d = Math.hypot(dx, dz);
       if (d < 0.5) { p.i = (p.i + 1) % p.c.length; } else { p.g.position.x += dx / d * p.v * dt; p.g.position.z += dz / d * p.v * dt; p.g.rotation.y += diffAng(p.g.rotation.y, Math.atan2(dx, dz)) * Math.min(1, dt * 6); }
       window.LifeAvatar.animer(p.g, dt, p.v);
     });
     // caméra
-    let d = dist, pitch = cp, cible = 1.3;
-    if (apercu) { d = 3.4; pitch = 0.12; cible = 1.2; cy += diffAng(cy, etat.rot) * Math.min(1, dt * 4); }
+    let d = dist, pitch = cp, cible = 1.3, ctx = etat.x, ctz = etat.z, cty = etat.y;
+    if (editeur) { cy = 0; pitch = 1.4; d = Math.max(11, 11.5 / (1.155 * camera.aspect)); cible = 0; ctx = 0; ctz = 3.6; cty = 0; }
+    else if (apercu) { d = 3.4; pitch = 0.12; cible = 1.2; cy += diffAng(cy, etat.rot) * Math.min(1, dt * 4); }
+    else if (lieu.dedans) { d = 6.5; pitch = 0.95; }
     else if (modeCam === "libre") { d = dist * 1.6; pitch = Math.max(cp, 0.5); }
-    const tx = etat.x, ty = etat.y + cible, tz = etat.z;
+    const tx = ctx, ty = cty + cible, tz = ctz;
     camera.position.set(tx + Math.sin(cy) * Math.cos(pitch) * d, ty + Math.sin(pitch) * d, tz + Math.cos(cy) * Math.cos(pitch) * d);
     if (camera.position.y < 0.5) camera.position.y = 0.5; camera.lookAt(tx, ty, tz);
-    if (renderer.shadowMap.enabled) { monde.soleil.position.set(etat.x + 30, 50, etat.z + 20); monde.soleil.target.position.set(etat.x, 0, etat.z); monde.soleil.target.updateMatrixWorld(); }
+    if (lieu.murs) lieu.murs.forEach((w) => { w.m.visible = !(w.s > 0 ? camera.position[w.a] > w.v : camera.position[w.a] < w.v); });
+    if (lieu === monde && renderer.shadowMap.enabled) { monde.soleil.position.set(etat.x + 30, 50, etat.z + 20); monde.soleil.target.position.set(etat.x, 0, etat.z); monde.soleil.target.updateMatrixWorld(); }
     // interaction la plus proche
-    let best = null, bd = 1e9; monde.interactifs.forEach((i) => { const dd = Math.hypot(i.x - etat.x, i.z - etat.z); if (dd < i.r && dd < bd) { bd = dd; best = i; } });
-    if (best !== interCourante) { interCourante = best; const b = $("#lifeInter"); b.style.display = best && !apercu ? "block" : "none"; if (best) b.textContent = "👉 " + best.label; }
-    if (Date.now() - (mettreAJour.c || 0) > 120) { mettreAJour.c = Date.now(); dessinerMini(); }
+    let best = null, bd = 1e9; lieu.interactifs.forEach((i) => { const dd = Math.hypot(i.x - etat.x, i.z - etat.z); if (dd < i.r && dd < bd) { bd = dd; best = i; } });
+    if (best !== interCourante) { interCourante = best; const b = $("#lifeInter"); b.style.display = best && !apercu && !editeur ? "block" : "none"; if (best) b.textContent = "👉 " + best.label; }
+    if (lieu === monde && Date.now() - (mettreAJour.c || 0) > 120) { mettreAJour.c = Date.now(); dessinerMini(); }
   }
 
   // ===== mini-carte =====
@@ -180,8 +249,11 @@
   }
   function editerMaison() {
     const W = window.LifeWorld; apercu = false;
-    const nodes = [el("p", "Ta maison est la maison dorée sur la mini-carte. Choisis son style ; les visiteurs ne pourront jamais la modifier."), rang("Modèle"), chips(W.MODELES, maisonCfg.m, (i) => { maisonCfg.m = i; appliquerMaison(); sauver(); }), rang("Couleur des murs"), couleurs(W.COULEURS, maisonCfg.c, (i) => { maisonCfg.c = i; appliquerMaison(); sauver(); })];
-    const tp = el("button", "📍 Me ramener devant ma maison", "go"); tp.onclick = () => { placerDevantMaison(); fermerPanneau(); }; nodes.push(tp);
+    const bt = (t, f, c) => { const x = el("button", t, "go"); if (c) x.style.background = c; x.onclick = f; return x; };
+    const nodes = [bt("🚪 Entrer chez moi", () => { fermerPanneau(); if (lieu === monde) entrerMaison(false); }), bt("🛠️ Décorer l'intérieur", () => { fermerPanneau(); if (lieu === monde) entrerMaison(true); }, "#3f8f7a"),
+      rang("Qui peut visiter ma maison ?"), chips(["🔒 Privée", "🚪 Portes ouvertes aux amis"], vis === "amis" ? 1 : 0, (i) => { vis = i ? "amis" : "prive"; sauverPub(); toast(vis === "amis" ? "Tes amis peuvent visiter (jamais modifier)" : "Ta maison est privée"); }),
+      rang("Façade · modèle"), chips(W.MODELES, maisonCfg.m, (i) => { maisonCfg.m = i; appliquerMaison(); sauver(); }), rang("Façade · couleur des murs"), couleurs(W.COULEURS, maisonCfg.c, (i) => { maisonCfg.c = i; appliquerMaison(); sauver(); })];
+    const tp = el("button", "📍 Me ramener devant ma maison", "go"); tp.style.background = "rgba(255,255,255,.18)"; tp.onclick = () => { if (lieu === monde) { placerDevantMaison(); fermerPanneau(); } }; nodes.push(tp);
     panneau("🏠 Ma maison", nodes);
   }
   function lever() { etat.assis = false; joueur.userData.assis = false; }
@@ -191,6 +263,14 @@
     if (i.id === "fontaine") return toast("⛲ La fontaine de la place des Rencontres. L'eau est fraîche !");
     if (i.id === "parc") return toast("🌳 L'étang du parc. Les canards arrivent bientôt…");
     if (i.id === "maison") return editerMaison();
+    if (i.id === "sortie") return sortirLieu();
+    if (i.id === "objet") {
+      const o = i.o, a = window.LifeMaison.INFO[o.id].act;
+      if (a === "assis") { etat.x = i.x; etat.z = i.z; etat.rot = i.ang; etat.assis = true; joueur.userData.assis = true; return toast("Tu es assis. Bouge pour te relever."); }
+      if (a === "dormir") return toast("😴 Petite sieste… tu te sens reposé !");
+      if (a === "frigo") return toast(["🥭 Tu prends une mangue bien fraîche.", "🥤 Un jus de bissap bien frais !", "🍉 Une tranche de pastèque."][Math.floor(Math.random() * 3)]);
+      return toast(lieu.basculer(o) ? "💡 Allumé" : "🌙 Éteint");
+    }
     const sortir = (f) => () => { quitter(); setTimeout(f, 80); };
     const bt = (t, f) => { const b = el("button", t, "go"); b.onclick = f; return b; };
     if (i.id === "cafe") return panneau("☕ Café Entre Nous", [el("p", "Le lieu des rencontres, des discussions et des petits jeux. Les rencontres en direct arriveront dans une prochaine étape."), bt("👥 Aller voir mes amis (Communauté)", sortir(() => window.ouvrirCercle?.()))]);
@@ -209,9 +289,10 @@
     joyEl.onpointerup = fin; joyEl.onpointercancel = fin;
     // glisser sur l'écran = tourner la vue
     let did = null, lx = 0, ly = 0;
-    canvas.onpointerdown = (e) => { did = e.pointerId; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(did); };
-    canvas.onpointermove = (e) => { if (e.pointerId !== did) return; cy -= (e.clientX - lx) * 0.008; cp = Math.max(0.08, Math.min(1.2, cp + (e.clientY - ly) * 0.006)); lx = e.clientX; ly = e.clientY; };
-    canvas.onpointerup = canvas.onpointercancel = () => { did = null; };
+    canvas.onpointerdown = (e) => { did = e.pointerId; lx = e.clientX; ly = e.clientY; debutTap = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(did); };
+    canvas.onpointermove = (e) => { if (e.pointerId !== did || editeur) return; cy -= (e.clientX - lx) * 0.008; cp = Math.max(0.08, Math.min(1.2, cp + (e.clientY - ly) * 0.006)); lx = e.clientX; ly = e.clientY; };
+    canvas.onpointercancel = () => { did = null; };
+    canvas.onpointerup = (e) => { did = null; if (editeur && debutTap && Math.hypot(e.clientX - debutTap.x, e.clientY - debutTap.y) < 10) tapEdition(e); debutTap = null; };
     canvas.onwheel = (e) => { dist = Math.max(3.5, Math.min(14, dist + e.deltaY * 0.01)); };
     $("#lifeInter").onclick = interagir;
     $("#lifeSaut").onclick = () => { etat.saut = true; };
@@ -221,9 +302,9 @@
     $("#lifeCache").onclick = () => { interfaceCachee = !interfaceCachee; racine.querySelectorAll(".cachable").forEach((e) => { e.style.display = interfaceCachee ? "none" : ""; }); $("#lifeCache").style.opacity = interfaceCachee ? ".45" : "1"; if (interfaceCachee) toast("Touche 👁️ pour réafficher"); };
     $("#lifeCarteBtn").onclick = () => { const c = $("#lifeCarte"); c.classList.toggle("grand"); };
     $("#lifePers").onclick = () => editerAvatar(false);
-    $("#lifeMaison").onclick = editerMaison;
+    $("#lifeMaison").onclick = () => { if (lieu === monde) editerMaison(); else toast("Sors d'abord dans la rue pour ouvrir ce menu."); };
     $("#lifeSac").onclick = () => toast("🎒 Le sac arrive avec les objets à débloquer.");
-    $("#lifeAmis").onclick = () => toast("👥 Voir tes amis en direct arrive dans une prochaine étape.");
+    $("#lifeAmis").onclick = amisMaisons;
     $("#lifeQualite").onclick = () => { leger = !leger; try { localStorage.setItem("lifeLeger", leger ? "1" : "0"); } catch {} appliquerQualite(); toast(leger ? "⚙️ Mode léger activé" : "⚙️ Mode complet activé"); };
     document.addEventListener("keydown", cle); document.addEventListener("keyup", cle);
   }
@@ -260,7 +341,7 @@
         await charger(); monterScene(); charge = true; brancher(); window.addEventListener("resize", redim); appliquerQualite();
       } else { redim(); }
       $("#lifeNom").textContent = avatar.n || "Moi";
-      if (window.UniversInfo) window.UniversInfo.niveau().then((n) => { niveauTxt = "Niveau " + n.n + " · " + n.titre; $("#lifeNiv").textContent = niveauTxt; }).catch(() => {});
+      if (window.UniversInfo) window.UniversInfo.niveau().then((n) => { niveauTxt = "Niveau " + n.n + " · " + n.titre; niveauN = n.n; $("#lifeNiv").textContent = niveauTxt; }).catch(() => {});
       $("#lifeCharge").style.display = "none"; dernier = 0; raf = requestAnimationFrame(boucle);
       if (premiere) { premiere = false; editerAvatar(true); }
     } catch (e) {
@@ -269,10 +350,11 @@
     }
   }
   function quitter() {
+    if (actif && lieu && lieu !== monde) { if (editeur) terminerEdition(); sortirLieu(); }
     actif = false; cancelAnimationFrame(raf); if (racine) { racine.style.display = "none"; $("#lifePanneau") && fermerPanneau(); } document.body.style.overflow = "";
     if (charge) sauver();
   }
-  window.Life = { ouvrir, quitter, _cam: (d, p) => { dist = d; cp = p; }, _etat: () => ({ etat, avatar, maisonCfg, interCourante, monde, joueur }) };
+  window.Life = { ouvrir, quitter, _cam: (d, p) => { dist = d; cp = p; }, _etat: () => ({ etat, avatar, maisonCfg, interCourante, monde, joueur, lieu, editeur }) };
 
   // ===== entrée dans l'application =====
   const enregistrer = () => {
