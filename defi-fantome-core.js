@@ -27,15 +27,17 @@
     {id:"j1",t:"memoire",q:"Mémorise une courte suite de symboles et reproduis-la."},
     {id:"j2",t:"memoire",q:"Mémorise une suite de symboles un peu plus longue."}
   ];
+  // Le second élément indique le mode : 0 = mission individuelle, 1 = mission collective.
+  // Les deux modes sont proposés dans le même tirage aléatoire.
   const missionsGroupe = [
-    ["Résolvez ensemble une énigme inventée par le groupe.",1],
+    ["Résous une énigme inventée par le groupe et explique ta réponse.",0],
     ["Chaque membre propose un titre pour une aventure collective.",1],
-    ["Créez une devise qui représente votre groupe.",1],
-    ["Trouvez cinq mots qui décrivent votre monde imaginaire.",1],
-    ["Inventez collectivement le nom d'un nouveau territoire.",1],
-    ["Proposez une question de quiz sur un thème choisi par le groupe.",1],
-    ["Écrivez chacun une phrase pour construire une histoire commune.",1],
-    ["Résolvez une suite logique publiée dans le groupe.",1]
+    ["Imagine un personnage original et présente-le au groupe.",0],
+    ["Créez ensemble une devise qui représente votre groupe.",1],
+    ["Invente le nom d'un territoire et décris-le en deux phrases.",0],
+    ["Trouvez ensemble cinq mots qui décrivent votre monde imaginaire.",1],
+    ["Écris une énigme originale que le groupe devra résoudre.",0],
+    ["Écrivez chacun une phrase pour construire une histoire commune.",1]
   ];
   const bingo = [
     "Proposer une énigme","Partager une idée créative","Résoudre une devinette",

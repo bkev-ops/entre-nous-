@@ -13,7 +13,7 @@
 
   window.creerDefisGroupe = function ({ F, db, moi, g, nom, el, bouton, reduire, confirmer }) {
     const col = () => F.collection(db, "groupes", g.id, "defis");
-    let defis = [], reps = {}, arrets = [], fond = null, zone = null, onglet = "defis";
+    let defis = [], reps = {}, secrets = {}, arrets = [], fond = null, zone = null, onglet = "defis";
     const fermer = () => { arrets.forEach((a) => a()); arrets = []; fond?.remove(); fond = null; };
     const redessiner = () => { if (zone) peindre(); };
     function suivre() {
@@ -21,19 +21,29 @@
       arrets.push(F.onSnapshot(q, (s) => {
         defis = s.docs.map((d) => ({ id: d.id, ...d.data() }));
         arrets.slice(1).forEach((a) => a()); arrets = arrets.slice(0, 1);
-        defis.forEach((d) => arrets.push(F.onSnapshot(F.collection(db, "groupes", g.id, "defis", d.id, "rep"), (r) => {
-          reps[d.id] = {}; r.docs.forEach((x) => { reps[d.id][x.id] = x.data(); }); redessiner();
-        })));
+        defis.forEach((d) => {
+          arrets.push(F.onSnapshot(F.collection(db, "groupes", g.id, "defis", d.id, "rep"), (r) => {
+            reps[d.id] = {}; r.docs.forEach((x) => { reps[d.id][x.id] = x.data(); }); redessiner();
+          }));
+          if (d.type === "fantome" && !d.collectif && d.cible === moi) {
+            arrets.push(F.onSnapshot(F.doc(db, "groupes", g.id, "defis", d.id, "secret", moi), (x) => {
+              secrets[d.id] = x.exists() ? x.data() : null; redessiner();
+            }, () => { secrets[d.id] = null; redessiner(); }));
+          }
+        });
         redessiner();
       }));
     }
     async function creer(type, extra) {
-      await F.addDoc(col(), { type, par: moi, date: Date.now(), etat: "ouvert", ...extra });
+      return F.addDoc(col(), { type, par: moi, date: F.serverTimestamp(), etat: "ouvert", ...extra });
     }
     async function repondre(d, champs) {
-      await F.setDoc(F.doc(db, "groupes", g.id, "defis", d.id, "rep", moi), { date: Date.now(), ...champs });
+      await F.setDoc(F.doc(db, "groupes", g.id, "defis", d.id, "rep", moi), { date: F.serverTimestamp(), ...champs });
     }
-    const mission = (d) => MISSIONS[d.m] ? MISSIONS[d.m][0] : "Mission mystère";
+    const mission = (d) => {
+      const index = d.collectif ? d.m : secrets[d.id]?.m;
+      return Number.isInteger(index) && MISSIONS[index] ? MISSIONS[index][0] : "Mission en cours de chargement…";
+    };
     const saisie = (titre, defaut) => window.demander ? window.demander(titre, defaut || "") : Promise.resolve(prompt(titre, defaut || ""));
 
     async function nouveauDefi() {
@@ -43,11 +53,26 @@
       await creer("defi", { titre, texte });
     }
     async function nouveauFantome() {
-      const autres = g.membres.filter((u) => u !== moi);
+      const membres = Array.isArray(g.membres) ? g.membres : [];
+      const autres = membres.filter((u) => u && u !== moi);
       if (!autres.length) return alert("Il faut au moins un autre membre dans le groupe.");
-      const m = Math.floor(Math.random() * MISSIONS.length), collectif = !!MISSIONS[m][1];
+      if (!MISSIONS.length) return alert("Le catalogue des missions est indisponible. Recharge la page puis réessaie.");
+      const m = Math.floor(Math.random() * MISSIONS.length);
+      const choix = MISSIONS[m];
+      if (!Array.isArray(choix) || typeof choix[0] !== "string" || !choix[0].trim()) {
+        return alert("Une mission du catalogue est invalide. Le défi n'a pas été créé.");
+      }
+      const collectif = choix[1] === 1 || choix[1] === true;
       const cible = autres[Math.floor(Math.random() * autres.length)];
-      await creer("fantome", { titre: "👻 Défi fantôme", m, collectif, ...(collectif ? {} : { cible }) });
+      const ref = await creer("fantome", { titre: "👻 Défi fantôme", collectif, ...(collectif ? { m } : { cible }) });
+      if (!collectif) {
+        try {
+          await F.setDoc(F.doc(db, "groupes", g.id, "defis", ref.id, "secret", cible), { m });
+        } catch (e) {
+          await F.deleteDoc(ref).catch(() => {});
+          throw e;
+        }
+      }
     }
     async function nouveauBingo() {
       await creer("bingo", { titre: "🎯 Bingo du groupe", cases: BINGO });
@@ -74,7 +99,7 @@
       if (d.type === "defi") c.append(el("p", d.texte || ""));
       if (d.type === "fantome") {
         c.append(el("p", d.collectif ? "Défi collectif : tout le groupe peut participer." : "Mission mystère pour " + (d.cible === moi ? "toi" : nom(d.cible)) + "."));
-        if (d.collectif || d.cible === moi || (tous[d.cible] && tous[d.cible].statut === "fait")) c.append(el("p", "🎁 " + mission(d)));
+        if (d.collectif || d.cible === moi) c.append(el("p", "🎁 " + mission(d)));
         else c.append(el("p", "🔒 Mission secrète. Elle sera révélée au participant.", "petit"));
       }
       if (d.type === "bingo") {
