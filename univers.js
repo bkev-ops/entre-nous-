@@ -56,7 +56,7 @@
 
   // ===== Fanty =====
   const MISSIONS = window.DefiFantomeCore?.missionsPersonnelles || [];
-  const sans = window.DefiFantomeCore?.normaliser || ((t) => String(t || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().trim());
+  const sans = window.DefiFantomeCore?.normaliser || ((t) => String(t || "").toLowerCase().trim());
   const missionDuJour = () => window.DefiFantomeCore?.missionDuJour() || MISSIONS[0];
 
   window.UniversInfo = { niveau: async () => { await pretPerso(); const c = await compteurs(); return { ...niveauDe(c.xp), xp: c.xp }; } };
