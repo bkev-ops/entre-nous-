@@ -53,9 +53,16 @@
       await creer("defi", { titre, texte });
     }
     async function nouveauFantome() {
-      const autres = g.membres.filter((u) => u !== moi);
+      const membres = Array.isArray(g.membres) ? g.membres : [];
+      const autres = membres.filter((u) => u && u !== moi);
       if (!autres.length) return alert("Il faut au moins un autre membre dans le groupe.");
-      const m = Math.floor(Math.random() * MISSIONS.length), collectif = !!MISSIONS[m][1];
+      if (!MISSIONS.length) return alert("Le catalogue des missions est indisponible. Recharge la page puis réessaie.");
+      const m = Math.floor(Math.random() * MISSIONS.length);
+      const choix = MISSIONS[m];
+      if (!Array.isArray(choix) || typeof choix[0] !== "string" || !choix[0].trim()) {
+        return alert("Une mission du catalogue est invalide. Le défi n'a pas été créé.");
+      }
+      const collectif = choix[1] === 1 || choix[1] === true;
       const cible = autres[Math.floor(Math.random() * autres.length)];
       const ref = await creer("fantome", { titre: "👻 Défi fantôme", collectif, ...(collectif ? { m } : { cible }) });
       if (!collectif) {
