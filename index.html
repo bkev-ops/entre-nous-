@@ -511,6 +511,8 @@
 <script src="life-player.js"></script>
 <script src="life-world.js"></script>
 <script src="life-maison.js"></script>
+<script src="life-quartiers.js"></script>
+<script src="life-reseau.js"></script>
 <script src="life.js"></script>
 <script src="musee.js"></script>
 <script src="reseau.js"></script>
@@ -1569,7 +1571,7 @@ try {
   try { db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }), experimentalAutoDetectLongPolling: true }); }
   catch { db = F.getFirestore(app); }
   window.Chiffre.init({ F, db, auth });
-  window.EN = { F, db, auth };
+  window.EN = { F, db, auth, app };
   let code = null, arreter = null;
   window.coupleCode = () => code;
   window.monUid = () => auth.currentUser?.uid || "";

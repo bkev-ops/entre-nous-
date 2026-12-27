@@ -34,13 +34,23 @@
       r.jours = n.statsPlanete(mp.valeur).jours; r.reves = mr.valeur.l.filter((x) => x.f).length; r.defis = Object.values(md.valeur.j || {}).filter((x) => x === 3).length;
     } catch {}
     r.fanty = Object.keys(perso.f).filter((k) => k.startsWith("m:")).length;
-    r.xp = r.fanty * 15 + r.jours * 2 + r.reves * 5 + r.defis * 5;
+    // Entre Nous Life : quartiers explorés, fantômes cachés, meubles posés (compteurs seulement)
+    r.vq = 0; r.fg = 0; r.objets = 0; r.cad = 0;
+    try {
+      const en = EN(); if (en?.auth.currentUser) {
+        const u = en.auth.currentUser.uid, [a, b] = await Promise.all([en.F.getDoc(en.F.doc(en.db, "life", u)).catch(() => null), en.F.getDoc(en.F.doc(en.db, "lifepub", u)).catch(() => null)]);
+        if (a?.exists()) { try { const d = JSON.parse(a.data().d || "{}"); r.vq = Math.min(6, (d.v || []).length); r.fg = Math.min(18, (d.g || []).length); r.cad = Math.min(30, parseInt(d.c) || 0); } catch {} }
+        if (b?.exists()) { try { r.objets = Math.min(30, (JSON.parse(b.data().i || "{}").o || []).length); } catch {} }
+      }
+    } catch {}
+    r.xp = r.fanty * 15 + r.jours * 2 + r.reves * 5 + r.defis * 5 + r.vq * 5 + r.fg * 8 + r.cad * 3 + Math.min(r.objets, 20);
     return r;
   }
   const BADGES = [
     ["fanty1", "👻", "Première mission", "Termine une mission de Fanty", (c) => c.fanty >= 1], ["fanty5", "🕵️", "Chasseur de mystères", "5 missions de Fanty", (c) => c.fanty >= 5], ["fanty20", "🔮", "Maître des énigmes", "20 missions de Fanty", (c) => c.fanty >= 20],
     ["jour1", "💞", "Premier jour à deux", "Un jour vécu ensemble dans l'app", (c) => c.jours >= 1], ["jour7", "🌸", "Une semaine à deux", "7 jours à deux", (c) => c.jours >= 7], ["jour30", "🌳", "Un mois à deux", "30 jours à deux", (c) => c.jours >= 30], ["jour100", "🏰", "Cent jours à deux", "100 jours à deux", (c) => c.jours >= 100],
     ["reve1", "✨", "Rêve réalisé", "Coche un rêve de la liste", (c) => c.reves >= 1], ["reve10", "🌠", "Dix rêves réalisés", "10 rêves cochés", (c) => c.reves >= 10],
+    ["quart3", "🗺️", "Explorateur de Nova", "Visite 3 quartiers de la ville", (c) => c.vq >= 3], ["quart6", "🌍", "Voyageur du Sahel", "Visite Ouagadougou, Niamey, Bamako et les 3 quartiers de Nova", (c) => c.vq >= 6], ["fant3", "👻", "Œil de lynx", "Trouve 3 fantômes cachés en ville", (c) => c.fg >= 3], ["fant9", "🏆", "Chasseur de fantômes", "Trouve 9 fantômes cachés en ville", (c) => c.fg >= 9], ["fant18", "👑", "Roi des fantômes", "Trouve les 18 fantômes cachés", (c) => c.fg >= 18], ["cad7", "🎁", "Chasseur de cadeaux", "Trouve 7 cadeaux du jour en ville", (c) => c.cad >= 7], ["maison8", "🏡", "Maison bien meublée", "Pose 8 meubles dans ta maison", (c) => c.objets >= 8],
     ["duo5", "🎯", "Duo complice", "5 défis du jour réussis à deux", (c) => c.defis >= 5], ["duo30", "🏅", "Duo de légende", "30 défis du jour réussis à deux", (c) => c.defis >= 30],
   ];
 
@@ -75,7 +85,7 @@
         const gagnes = BADGES.filter((b) => b[4](c));
         z.replaceChildren(carte(el("h2", "Niveau " + n.n + " · " + n.titre), barre, el("p", c.xp + " XP" + (n.suivant ? " · prochain niveau à " + n.suivant : " · niveau maximum 🏆"), "petit"),
           el("p", "Les niveaux sont un souvenir de votre parcours : aucune pression, aucune perte si tu fais une pause.", "petit")),
-          carte(el("b", "Ton parcours"), el("p", "👻 " + c.fanty + " mission(s) Fanty · 💞 " + c.jours + " jour(s) à deux · ✨ " + c.reves + " rêve(s) réalisé(s) · 🎯 " + c.defis + " défi(s) à deux", "petit")),
+          carte(el("b", "Ton parcours"), el("p", "👻 " + c.fanty + " mission(s) Fanty · 💞 " + c.jours + " jour(s) à deux · ✨ " + c.reves + " rêve(s) réalisé(s) · 🎯 " + c.defis + " défi(s) à deux · 🌆 " + c.vq + "/6 quartiers · 👻 " + c.fg + "/18 fantômes cachés · 🛋️ " + c.objets + " meuble(s) · 🎁 " + c.cad + " cadeau(x) du jour", "petit")),
           el("h3", "Badges (" + gagnes.length + "/" + BADGES.length + ")"), ...BADGES.map((b) => { const ok = b[4](c); const k = carte(el("b", (ok ? b[1] + " " : "🔒 ") + b[2]), el("p", b[3], "petit")); if (!ok) k.style.opacity = ".55"; return k; }));
       });
     });

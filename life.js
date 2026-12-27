@@ -58,7 +58,7 @@
     const en = EN(); if (!en?.auth.currentUser) return;
     try {
       const s = await en.F.getDoc(en.F.doc(en.db, "life", en.auth.currentUser.uid));
-      if (s.exists()) { try { avatar = window.LifeAvatar.nettoyer(JSON.parse(s.data().a || "{}")); } catch {} try { maisonCfg = { ...maisonCfg, ...JSON.parse(s.data().h || "{}") }; } catch {} }
+      if (s.exists()) { try { avatar = window.LifeAvatar.nettoyer(JSON.parse(s.data().a || "{}")); } catch {} try { maisonCfg = { ...maisonCfg, ...JSON.parse(s.data().h || "{}") }; } catch {} try { const dd = JSON.parse(s.data().d || "{}"); suivi = { v: Array.isArray(dd.v) ? dd.v.slice(0, 8) : [], g: Array.isArray(dd.g) ? dd.g.slice(0, 24) : [], j: typeof dd.j === "string" ? dd.j.slice(0, 10) : "", c: Math.min(60, parseInt(dd.c) || 0) }; } catch {} }
       else premiere = true;
     } catch { premiere = !charge; }
     try { const p = await en.F.getDoc(en.F.doc(en.db, "lifepub", en.auth.currentUser.uid)); if (p.exists()) { try { monInterieur = window.LifeMaison.nettoyer(JSON.parse(p.data().i || "null")); } catch {} if (p.data().vis === "amis") vis = "amis"; } } catch {}
@@ -67,7 +67,7 @@
   }
   async function sauver() {
     const en = EN(); if (!en?.auth.currentUser) return;
-    try { await en.F.setDoc(en.F.doc(en.db, "life", en.auth.currentUser.uid), { a: JSON.stringify(avatar).slice(0, 380), h: JSON.stringify(maisonCfg).slice(0, 90), maj: Date.now() }); lastSave = Date.now(); } catch { toast("Sauvegarde impossible pour l'instant"); }
+    try { await en.F.setDoc(en.F.doc(en.db, "life", en.auth.currentUser.uid), { a: JSON.stringify(avatar).slice(0, 380), h: JSON.stringify(maisonCfg).slice(0, 90), d: JSON.stringify(suivi).slice(0, 290), maj: Date.now() }); lastSave = Date.now(); } catch { toast("Sauvegarde impossible pour l'instant"); }
     sauverPub();
   }
   async function sauverPub() {
@@ -84,12 +84,128 @@
     appliquerMaison();
     joueur = window.LifeAvatar.creer(avatar); monde.scene.add(joueur);
     etiq = window.LifeAvatar.etiquette(avatar.n || "Moi"); joueur.add(etiq);
-    monde.pnj.forEach((p, i) => {
-      const o = { p: i % 6, ch: (i * 2) % 6, cc: i % 6, h: (i * 3) % 7, b: i % 5, a: i % 4 }, g = window.LifeAvatar.creer(o);
-      g.position.set(p.chemin[0][0], 0, p.chemin[0][1]); monde.scene.add(g); pnjs.push({ g, c: p.chemin, i: 1, v: p.v, leger: i < 3 });
-    });
-    placerDevantMaison();
+    quartiers.nova = monde; peupler(monde); placerCadeau(monde); placerDevantMaison(); noterVisite("nova");
   }
+  const quartiers = {}; let suivi = { v: [], g: [] };
+  // ----- rencontres en direct -----
+  let vp = "off"; try { vp = localStorage.getItem("lifeVp") || "off"; } catch {}
+  let qEcoute, unsubR = null, lastPub = 0, dp = { x: 0, z: 0, r: 0 }, emoteCourante = "", emoteT = 0, reseauErr = false, majBulle = 0;
+  const autres = {}, amisIds = new Set(), mutes = new Set(), EMOTES = ["👋", "😂", "❤️", "👍", "🎉", "😮"];
+  const avStr = () => ["p", "ch", "cc", "h", "b", "a", "t"].map((k) => avatar[k] || 0).join(",");
+  const avDe = (s) => { const t = String(s || "").split(",").map((x) => parseInt(x) || 0); return { p: t[0], ch: t[1], cc: t[2], h: t[3], b: t[4], a: t[5], t: t[6] }; };
+  async function chargerAmis() {
+    const en = EN(); if (!en?.auth.currentUser) return; const moi = en.auth.currentUser.uid;
+    try { const rs = await en.F.getDocs(en.F.query(en.F.collection(en.db, "relations"), en.F.where("membres", "array-contains", moi))); amisIds.clear(); rs.docs.forEach((d) => { if (d.data().etat === "ami") amisIds.add(d.data().membres.find((x) => x !== moi)); }); } catch {}
+  }
+  function viderAutres() { Object.keys(autres).forEach((u) => { const a = autres[u]; if (a.m) a.m.parent?.remove(a.m); delete autres[u]; }); }
+  function arreterReseau() { if (unsubR) { try { unsubR(); } catch {} unsubR = null; } qEcoute = undefined; viderAutres(); window.LifeReseau?.publier(null, null).catch(() => {}); }
+  function recevoir(val) {
+    if (val === null) { if (!reseauErr) { reseauErr = true; toast("Rencontres indisponibles (base en direct non activée ?)"); } return; }
+    const moi = window.LifeReseau.uid(), maintenant = Date.now();
+    Object.keys(autres).forEach((u) => { if (!val[u]) { const a = autres[u]; if (a.m) a.m.parent?.remove(a.m); delete autres[u]; } });
+    Object.keys(val).forEach((u) => {
+      const r = val[u]; if (u === moi || !r || typeof r.x !== "number" || typeof r.z !== "number") return;
+      if (mutes.has(u) || (r.v === "amis" && !amisIds.has(u)) || (r.v !== "amis" && r.v !== "tous")) { if (autres[u]) { autres[u].m?.parent?.remove(autres[u].m); delete autres[u]; } return; }
+      const a = autres[u] || (autres[u] = { uid: u, x: r.x, z: r.z, rot: r.r || 0, vu: r.et || 0, recu: maintenant, t: r.t, m: null, vit: 0 });
+      if (a.t !== r.t) { a.recu = maintenant; a.t = r.t; } a.tx = r.x; a.tz = r.z; a.tr = r.r || 0; a.nom = String(r.n || "Voisin").slice(0, 16); a.av = r.a; a.assis = !!r.s;
+      if (r.e && r.et && r.et !== a.vu) { a.vu = r.et; a.bulle = String(r.e).slice(0, 4); a.bulleFin = maintenant + 4000; }
+    });
+  }
+  function bulle(txt) {
+    const c = document.createElement("canvas"); c.width = c.height = 96; const x = c.getContext("2d"); x.font = "64px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(txt, 48, 52);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false })); s.scale.set(0.9, 0.9, 1); s.position.y = 2.7; s.renderOrder = 11; return s;
+  }
+  function reseauTick(now, dt) {
+    if (vp === "off" || !window.LifeReseau) return;
+    const q = lieu.dedans ? null : lieu.id;
+    if (q !== qEcoute) {
+      if (unsubR) { try { unsubR(); } catch {} unsubR = null; } viderAutres(); qEcoute = q;
+      if (q) { chargerAmis().then(() => window.LifeReseau.ecouter(q, recevoir)).then((u) => { if (qEcoute === q) unsubR = u; else if (u) u(); }).catch(() => { if (!reseauErr) { reseauErr = true; toast("Rencontres indisponibles pour l'instant"); } }); }
+      else window.LifeReseau.publier(null, null).catch(() => {});
+    }
+    if (q && now - lastPub > 330) {
+      const bouge = Math.hypot(etat.x - dp.x, etat.z - dp.z) > 0.15 || Math.abs(etat.rot - dp.r) > 0.2 || (emoteT && emoteT !== dp.e);
+      if (bouge || now - lastPub > 8000) { lastPub = now; dp = { x: etat.x, z: etat.z, r: etat.rot, e: emoteT }; const d = { x: Math.round(etat.x * 10) / 10, z: Math.round(etat.z * 10) / 10, r: Math.round(etat.rot * 100) / 100, n: (avatar.n || "Voisin").slice(0, 16), a: avStr(), v: vp, t: now, s: etat.assis ? 1 : 0 }; if (emoteCourante && now - emoteT < 4500) { d.e = emoteCourante; d.et = emoteT; } window.LifeReseau.publier(q, d).catch(() => {}); }
+    }
+  }
+  function majAutres(dt) {
+    const maintenant = Date.now(), cap = leger ? 8 : 20; let n = 0;
+    Object.values(autres).sort((a, b) => Math.hypot(a.x - etat.x, a.z - etat.z) - Math.hypot(b.x - etat.x, b.z - etat.z)).forEach((a) => {
+      const perime = maintenant - a.recu > 25000 || lieu.dedans || !quartiers[qEcoute] || quartiers[qEcoute] !== lieu;
+      if (perime || ++n > cap) { if (a.m) a.m.visible = false; return; }
+      if (!a.m) { a.m = window.LifeAvatar.creer(avDe(a.av)); a.m.add(window.LifeAvatar.etiquette(a.nom)); a.m.position.set(a.tx, 0, a.tz); lieu.scene.add(a.m); a.x = a.tx; a.z = a.tz; }
+      a.m.visible = true; const k = Math.min(1, dt * 7), px = a.x, pz = a.z; a.x += (a.tx - a.x) * k; a.z += (a.tz - a.z) * k; a.rot += diffAng(a.rot, a.tr) * k;
+      a.vit = Math.hypot(a.x - px, a.z - pz) / Math.max(dt, 0.001); a.m.userData.assis = a.assis; a.m.position.set(a.x, 0, a.z); a.m.rotation.y = a.rot; window.LifeAvatar.animer(a.m, dt, a.vit > 0.4 ? Math.min(a.vit, 6) : 0);
+      if (a.bulle && maintenant < a.bulleFin) { if (!a.sp) { a.sp = bulle(a.bulle); a.m.add(a.sp); } } else if (a.sp) { a.m.remove(a.sp); a.sp = null; a.bulle = null; }
+    });
+    if (emoteCourante) { if (Date.now() - emoteT < 4000) { if (!joueur.userData.sp) { joueur.userData.sp = bulle(emoteCourante); joueur.add(joueur.userData.sp); } } else if (joueur.userData.sp) { joueur.remove(joueur.userData.sp); joueur.userData.sp = null; emoteCourante = ""; } }
+  }
+  function joueursProches() { return Object.values(autres).filter((a) => a.m && a.m.visible).map((a) => ({ id: "joueur", uid: a.uid, x: a.x, z: a.z, r: 3, label: "👋 " + a.nom, nom: a.nom })); }
+  function emote(e) { emoteCourante = e; emoteT = Date.now(); if (joueur.userData.sp) { joueur.remove(joueur.userData.sp); joueur.userData.sp = null; } }
+  function panneauEmotes() { const w = el("div", undefined, "chips"); EMOTES.forEach((e) => { const b = el("button", e, "chip"); b.style.fontSize = "26px"; b.onclick = () => { emote(e); fermerPanneau(); }; w.append(b); }); panneau("😀 Dire quelque chose", [el("p", vp === "off" ? "Les autres ne te voient pas (tu es invisible), mais tu vois ta bulle." : "Les joueurs proches voient ta bulle quelques secondes."), w]); }
+  let mesPassions = null;
+  async function chargerPassions(u, zone) {
+    const en = EN(); if (!en?.auth.currentUser) return;
+    try {
+      if (!mesPassions) { const m = await en.F.getDoc(en.F.doc(en.db, "profils", en.auth.currentUser.uid)); mesPassions = m.exists() ? (m.data().passions || []) : []; }
+      const sn = await en.F.getDoc(en.F.doc(en.db, "profils", u)); if (!sn.exists()) return; const d = sn.data();
+      if (d.visible !== true && !amisIds.has(u)) return;
+      const sont = d.passions || [], com = sont.filter((p) => mesPassions.includes(p));
+      zone.textContent = com.length ? "🧬 Passions en commun : " + com.join(", ") : sont.length ? "🧬 Ses passions : " + sont.slice(0, 4).join(", ") : ""; zone.style.display = zone.textContent ? "block" : "none";
+    } catch {}
+  }
+  function panneauJoueur(i) {
+    const bt = (t, f, c) => { const x = el("button", t, "go"); if (c) x.style.background = c; x.onclick = f; return x; };
+    const passions = el("p", ""); passions.style.display = "none";
+    chargerPassions(i.uid, passions);
+    panneau("👤 " + i.nom, [passions, bt("👋 Saluer", () => { emote("👋"); fermerPanneau(); }), bt("🏠 Voir sa maison", async () => {
+      const en = EN(); try { const sn = await en.F.getDoc(en.F.doc(en.db, "lifepub", i.uid)); if (sn.exists() && sn.data().vis === "amis") { let dd = null; try { dd = JSON.parse(sn.data().i); } catch {} visiterMaison(i.uid, sn.data().nom || i.nom, dd); } else toast("Sa maison est privée (ou vous n'êtes pas amis).");
+      } catch { toast("Maison non visitable."); } }, "#3f8f7a"), bt("🙈 Masquer ce joueur", () => { mutes.add(i.uid); const a = autres[i.uid]; if (a?.m) a.m.parent?.remove(a.m); delete autres[i.uid]; fermerPanneau(); toast("Joueur masqué pour cette session."); }, "rgba(255,255,255,.18)")]);
+  }
+  function panneauAmis() {
+    const nodes = [rang("Qui peut me voir dans la ville ?"), chips(["🙈 Personne", "👥 Mes amis", "🌍 Les membres connectés"], ["off", "amis", "tous"].indexOf(vp), (i) => { vp = ["off", "amis", "tous"][i]; try { localStorage.setItem("lifeVp", vp); } catch {} if (vp === "off") { arreterReseau(); toast("Tu es invisible"); } else { qEcoute = undefined; reseauErr = false; toast(vp === "amis" ? "Tes amis te voient dans la rue" : "Les membres connectés te voient dans la rue"); } panneauAmis(); }),
+      el("p", "Seuls ton nom, ton apparence et ta position dans la rue sont partagés, et effacés quand tu pars. Jamais à l'intérieur des maisons, jamais les données du Couple.")];
+    const ici = Object.values(autres).filter((a) => a.m && a.m.visible); nodes.push(rang("Dans cette rue maintenant"), el("p", vp === "off" ? "Choisis « Mes amis » ou « Les membres connectés » pour voir les autres." : ici.length ? ici.map((a) => a.nom).join(", ") : "Personne pour l'instant."));
+    const b = el("button", "🏠 Visiter la maison d'un ami", "go"); b.style.background = "#3f8f7a"; b.onclick = amisMaisons; nodes.push(b);
+    panneau("👥 Amis & rencontres", nodes);
+  }
+  function peupler(w) {
+    w.pnjs = []; (w.pnj || []).forEach((p, i) => {
+      const o = { p: (i + 2) % 6, ch: (i * 2) % 6, cc: i % 6, h: (i * 3) % 7, b: i % 5, a: i % 4 }, g = window.LifeAvatar.creer(o);
+      g.position.set(p.chemin[0][0], 0, p.chemin[0][1]); w.scene.add(g); w.pnjs.push({ g, c: p.chemin, i: 1, v: p.v, leger: i < 3 });
+    });
+  }
+  const aujourdhui = () => new Date().toLocaleDateString("fr-CA");
+  const CADEAUX = ["nova", "centre", "nature", "oua", "nia", "bam"], POS_CADEAU = { nova: [-3, -10], centre: [8, 8.5], nature: [-33, 4], oua: [-20, 12], nia: [-20, 12], bam: [-12, 14] };
+  const villeCadeau = () => { let h = 0; for (const c of aujourdhui()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return CADEAUX[h % CADEAUX.length]; };
+  function placerCadeau(w) {
+    if (!w || w.cadeau || villeCadeau() !== w.id || suivi.j === aujourdhui()) return; const p = POS_CADEAU[w.id]; if (!p) return;
+    const g = new THREE.Group(); g.position.set(p[0], 0.7, p[1]); const boite = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), new THREE.MeshLambertMaterial({ color: "#e8553d" })), r1 = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.84, 0.16), new THREE.MeshLambertMaterial({ color: "#f2c94c" })), r2 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.84, 0.84), new THREE.MeshLambertMaterial({ color: "#f2c94c" }));
+    g.add(boite, r1, r2); w.scene.add(g); w.cadeau = { g }; w.interactifs.push({ id: "cadeau", x: p[0], z: p[1], r: 2.4, label: "🎁 Cadeau du jour !" });
+  }
+  function noterVisite(id) { if (!suivi.v.includes(id)) { suivi.v.push(id); if (charge) sauver(); } }
+  function cacherTrouves(w) { (w.fantomes || []).forEach((f) => { if (suivi.g.includes(f.id)) { f.g.visible = false; w.interactifs = w.interactifs.filter((i) => i.fid !== f.id); } }); }
+  async function voyager(id, apres) {
+    if (lieu.dedans) { toast("Sors d'abord dans la rue."); return; }
+    if (lieu.id === id) { fermerPanneau(); if (apres) apres(); return; }
+    const fond = $("#lifeFondu"); fermerPanneau(); fond.style.opacity = 1; await new Promise((r) => setTimeout(r, 380));
+    try {
+      let w = quartiers[id];
+      if (!w) { w = window.LifeQuartiers.construire(id, { leger }); if (!w) throw new Error("quartier inconnu"); quartiers[id] = w; peupler(w); cacherTrouves(w); }
+      placerCadeau(w); aller(w, w.depart.x, w.depart.z, w.depart.rot); noterVisite(id); if (apres) apres();
+      toast("📍 " + w.nom);
+    } catch (e) { toast("Voyage impossible : " + (e.message || e)); }
+    fond.style.opacity = 0;
+  }
+  function nomVille(id) { return (window.LifeQuartiers.QUARTIERS.find((q) => q[0] === id) || [0, id])[1]; }
+  function cartePanneau() {
+    const bt = (t, f, c) => { const x = el("button", t, "go"); if (c) x.style.background = c; x.onclick = f; return x; };
+    const nodes = [el("p", "Quartiers explorés : " + suivi.v.length + "/" + window.LifeQuartiers.QUARTIERS.length + " · Fantômes trouvés : " + suivi.g.length + "/18")];
+    nodes.push(el("p", suivi.j === aujourdhui() ? "🎁 Cadeau du jour déjà trouvé. À demain !" : "🎁 Cadeau du jour : cherche-le à " + nomVille(villeCadeau()) + " !"));
+    window.LifeQuartiers.QUARTIERS.forEach(([id, nom, desc]) => nodes.push(bt((lieu.id === id ? "📍 " : "🚌 ") + nom + " · " + desc, () => voyager(id), lieu.id === id ? "rgba(255,255,255,.18)" : "")));
+    panneau("🗺️ Carte de Nova Entre Nous", nodes);
+  }
+  function ouvrirFonction(outil) { quitter(); setTimeout(() => { if (outil === "adn") window.afficher?.("univers"); else if (outil === "cercle") window.ouvrirCercle?.(); else if (outil === "jeux") window.afficher?.("jeux"); else window.ouvrirOutil?.(outil); }, 80); }
   function appliquerMaison() {
     const p = monde.parcelles[maisonCfg.p]; if (!p) return;
     monde.scene.remove(p.g); const g = monde.maison(maisonCfg.m, window.LifeWorld.COULEURS[maisonCfg.c]?.[1]); g.position.set(p.x, 0, p.z); g.rotation.y = p.rot; monde.scene.add(g); p.g = g;
@@ -111,12 +227,12 @@
   }
   function sur(f) { try { f(); } catch (e) { toast("Oups : " + (e && e.message ? e.message : e)); } }
   function entrerMaison(decorer) {
-    retour = { x: etat.x, z: etat.z, rot: etat.rot }; lieuMaison = window.LifeMaison.construire(monInterieur); aller(lieuMaison, lieuMaison.depart.x, lieuMaison.depart.z, lieuMaison.depart.rot);
+    retour = { x: etat.x, z: etat.z, rot: etat.rot, w: lieu }; lieuMaison = window.LifeMaison.construire(monInterieur); aller(lieuMaison, lieuMaison.depart.x, lieuMaison.depart.z, lieuMaison.depart.rot);
     toast("🏠 Chez toi"); if (decorer) demarrerEdition();
   }
-  function sortirLieu() { const r = retour || { x: monde.depart.x, z: monde.depart.z, rot: 0 }; editeur = null; aller(monde, r.x, r.z, r.rot); retour = null; }
+  function sortirLieu() { const r = retour || { x: monde.depart.x, z: monde.depart.z, rot: 0, w: monde }; editeur = null; aller(r.w || monde, r.x, r.z, r.rot); retour = null; }
   async function visiterMaison(u, nom, data) {
-    retour = lieu === monde ? { x: etat.x, z: etat.z, rot: etat.rot } : retour; const v = window.LifeMaison.construire(data); v.visiteur = true;
+    retour = !lieu.dedans ? { x: etat.x, z: etat.z, rot: etat.rot, w: lieu } : retour; const v = window.LifeMaison.construire(data); v.visiteur = true;
     aller(v, v.depart.x, v.depart.z, v.depart.rot); toast("🏠 Chez " + nom + " · tu peux t'asseoir, mais pas modifier");
   }
   async function amisMaisons() {
@@ -178,7 +294,7 @@
     if (!actif) return; raf = requestAnimationFrame(boucle);
     if (leger && t - dernierRendu < 32) return;
     const dt = Math.min(0.05, (t - (dernier || t)) / 1000); dernier = t; dernierRendu = t;
-    mettreAJour(dt); renderer.render(lieu.scene, camera);
+    mettreAJour(dt); reseauTick(Date.now(), dt); majAutres(dt); renderer.render(lieu.scene, camera);
   }
   function mettreAJour(dt) {
     let ix = joy.x + (touches.d || touches.ArrowRight ? 1 : 0) - (touches.a || touches.q || touches.ArrowLeft ? 1 : 0), iz = joy.y + (touches.s || touches.ArrowDown ? 1 : 0) - (touches.w || touches.z || touches.ArrowUp ? 1 : 0);
@@ -196,37 +312,38 @@
     etat.vitesse = v;
     joueur.position.set(etat.x, etat.y, etat.z); joueur.rotation.y = etat.rot; window.LifeAvatar.animer(joueur, dt, etat.y > 0.05 ? 0 : v);
     // habitants
-    if (lieu === monde) pnjs.forEach((p) => {
+    if (!lieu.dedans && lieu.pnjs) lieu.pnjs.forEach((p) => {
       if (leger && !p.leger) { p.g.visible = false; return; } p.g.visible = true;
       const [tx, tz] = p.c[p.i], dx = tx - p.g.position.x, dz = tz - p.g.position.z, d = Math.hypot(dx, dz);
       if (d < 0.5) { p.i = (p.i + 1) % p.c.length; } else { p.g.position.x += dx / d * p.v * dt; p.g.position.z += dz / d * p.v * dt; p.g.rotation.y += diffAng(p.g.rotation.y, Math.atan2(dx, dz)) * Math.min(1, dt * 6); }
       window.LifeAvatar.animer(p.g, dt, p.v);
     });
+    (lieu.fantomes || []).forEach((f) => { if (f.g.visible) f.g.position.y = 1.1 + Math.sin(Date.now() / 500 + f.g.position.x) * 0.2; });
+    if (lieu.cadeau) { lieu.cadeau.g.position.y = 0.7 + Math.abs(Math.sin(Date.now() / 400)) * 0.3; lieu.cadeau.g.rotation.y += dt; }
     // caméra
     let d = dist, pitch = cp, cible = 1.3, ctx = etat.x, ctz = etat.z, cty = etat.y;
     if (editeur) { cy = 0; pitch = 1.4; d = Math.max(11, 11.5 / (1.155 * camera.aspect)); cible = 0; ctx = 0; ctz = 3.6; cty = 0; }
-    else if (apercu) { d = 3.4; pitch = 0.12; cible = 1.2; cy += diffAng(cy, etat.rot) * Math.min(1, dt * 4); }
+    else if (apercu) { d = 4.8; pitch = 0.1; cible = 0.35; cy += diffAng(cy, etat.rot) * Math.min(1, dt * 4); }
     else if (lieu.dedans) { d = 6.5; pitch = 0.95; }
     else if (modeCam === "libre") { d = dist * 1.6; pitch = Math.max(cp, 0.5); }
     const tx = ctx, ty = cty + cible, tz = ctz;
     camera.position.set(tx + Math.sin(cy) * Math.cos(pitch) * d, ty + Math.sin(pitch) * d, tz + Math.cos(cy) * Math.cos(pitch) * d);
     if (camera.position.y < 0.5) camera.position.y = 0.5; camera.lookAt(tx, ty, tz);
     if (lieu.murs) lieu.murs.forEach((w) => { w.m.visible = !(w.s > 0 ? camera.position[w.a] > w.v : camera.position[w.a] < w.v); });
-    if (lieu === monde && renderer.shadowMap.enabled) { monde.soleil.position.set(etat.x + 30, 50, etat.z + 20); monde.soleil.target.position.set(etat.x, 0, etat.z); monde.soleil.target.updateMatrixWorld(); }
+    if (!lieu.dedans && renderer.shadowMap.enabled) { lieu.soleil.position.set(etat.x + 30, 50, etat.z + 20); lieu.soleil.target.position.set(etat.x, 0, etat.z); lieu.soleil.target.updateMatrixWorld(); }
     // interaction la plus proche
-    let best = null, bd = 1e9; lieu.interactifs.forEach((i) => { const dd = Math.hypot(i.x - etat.x, i.z - etat.z); if (dd < i.r && dd < bd) { bd = dd; best = i; } });
+    let best = null, bd = 1e9; lieu.interactifs.concat(lieu.dedans ? [] : joueursProches()).forEach((i) => { const dd = Math.hypot(i.x - etat.x, i.z - etat.z); if (dd < i.r && dd < bd) { bd = dd; best = i; } });
     if (best !== interCourante) { interCourante = best; const b = $("#lifeInter"); b.style.display = best && !apercu && !editeur ? "block" : "none"; if (best) b.textContent = "👉 " + best.label; }
-    if (lieu === monde && Date.now() - (mettreAJour.c || 0) > 120) { mettreAJour.c = Date.now(); dessinerMini(); }
+    if (!lieu.dedans && Date.now() - (mettreAJour.c || 0) > 120) { mettreAJour.c = Date.now(); dessinerMini(); }
   }
 
   // ===== mini-carte =====
-  let fondCarte;
   function dessinerMini() {
-    const c = $("#lifeCarte"), x = c.getContext("2d"), s = c.width; if (!fondCarte) fondCarte = window.LifeWorld.dessinerCarte(monde, s);
-    x.drawImage(fondCarte, 0, 0); const k = s / (monde.LIMITE * 2), px = (etat.x + monde.LIMITE) * k, pz = (etat.z + monde.LIMITE) * k;
+    const c = $("#lifeCarte"), x = c.getContext("2d"), s = c.width; if (!lieu.fond) lieu.fond = window.LifeWorld.dessinerCarte(lieu, s);
+    x.drawImage(lieu.fond, 0, 0); const LM = lieu.LIMITE, k = s / (LM * 2), px = (etat.x + LM) * k, pz = (etat.z + LM) * k;
     x.fillStyle = "#e8553d"; x.strokeStyle = "#fff"; x.lineWidth = 2; x.beginPath(); x.arc(px, pz, 5, 0, 7); x.fill(); x.stroke();
     x.beginPath(); x.moveTo(px + Math.sin(etat.rot) * 11, pz + Math.cos(etat.rot) * 11); x.lineTo(px + Math.sin(etat.rot + 2.6) * 6, pz + Math.cos(etat.rot + 2.6) * 6); x.lineTo(px + Math.sin(etat.rot - 2.6) * 6, pz + Math.cos(etat.rot - 2.6) * 6); x.fill();
-    const p = monde.parcelles[maisonCfg.p]; if (p) { x.fillStyle = "#ffd166"; x.fillRect((p.x + monde.LIMITE) * k - 3, (p.z + monde.LIMITE) * k - 3, 6, 6); }
+    const p = lieu.id === "nova" ? lieu.parcelles[maisonCfg.p] : null; if (p) { x.fillStyle = "#ffd166"; x.fillRect((p.x + LM) * k - 3, (p.z + LM) * k - 3, 6, 6); }
   }
 
   // ===== panneaux =====
@@ -245,12 +362,13 @@
     nom.onchange = maj;
     const nodes = [];
     if (intro) nodes.push(el("p", "Bienvenue dans Nova ! Crée ton personnage, tu pourras le changer quand tu veux."));
-    nodes.push(rang("Nom affiché"), nom, rang("Peau"), couleurs(A.PEAUX, avatar.p, (i) => { avatar.p = i; maj(); }), rang("Coiffure"), chips(A.COIFFURES, avatar.ch, (i) => { avatar.ch = i; maj(); }), rang("Couleur des cheveux"), couleurs(A.COUL_CHEV, avatar.cc, (i) => { avatar.cc = i; maj(); }), rang("Haut"), couleurs(A.HAUTS, avatar.h, (i) => { avatar.h = i; maj(); }), rang("Bas"), couleurs(A.BAS, avatar.b, (i) => { avatar.b = i; maj(); }), rang("Accessoire"), chips(A.ACCESSOIRES, avatar.a, (i) => { avatar.a = i; maj(); }));
-    const p = panneau("🧍 Mon personnage", nodes); const ok = el("button", "✅ Enregistrer", "go"); ok.onclick = () => { avatar.n = nom.value.slice(0, 16); maj(); sauver(); fermerPanneau(); toast("Personnage enregistré ✨"); }; p.insertBefore(ok, p.lastChild);
+    nodes.push(rang("Nom affiché"), nom, rang("Peau"), couleurs(A.PEAUX, avatar.p, (i) => { avatar.p = i; maj(); }), rang("Coiffure"), chips(A.COIFFURES, avatar.ch, (i) => { avatar.ch = i; maj(); }), rang("Couleur des cheveux"), couleurs(A.COUL_CHEV, avatar.cc, (i) => { avatar.cc = i; maj(); }), rang("Tenue"), chips(A.TENUES, avatar.t, (i) => { avatar.t = i; maj(); }), rang("Couleur du haut"), couleurs(A.HAUTS, avatar.h, (i) => { avatar.h = i; maj(); }), rang("Bas"), couleurs(A.BAS, avatar.b, (i) => { avatar.b = i; maj(); }), rang("Accessoire"), chips(A.ACCESSOIRES, avatar.a, (i) => { avatar.a = i; maj(); }));
+    const p = panneau("🧍 Mon personnage", nodes); p.style.maxHeight = "46vh"; const ok = el("button", "✅ Enregistrer", "go"); ok.onclick = () => { avatar.n = nom.value.slice(0, 16); maj(); sauver(); fermerPanneau(); toast("Personnage enregistré ✨"); }; p.insertBefore(ok, p.lastChild);
   }
   function editerMaison() {
     const W = window.LifeWorld; apercu = false;
     const bt = (t, f, c) => { const x = el("button", t, "go"); if (c) x.style.background = c; x.onclick = f; return x; };
+    if (!lieu.dedans && lieu !== monde) return panneau("🏠 Ma maison", [el("p", "Ta maison est aux Jardins de Nova."), bt("🚌 Rentrer à Nova, devant ma maison", () => voyager("nova", placerDevantMaison))]);
     const nodes = [bt("🚪 Entrer chez moi", () => { fermerPanneau(); if (lieu === monde) sur(() => entrerMaison(false)); else toast("Tu es déjà à l'intérieur."); }), bt("🛠️ Décorer l'intérieur", () => { fermerPanneau(); if (lieu === monde) sur(() => entrerMaison(true)); }, "#3f8f7a"),
       rang("Qui peut visiter ma maison ?"), chips(["🔒 Privée", "🚪 Portes ouvertes aux amis"], vis === "amis" ? 1 : 0, (i) => { vis = i ? "amis" : "prive"; sauverPub(); toast(vis === "amis" ? "Tes amis peuvent visiter (jamais modifier)" : "Ta maison est privée"); }),
       rang("Façade · modèle"), chips(W.MODELES, maisonCfg.m, (i) => { maisonCfg.m = i; appliquerMaison(); sauver(); }), rang("Façade · couleur des murs"), couleurs(W.COULEURS, maisonCfg.c, (i) => { maisonCfg.c = i; appliquerMaison(); sauver(); })];
@@ -264,7 +382,20 @@
     if (i.id === "fontaine") return toast("⛲ La fontaine de la place des Rencontres. L'eau est fraîche !");
     if (i.id === "parc") return toast("🌳 L'étang du parc. Les canards arrivent bientôt…");
     if (i.id === "maison") return sur(() => entrerMaison(false));
+    if (i.id === "joueur") return panneauJoueur(i);
     if (i.id === "sortie") return sortirLieu();
+    if (i.id === "bus") return cartePanneau();
+    if (i.id === "cadeau") {
+      if (suivi.j !== aujourdhui()) { suivi.j = aujourdhui(); suivi.c = Math.min(60, (suivi.c || 0) + 1); }
+      if (lieu.cadeau) { lieu.cadeau.g.visible = false; lieu.interactifs = lieu.interactifs.filter((x) => x.id !== "cadeau"); lieu.cadeau = null; } interCourante = null; $("#lifeInter").style.display = "none"; sauver();
+      return toast("🎁 Cadeau du jour trouvé ! +3 XP · " + suivi.c + " cadeau(x) en tout. À demain pour le suivant !");
+    }
+    if (i.id === "fantome") {
+      if (!suivi.g.includes(i.fid)) suivi.g.push(i.fid); const f = (lieu.fantomes || []).find((x) => x.id === i.fid); if (f) f.g.visible = false;
+      lieu.interactifs = lieu.interactifs.filter((x) => x.fid !== i.fid); interCourante = null; $("#lifeInter").style.display = "none"; sauver();
+      return toast("👻 Fantôme trouvé ! " + suivi.g.length + "/18" + (suivi.g.length === 18 ? " — tu as tout découvert, bravo 🏆" : ""));
+    }
+    if (i.id === "outil") return panneau(i.label, [el("p", i.desc), (() => { if (!i.outil) { const b = el("button", "Pas besoin d'ouvrir : profite du lieu !", "go"); b.style.background = "rgba(255,255,255,.12)"; b.disabled = true; return b; } const b = el("button", "Ouvrir", "go"); b.onclick = () => ouvrirFonction(i.outil); return b; })()]);
     if (i.id === "objet") {
       const o = i.o, a = window.LifeMaison.INFO[o.id].act;
       if (a === "assis") { etat.x = i.x; etat.z = i.z; etat.rot = i.ang; etat.assis = true; joueur.userData.assis = true; return toast("Tu es assis. Bouge pour te relever."); }
@@ -277,7 +408,7 @@
     if (i.id === "cafe") return panneau("☕ Café Entre Nous", [el("p", "Le lieu des rencontres, des discussions et des petits jeux. Les rencontres en direct arriveront dans une prochaine étape."), bt("👥 Aller voir mes amis (Communauté)", sortir(() => window.ouvrirCercle?.()))]);
     if (i.id === "epicerie") return panneau("🛒 Petite épicerie", [el("p", "Bientôt : des objets à récupérer chaque jour, gratuitement.")]);
     if (i.id === "deco") return panneau("🛍️ Boutique de décoration", [el("p", "Bientôt : des objets à débloquer par ton activité (jamais par obligation d'achat)."), bt("🪐 Décorer ma planète", sortir(() => window.ouvrirOutil?.("planete2")))]);
-    if (i.id === "info") return panneau("ℹ️ Point d'information", [el("p", "Bienvenue aux Jardins de Nova. Joystick = marcher, 🏃 = courir, 🎥 = changer de caméra, glisse le doigt sur l'écran pour tourner la vue."), el("p", niveauTxt || "Passeport Entre Nous"), bt("🛂 Mon passeport", sortir(() => window.ouvrirOutil?.("passeport")))]);
+    if (i.id === "info") return panneau("ℹ️ Point d'information", [el("p", "Bienvenue aux Jardins de Nova. Joystick = marcher, 🏃 = courir, 🎥 = changer de caméra, glisse le doigt sur l'écran pour tourner la vue."), el("p", niveauTxt || "Passeport Entre Nous"), el("p", "Quartiers explorés : " + suivi.v.length + "/6 · Fantômes trouvés : " + suivi.g.length + "/18"), bt("🛂 Mon passeport", sortir(() => window.ouvrirOutil?.("passeport"))), bt("🧬 Mon ADN (mes passions)", sortir(() => window.afficher?.("univers")), "#3f8f7a"), bt("🪐 Ma planète", sortir(() => window.ouvrirOutil?.("planete2")), "#8e5bd6")]);
   }
 
   // ===== commandes =====
@@ -301,16 +432,18 @@
     $("#lifeCam").onclick = () => { modeCam = modeCam === "suivi" ? "libre" : "suivi"; toast(modeCam === "suivi" ? "🎥 Caméra : suit ton personnage" : "🎥 Caméra libre : tourne autour"); };
     $("#lifeQuitter").onclick = quitter;
     $("#lifeCache").onclick = () => { interfaceCachee = !interfaceCachee; racine.querySelectorAll(".cachable").forEach((e) => { e.style.display = interfaceCachee ? "none" : ""; }); $("#lifeCache").style.opacity = interfaceCachee ? ".45" : "1"; if (interfaceCachee) toast("Touche 👁️ pour réafficher"); };
-    $("#lifeCarteBtn").onclick = () => { const c = $("#lifeCarte"); c.classList.toggle("grand"); };
+    $("#lifeCarteBtn").onclick = () => { if (lieu.dedans) toast("Sors dans la rue pour ouvrir la carte."); else cartePanneau(); };
+    $("#lifeCarte").onclick = () => $("#lifeCarte").classList.toggle("grand");
     $("#lifePers").onclick = () => editerAvatar(false);
-    $("#lifeMaison").onclick = () => { if (lieu === monde) editerMaison(); else if (editeur) toast("Touche ✅ Terminer pour finir la décoration."); else toast("Tu es chez toi ! Pour sortir, va vers la porte (👉 Sortir)."); };
+    $("#lifeMaison").onclick = () => { if (!lieu.dedans) editerMaison(); else if (editeur) toast("Touche ✅ Terminer pour finir la décoration."); else toast("Tu es chez toi ! Pour sortir, va vers la porte (👉 Sortir)."); };
     $("#lifeSac").onclick = () => toast("🎒 Le sac arrive avec les objets à débloquer.");
-    $("#lifeAmis").onclick = amisMaisons;
+    $("#lifeAmis").onclick = panneauAmis;
+    $("#lifeEmote").onclick = panneauEmotes;
     $("#lifeQualite").onclick = () => { leger = !leger; try { localStorage.setItem("lifeLeger", leger ? "1" : "0"); } catch {} appliquerQualite(); toast(leger ? "⚙️ Mode léger activé" : "⚙️ Mode complet activé"); };
     document.addEventListener("keydown", cle); document.addEventListener("keyup", cle);
   }
   function cle(e) { if (!actif || e.target.tagName === "INPUT") return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; touches[k] = e.type === "keydown"; if (e.type === "keydown" && (k === "e" || k === "Enter")) interagir(); if (e.key === " ") e.preventDefault(); }
-  function appliquerQualite() { renderer.setPixelRatio(leger ? 1 : Math.min(window.devicePixelRatio || 1, 2)); renderer.shadowMap.enabled = !leger; monde.scene.fog.near = leger ? 40 : 60; monde.scene.fog.far = leger ? 110 : 160; monde.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); redim(); }
+  function appliquerQualite() { renderer.setPixelRatio(leger ? 1 : Math.min(window.devicePixelRatio || 1, 2)); renderer.shadowMap.enabled = !leger; Object.values(quartiers).forEach((w) => { w.scene.fog.near = leger ? 40 : 60; w.scene.fog.far = leger ? 110 : 160; w.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }); redim(); }
   function redim() { if (!renderer) return; const w = racine.clientWidth, h = racine.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 
   // ===== ouverture / fermeture =====
@@ -322,9 +455,9 @@
     <div class="lhud cachable" id="lifeProfil"><b id="lifeNom">Moi</b><br><span id="lifeNiv">Niveau …</span></div>
     <div class="lhud" id="lifeDroite"><canvas id="lifeCarte" width="200" height="200" class="cachable"></canvas><div style="display:flex;gap:6px"><button class="lb" id="lifeCache" aria-label="Masquer l'interface">👁️</button><button class="lb cachable" id="lifeCam" aria-label="Changer de caméra">🎥</button><button class="lb cachable" id="lifeQuitter" aria-label="Quitter">✕</button></div></div>
     <div class="lhud cachable" id="lifeJoy"><i></i></div>
-    <div class="lhud cachable" id="lifeActions"><button class="lb" id="lifeInter"></button><button class="lb" id="lifeSaut" aria-label="Sauter">⬆️</button><button class="lb" id="lifeCourir" aria-label="Courir">🏃</button></div>
+    <div class="lhud cachable" id="lifeActions"><button class="lb" id="lifeInter"></button><button class="lb" id="lifeEmote" aria-label="Émotions">😀</button><button class="lb" id="lifeSaut" aria-label="Sauter">⬆️</button><button class="lb" id="lifeCourir" aria-label="Courir">🏃</button></div>
     <div class="lhud cachable" id="lifeBas"><button class="lb" id="lifeSac" aria-label="Sac">🎒</button><button class="lb" id="lifePers" aria-label="Personnage">🧍</button><button class="lb" id="lifeMaison" aria-label="Maison">🏠</button><button class="lb" id="lifeCarteBtn" aria-label="Carte">🗺️</button><button class="lb" id="lifeAmis" aria-label="Amis">👥</button><button class="lb" id="lifeQualite" aria-label="Qualité graphique">⚙️</button></div>
-    <div class="lhud" id="lifePanneau"></div><div class="lhud" id="lifeToast"></div>`;
+    <div id="lifeFondu" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .35s;z-index:7"></div><div class="lhud" id="lifePanneau"></div><div class="lhud" id="lifeToast"></div>`;
     document.body.append(racine); canvas = racine.querySelector("canvas.lc");
   }
   async function ouvrir() {
@@ -351,11 +484,12 @@
     }
   }
   function quitter() {
-    if (actif && lieu && lieu !== monde) { if (editeur) terminerEdition(); sortirLieu(); }
+    if (actif && lieu && lieu.dedans) { if (editeur) terminerEdition(); sortirLieu(); }
+    if (vp !== "off" && window.LifeReseau) arreterReseau();
     actif = false; cancelAnimationFrame(raf); if (racine) { racine.style.display = "none"; $("#lifePanneau") && fermerPanneau(); } document.body.style.overflow = "";
     if (charge) sauver();
   }
-  window.Life = { ouvrir, quitter, _cam: (d, p) => { dist = d; cp = p; }, _etat: () => ({ etat, avatar, maisonCfg, interCourante, monde, joueur, lieu, editeur }) };
+  window.Life = { ouvrir, quitter, _cam: (d, p, y) => { dist = d; cp = p; if (y !== undefined) cy = y; }, _voyager: voyager, _ville: () => villeCadeau(), _etat: () => ({ etat, suivi, avatar, maisonCfg, interCourante, monde, joueur, lieu, editeur }) };
 
   // ===== entrée dans l'application =====
   const enregistrer = () => {

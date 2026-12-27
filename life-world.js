@@ -133,14 +133,16 @@
     ];
     const depart = { x: 0, z: -12 };
 
-    return { scene, soleil, colliders, interactifs, parcelles, carte, pnj, bancs, depart, LIMITE, maison: (m, c) => maison(m, c) };
+    // arrêt de bus (transport virtuel vers les autres quartiers)
+    { const g = new THREE.Group(); g.position.set(8.2, 0, -16); g.rotation.y = -Math.PI / 2; scene.add(g); B(g, 0.15, 2.6, 0.15, "#444", -1.4, 0, 0); B(g, 0.15, 2.6, 0.15, "#444", 1.4, 0, 0); B(g, 3.2, 0.15, 1.4, "#3b82c4", 0, 2.6, 0); B(g, 2.6, 0.1, 0.5, "#8a5a2b", 0, 0.45, -0.4); interactifs.push({ id: "bus", x: 8.2, z: -16, r: 3.2, label: "🚌 Arrêt de bus" }); }
+    return { id: "nova", nom: "Les Jardins de Nova", scene, soleil, colliders, interactifs, parcelles, carte, pnj, bancs, depart, LIMITE, maison: (m, c) => maison(m, c) };
   }
 
   // dessine la carte (vue du dessus) dans un canvas carré
   function dessinerCarte(monde, taille) {
     const c = document.createElement("canvas"); c.width = c.height = taille; const x = c.getContext("2d"), L = monde.LIMITE, k = taille / (L * 2);
     x.fillStyle = "#86b85a"; x.fillRect(0, 0, taille, taille);
-    monde.carte.forEach((e) => { x.fillStyle = e.col; if (e.type === "place") { x.beginPath(); x.arc((e.x + L) * k, (e.z + L) * k, e.w / 2 * k, 0, 7); x.fill(); } else x.fillRect((e.x - e.w / 2 + L) * k, (e.z - e.d / 2 + L) * k, e.w * k, e.d * k); });
+    monde.carte.forEach((e) => { x.fillStyle = e.col; if (e.type === "place" || e.rond) { x.beginPath(); x.arc((e.x + L) * k, (e.z + L) * k, e.w / 2 * k, 0, 7); x.fill(); } else x.fillRect((e.x - e.w / 2 + L) * k, (e.z - e.d / 2 + L) * k, e.w * k, e.d * k); });
     return c;
   }
 
