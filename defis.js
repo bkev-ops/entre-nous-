@@ -92,7 +92,7 @@
       if (d.type === "defi") c.append(el("p", d.texte || ""));
       if (d.type === "fantome") {
         c.append(el("p", d.collectif ? "Défi collectif : tout le groupe peut participer." : "Mission mystère pour " + (d.cible === moi ? "toi" : nom(d.cible)) + "."));
-        if (d.collectif || d.cible === moi || (tous[d.cible] && tous[d.cible].statut === "fait")) c.append(el("p", "🎁 " + mission(d)));
+        if (d.collectif || d.cible === moi) c.append(el("p", "🎁 " + mission(d)));
         else c.append(el("p", "🔒 Mission secrète. Elle sera révélée au participant.", "petit"));
       }
       if (d.type === "bingo") {
