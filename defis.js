@@ -1,7 +1,7 @@
 // Défis du groupe : défi communautaire, 👻 défi fantôme (mission mystère), 🎯 bingo collectif + classement
 (function () {
   const MISSIONS = window.DefiFantomeCore?.missionsGroupe || [];
-  const BINGO = ["Dire bonjour à tout le monde", "Envoyer une photo", "Faire rire quelqu'un", "Envoyer un vocal", "Aider quelqu'un", "Partager une chanson", "Faire un compliment", "Proposer un jeu", "Écrire 5 messages"];
+  const BINGO = window.DefiFantomeCore?.bingo || ["Proposer une énigme","Partager une idée créative","Résoudre une devinette","Inventer un personnage","Trouver un nom de territoire","Écrire une phrase d’histoire","Proposer un thème de quiz","Créer une devise","Trouver une suite logique"];
   const LIGNES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
   const BADGES = { fantome: "👻 Chasseur de fantômes", bingo: "🎯 Roi du bingo", serie: "🔥 Battant (5 défis)" };
   const points = (d, r) => {
@@ -37,9 +37,9 @@
     const saisie = (titre, defaut) => window.demander ? window.demander(titre, defaut || "") : Promise.resolve(prompt(titre, defaut || ""));
 
     async function nouveauDefi() {
-      const titre = ((await saisie("Titre du défi (ex : 7 jours sans sucre)")) || "").trim().slice(0, 60);
+      const titre = ((await saisie("Titre du défi (ex : Le mystère de la semaine)")) || "").trim().slice(0, 60);
       if (!titre) return;
-      const texte = ((await saisie("Explique le défi en une phrase")) || "").trim().slice(0, 200);
+      const texte = ((await saisie("Décris une énigme, une création ou un jeu de réflexion en une phrase")) || "").trim().slice(0, 200);
       await creer("defi", { titre, texte });
     }
     async function nouveauFantome() {
@@ -66,38 +66,48 @@
     }
 
     function carteDefi(d) {
-      const c = el("div", undefined, "carte"), r = (reps[d.id] || {})[moi], tous = reps[d.id] || {};
+      const c = el("div", undefined, "carte");
+      const tous = reps[d.id] || {}, r = tous[moi];
       const clos = d.etat === "clos", auteur = d.par === moi;
-      c.append(el("b", d.titre));
-      if (d.type === "defi") {
-        c.append(el("p", d.texte || ""));
-      } else if (d.type === "fantome") {
-        const pourMoi = d.collectif || d.cible === moi, devoile = pourMoi || (tous[d.cible] && tous[d.cible].statut === "fait") || d.collectif;
-        c.append(el("p", d.collectif ? "Défi collectif : tout le groupe peut y participer." : "Mission mystère pour " + (d.cible === moi ? "toi" : nom(d.cible)) + "."));
-        if (devoile) c.append(el("p", "🎁 " + mission(d)));
-        else c.append(el("p", "🔒 Mission secrète. Elle sera révélée quand elle sera réalisée.", "petit"));
+      const pourMoi = d.type !== "fantome" || d.collectif || d.cible === moi;
+      c.append(el("b", d.titre || "Défi Fantôme"));
+      if (d.type === "defi") c.append(el("p", d.texte || ""));
+      if (d.type === "fantome") {
+        c.append(el("p", d.collectif ? "Défi collectif : tout le groupe peut participer." : "Mission mystère pour " + (d.cible === moi ? "toi" : nom(d.cible)) + "."));
+        if (d.collectif || d.cible === moi || (tous[d.cible] && tous[d.cible].statut === "fait")) c.append(el("p", "🎁 " + mission(d)));
+        else c.append(el("p", "🔒 Mission secrète. Elle sera révélée au participant.", "petit"));
       }
       if (d.type === "bingo") {
         const cochees = new Set((r && r.cochees) || []);
         const grille = el("div"); grille.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0";
-        d.cases.forEach((t, i) => {
+        (d.cases || BINGO).forEach((t, i) => {
           const b = bouton(t, async () => {
-            if (clos) return;
+            if (clos || !pourMoi) return;
             cochees.has(i) ? cochees.delete(i) : cochees.add(i);
-            await repondre(d, { statut: "jeu", cochees: [...cochees] });
+            await repondre(d, { statut:"jeu", cochees:[...cochees] });
           }, cochees.has(i) ? "" : "clair");
-          b.type = "button"; b.style.cssText = "min-height:64px;font-size:12px;padding:6px"; if (cochees.has(i)) b.textContent = "✅ " + t;
+          b.type = "button"; b.style.cssText = "min-height:64px;font-size:12px;padding:6px";
+          if (cochees.has(i)) b.textContent = "✅ " + t;
           grille.append(b);
         });
-        c.append(grille, el("p", "Tes points : " + points(d, r) + " (5 par case, 10 par ligne, 20 bonus grille pleine)", "petit"));
+        c.append(grille, el("p", "Progression du groupe : " + Object.values(tous).reduce((n,x)=>n+(x.cochees||[]).length,0) + " case(s) cochée(s).", "petit"));
       } else {
-        const pourMoi = d.type === "defi" || d.collectif || d.cible === moi;
-        if (r) c.append(el("p", r.statut === "fait" ? "✅ Fait" + (r.texte ? " : " + r.texte : "") : r.statut === "accepte" ? "🟡 Tu as accepté. À toi de jouer !" : "❌ Refusé"));
-  
-      if (auteur && !clos) c.append(bouton("Terminer ce défi", async () => { if (await confirmer("Terminer ce défi pour tout le monde ?")) await F.updateDoc(F.doc(db, "groupes", g.id, "defis", d.id), { etat: "clos" }); }, "clair"));
+        if (r) c.append(el("p", r.statut === "fait" ? "✅ Participation validée" + (r.texte ? " : " + r.texte : "") : r.statut === "accepte" ? "🟡 Participation acceptée. À toi de jouer !" : r.statut === "refuse" ? "Participation refusée." : ""));
+        if (!clos && pourMoi && (!r || r.statut === "refuse")) {
+          if (d.type === "fantome" && !d.collectif && d.cible === moi) {
+            c.append(bouton("Accepter la mission", async () => { await repondre(d,{statut:"accepte"}); redessiner(); }));
+            c.append(bouton("Passer cette mission", async () => { await repondre(d,{statut:"refuse"}); redessiner(); }, "clair"));
+          } else c.append(bouton("Participer", () => preuve(d), "clair"));
+        } else if (!clos && pourMoi && r?.statut === "accepte") c.append(bouton("Valider ma participation", () => preuve(d)));
+      }
+      if (auteur && !clos) c.append(bouton("Terminer ce défi", async () => {
+        if (await confirmer("Terminer ce défi pour tout le monde ?"))
+          await F.updateDoc(F.doc(db, "groupes", g.id, "defis", d.id), { etat:"clos" });
+      }, "clair"));
       if (clos) c.append(el("p", "🏁 Terminé", "petit"));
       return c;
     }
+
     async function preuve(d) {
       const boite = el("div");
       boite.style.cssText = "position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px";
