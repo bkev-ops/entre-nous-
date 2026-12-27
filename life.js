@@ -7,6 +7,7 @@
   let leger = false, modeCam = "suivi", cy = 0, cp = 0.5, dist = 8, apercu = false, interfaceCachee = false;
   const etat = { x: 0, z: 0, y: 0, vy: 0, rot: 0, assis: false, courir: false, vitesse: 0 };
   const joy = { x: 0, y: 0 }, touches = {}, pnjs = [];
+  let ride = null;
   let interCourante = null, lastSave = 0, niveauTxt = "", niveauN = 1;
   let lieu, monInterieur = null, vis = "prive", editeur = null, retour = null, lieuMaison = null, debutTap = null;
   const $ = (s) => racine.querySelector(s);
@@ -58,7 +59,7 @@
     const en = EN(); if (!en?.auth.currentUser) return;
     try {
       const s = await en.F.getDoc(en.F.doc(en.db, "life", en.auth.currentUser.uid));
-      if (s.exists()) { try { avatar = window.LifeAvatar.nettoyer(JSON.parse(s.data().a || "{}")); } catch {} try { maisonCfg = { ...maisonCfg, ...JSON.parse(s.data().h || "{}") }; } catch {} try { const dd = JSON.parse(s.data().d || "{}"); suivi = { v: Array.isArray(dd.v) ? dd.v.slice(0, 8) : [], g: Array.isArray(dd.g) ? dd.g.slice(0, 24) : [], j: typeof dd.j === "string" ? dd.j.slice(0, 10) : "", c: Math.min(60, parseInt(dd.c) || 0) }; } catch {} }
+      if (s.exists()) { try { avatar = window.LifeAvatar.nettoyer(JSON.parse(s.data().a || "{}")); } catch {} try { maisonCfg = { ...maisonCfg, ...JSON.parse(s.data().h || "{}") }; } catch {} try { const dd = JSON.parse(s.data().d || "{}"); suivi = { v: Array.isArray(dd.v) ? dd.v.slice(0, 12) : [], g: Array.isArray(dd.g) ? dd.g.slice(0, 32) : [], j: typeof dd.j === "string" ? dd.j.slice(0, 10) : "", c: Math.min(60, parseInt(dd.c) || 0) }; } catch {} }
       else premiere = true;
     } catch { premiere = !charge; }
     try { const p = await en.F.getDoc(en.F.doc(en.db, "lifepub", en.auth.currentUser.uid)); if (p.exists()) { try { monInterieur = window.LifeMaison.nettoyer(JSON.parse(p.data().i || "null")); } catch {} if (p.data().vis === "amis") vis = "amis"; } } catch {}
@@ -67,7 +68,7 @@
   }
   async function sauver() {
     const en = EN(); if (!en?.auth.currentUser) return;
-    try { await en.F.setDoc(en.F.doc(en.db, "life", en.auth.currentUser.uid), { a: JSON.stringify(avatar).slice(0, 380), h: JSON.stringify(maisonCfg).slice(0, 90), d: JSON.stringify(suivi).slice(0, 290), maj: Date.now() }); lastSave = Date.now(); } catch { toast("Sauvegarde impossible pour l'instant"); }
+    try { await en.F.setDoc(en.F.doc(en.db, "life", en.auth.currentUser.uid), { a: JSON.stringify(avatar).slice(0, 380), h: JSON.stringify(maisonCfg).slice(0, 90), d: JSON.stringify(suivi).slice(0, 430), maj: Date.now() }); lastSave = Date.now(); } catch { toast("Sauvegarde impossible pour l'instant"); }
     sauverPub();
   }
   async function sauverPub() {
@@ -91,8 +92,8 @@
   let vp = "off"; try { vp = localStorage.getItem("lifeVp") || "off"; } catch {}
   let qEcoute, unsubR = null, lastPub = 0, dp = { x: 0, z: 0, r: 0 }, emoteCourante = "", emoteT = 0, reseauErr = false, majBulle = 0;
   const autres = {}, amisIds = new Set(), mutes = new Set(), EMOTES = ["👋", "😂", "❤️", "👍", "🎉", "😮"];
-  const avStr = () => ["p", "ch", "cc", "h", "b", "a", "t"].map((k) => avatar[k] || 0).join(",");
-  const avDe = (s) => { const t = String(s || "").split(",").map((x) => parseInt(x) || 0); return { p: t[0], ch: t[1], cc: t[2], h: t[3], b: t[4], a: t[5], t: t[6] }; };
+  const avStr = () => ["p", "ch", "cc", "h", "b", "a", "t", "s"].map((k) => avatar[k] || 0).join(",");
+  const avDe = (s) => { const t = String(s || "").split(",").map((x) => parseInt(x)); for (let i = 0; i < 7; i++) t[i] = t[i] || 0; return { p: t[0], ch: t[1], cc: t[2], h: t[3], b: t[4], a: t[5], t: t[6], s: t[7] === undefined || isNaN(t[7]) ? 1 : t[7] }; };
   async function chargerAmis() {
     const en = EN(); if (!en?.auth.currentUser) return; const moi = en.auth.currentUser.uid;
     try { const rs = await en.F.getDocs(en.F.query(en.F.collection(en.db, "relations"), en.F.where("membres", "array-contains", moi))); amisIds.clear(); rs.docs.forEach((d) => { if (d.data().etat === "ami") amisIds.add(d.data().membres.find((x) => x !== moi)); }); } catch {}
@@ -142,6 +143,20 @@
   }
   function joueursProches() { return Object.values(autres).filter((a) => a.m && a.m.visible).map((a) => ({ id: "joueur", uid: a.uid, x: a.x, z: a.z, r: 3, label: "👋 " + a.nom, nom: a.nom })); }
   function emote(e) { emoteCourante = e; emoteT = Date.now(); if (joueur.userData.sp) { joueur.remove(joueur.userData.sp); joueur.userData.sp = null; } }
+  async function prendrePhoto() {
+    try {
+      renderer.render(lieu.scene, camera); const src = renderer.domElement, c = document.createElement("canvas"); c.width = src.width; c.height = src.height; const x = c.getContext("2d"); x.drawImage(src, 0, 0);
+      const h = Math.round(c.height * 0.06); x.fillStyle = "rgba(20,10,40,.6)"; x.fillRect(0, c.height - h, c.width, h); x.fillStyle = "#fff"; x.font = "bold " + Math.round(h * 0.5) + "px sans-serif"; x.textBaseline = "middle";
+      x.fillText("Entre Nous Life · " + (lieu.nom || (lieu.dedans ? "Chez moi" : "Nova")) + " · " + new Date().toLocaleDateString("fr-FR") + (avatar.n ? " · " + avatar.n : ""), h * 0.5, c.height - h / 2);
+      const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.88)); if (!blob) throw new Error("photo");
+      const url = URL.createObjectURL(blob), img = document.createElement("img"); img.src = url; img.style.cssText = "width:100%;border-radius:12px;margin:6px 0";
+      const fich = new File([blob], "entre-nous-life-" + Date.now() + ".jpg", { type: "image/jpeg" }), nodes = [img, el("p", "Ta photo reste sur ton téléphone. Tu choisis si tu la partages.")];
+      const bt = (t, f, col) => { const b = el("button", t, "go"); if (col) b.style.background = col; b.onclick = f; return b; };
+      if (navigator.canShare && navigator.canShare({ files: [fich] })) nodes.push(bt("📤 Partager", () => navigator.share({ files: [fich], title: "Entre Nous Life" }).catch(() => {}), "#3f8f7a"));
+      const a = document.createElement("a"); a.href = url; a.download = fich.name; nodes.push(bt("💾 Enregistrer", () => a.click(), "#8e5bd6"));
+      panneau("📷 Souvenir", nodes);
+    } catch { toast("Impossible de prendre la photo."); }
+  }
   function panneauEmotes() { const w = el("div", undefined, "chips"); EMOTES.forEach((e) => { const b = el("button", e, "chip"); b.style.fontSize = "26px"; b.onclick = () => { emote(e); fermerPanneau(); }; w.append(b); }); panneau("😀 Dire quelque chose", [el("p", vp === "off" ? "Les autres ne te voient pas (tu es invisible), mais tu vois ta bulle." : "Les joueurs proches voient ta bulle quelques secondes."), w]); }
   let mesPassions = null;
   async function chargerPassions(u, zone) {
@@ -176,7 +191,7 @@
     });
   }
   const aujourdhui = () => new Date().toLocaleDateString("fr-CA");
-  const CADEAUX = ["nova", "centre", "nature", "oua", "nia", "bam"], POS_CADEAU = { nova: [-3, -10], centre: [8, 8.5], nature: [-33, 4], oua: [-20, 12], nia: [-20, 12], bam: [-12, 14] };
+  const CADEAUX = ["nova", "centre", "nature", "oua", "nia", "bam", "loi", "cul", "fut"], POS_CADEAU = { nova: [-3, -10], centre: [8, 8.5], nature: [-33, 4], oua: [-20, 12], nia: [-20, 12], bam: [-12, 14], loi: [18, 8], cul: [-18, 12], fut: [14, 14] };
   const villeCadeau = () => { let h = 0; for (const c of aujourdhui()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return CADEAUX[h % CADEAUX.length]; };
   function placerCadeau(w) {
     if (!w || w.cadeau || villeCadeau() !== w.id || suivi.j === aujourdhui()) return; const p = POS_CADEAU[w.id]; if (!p) return;
@@ -300,7 +315,12 @@
     let ix = joy.x + (touches.d || touches.ArrowRight ? 1 : 0) - (touches.a || touches.q || touches.ArrowLeft ? 1 : 0), iz = joy.y + (touches.s || touches.ArrowDown ? 1 : 0) - (touches.w || touches.z || touches.ArrowUp ? 1 : 0);
     const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
     let v = 0;
-    if (len > 0.12 && !apercu && !editeur) {
+    if (ride) {
+      const p = new THREE.Vector3(); ride.m.getWorldPosition(p); etat.x = p.x; etat.z = p.z; etat.y = ride.type === "roue" ? Math.max(0, p.y - 1.0) : Math.max(0, p.y - 0.5); etat.vy = 0;
+      if (ride.type === "car") etat.rot = ride.m.parent.rotation.y + ride.m.rotation.y + Math.PI / 2;
+      if (len > 0.3 || Date.now() > ride.fin) descendre();
+    }
+    if (len > 0.12 && !apercu && !editeur && !ride) {
       if (etat.assis) lever();
       const mx = Math.cos(cy) * ix + Math.sin(cy) * iz, mz = -Math.sin(cy) * ix + Math.cos(cy) * iz, vit = (etat.courir || touches.Shift ? 7 : 3.6) * Math.min(1, len);
       etat.x += mx * vit * dt; etat.z += mz * vit * dt; v = vit; pousser();
@@ -308,7 +328,7 @@
       if (modeCam === "suivi" && iz < -0.3) cy += diffAng(cy, etat.rot + Math.PI) * Math.min(1, dt * 1.6 * -iz);
     }
     if ((touches[" "] || etat.saut) && etat.y <= 0.001 && !etat.assis) { etat.vy = 6.2; }
-    etat.saut = false; etat.vy -= 18 * dt; etat.y = Math.max(0, etat.y + etat.vy * dt); if (etat.y === 0) etat.vy = 0;
+    etat.saut = false; if (!ride) { etat.vy -= 18 * dt; etat.y = Math.max(0, etat.y + etat.vy * dt); if (etat.y === 0) etat.vy = 0; }
     etat.vitesse = v;
     joueur.position.set(etat.x, etat.y, etat.z); joueur.rotation.y = etat.rot; window.LifeAvatar.animer(joueur, dt, etat.y > 0.05 ? 0 : v);
     // habitants
@@ -318,6 +338,7 @@
       if (d < 0.5) { p.i = (p.i + 1) % p.c.length; } else { p.g.position.x += dx / d * p.v * dt; p.g.position.z += dz / d * p.v * dt; p.g.rotation.y += diffAng(p.g.rotation.y, Math.atan2(dx, dz)) * Math.min(1, dt * 6); }
       window.LifeAvatar.animer(p.g, dt, p.v);
     });
+    (lieu.anims || []).forEach((f) => f(dt));
     (lieu.fantomes || []).forEach((f) => { if (f.g.visible) f.g.position.y = 1.1 + Math.sin(Date.now() / 500 + f.g.position.x) * 0.2; });
     if (lieu.cadeau) { lieu.cadeau.g.position.y = 0.7 + Math.abs(Math.sin(Date.now() / 400)) * 0.3; lieu.cadeau.g.rotation.y += dt; }
     // caméra
@@ -362,7 +383,7 @@
     nom.onchange = maj;
     const nodes = [];
     if (intro) nodes.push(el("p", "Bienvenue dans Nova ! Crée ton personnage, tu pourras le changer quand tu veux."));
-    nodes.push(rang("Nom affiché"), nom, rang("Peau"), couleurs(A.PEAUX, avatar.p, (i) => { avatar.p = i; maj(); }), rang("Coiffure"), chips(A.COIFFURES, avatar.ch, (i) => { avatar.ch = i; maj(); }), rang("Couleur des cheveux"), couleurs(A.COUL_CHEV, avatar.cc, (i) => { avatar.cc = i; maj(); }), rang("Tenue"), chips(A.TENUES, avatar.t, (i) => { avatar.t = i; maj(); }), rang("Couleur du haut"), couleurs(A.HAUTS, avatar.h, (i) => { avatar.h = i; maj(); }), rang("Bas"), couleurs(A.BAS, avatar.b, (i) => { avatar.b = i; maj(); }), rang("Accessoire"), chips(A.ACCESSOIRES, avatar.a, (i) => { avatar.a = i; maj(); }));
+    nodes.push(rang("Nom affiché"), nom, rang("Peau"), couleurs(A.PEAUX, avatar.p, (i) => { avatar.p = i; maj(); }), rang("Coiffure"), chips(A.COIFFURES, avatar.ch, (i) => { avatar.ch = i; maj(); }), rang("Couleur des cheveux"), couleurs(A.COUL_CHEV, avatar.cc, (i) => { avatar.cc = i; maj(); }), rang("Tenue"), chips(A.TENUES, avatar.t, (i) => { avatar.t = i; maj(); }), rang("Silhouette"), chips(A.SILHOUETTES, avatar.s, (i) => { avatar.s = i; maj(); }), rang("Couleur du haut"), couleurs(A.HAUTS, avatar.h, (i) => { avatar.h = i; maj(); }), rang("Bas"), couleurs(A.BAS, avatar.b, (i) => { avatar.b = i; maj(); }), rang("Accessoire"), chips(A.ACCESSOIRES, avatar.a, (i) => { avatar.a = i; maj(); }));
     const p = panneau("🧍 Mon personnage", nodes); p.style.maxHeight = "46vh"; const ok = el("button", "✅ Enregistrer", "go"); ok.onclick = () => { avatar.n = nom.value.slice(0, 16); maj(); sauver(); fermerPanneau(); toast("Personnage enregistré ✨"); }; p.insertBefore(ok, p.lastChild);
   }
   function editerMaison() {
@@ -374,6 +395,15 @@
       rang("Façade · modèle"), chips(W.MODELES, maisonCfg.m, (i) => { maisonCfg.m = i; appliquerMaison(); sauver(); }), rang("Façade · couleur des murs"), couleurs(W.COULEURS, maisonCfg.c, (i) => { maisonCfg.c = i; appliquerMaison(); sauver(); })];
     const tp = el("button", "📍 Me ramener devant ma maison", "go"); tp.style.background = "rgba(255,255,255,.18)"; tp.onclick = () => { if (lieu === monde) { placerDevantMaison(); fermerPanneau(); } }; nodes.push(tp);
     panneau("🏠 Ma maison", nodes);
+  }
+  function monter(type) {
+    const m = lieu.manege && lieu.manege[type]; if (!m || ride) return; fermerPanneau();
+    ride = { type, m, fin: Date.now() + (type === "roue" ? 32000 : 22000) }; etat.assis = type === "car"; joueur.userData.assis = etat.assis;
+    toast(type === "roue" ? "🎡 La roue te monte… bouge le joystick pour descendre." : "🎠 Accroche-toi ! Bouge le joystick pour descendre.");
+  }
+  function descendre() {
+    if (!ride) return; const t = ride.type; ride = null; etat.assis = false; joueur.userData.assis = false; etat.y = 0; etat.vy = 0;
+    const i = lieu.interactifs.find((x) => x.manege === t); if (i) { etat.x = i.x; etat.z = i.z + 1.5; }
   }
   function lever() { etat.assis = false; joueur.userData.assis = false; }
   function interagir() {
@@ -393,14 +423,17 @@
     if (i.id === "fantome") {
       if (!suivi.g.includes(i.fid)) suivi.g.push(i.fid); const f = (lieu.fantomes || []).find((x) => x.id === i.fid); if (f) f.g.visible = false;
       lieu.interactifs = lieu.interactifs.filter((x) => x.fid !== i.fid); interCourante = null; $("#lifeInter").style.display = "none"; sauver();
-      return toast("👻 Fantôme trouvé ! " + suivi.g.length + "/18" + (suivi.g.length === 18 ? " — tu as tout découvert, bravo 🏆" : ""));
+      return toast("👻 Fantôme trouvé ! " + suivi.g.length + "/27" + (suivi.g.length === 27 ? " — tu as tout découvert, bravo 🏆" : ""));
     }
+    if (i.id === "outil" && i.manege) return panneau(i.label, [el("p", i.desc), (() => { const b = el("button", i.manege === "roue" ? "🎡 Monter !" : "🎠 Monter !", "go"); b.onclick = () => monter(i.manege); return b; })()]);
     if (i.id === "outil") return panneau(i.label, [el("p", i.desc), (() => { if (!i.outil) { const b = el("button", "Pas besoin d'ouvrir : profite du lieu !", "go"); b.style.background = "rgba(255,255,255,.12)"; b.disabled = true; return b; } const b = el("button", "Ouvrir", "go"); b.onclick = () => ouvrirFonction(i.outil); return b; })()]);
     if (i.id === "objet") {
       const o = i.o, a = window.LifeMaison.INFO[o.id].act;
       if (a === "assis") { etat.x = i.x; etat.z = i.z; etat.rot = i.ang; etat.assis = true; joueur.userData.assis = true; return toast("Tu es assis. Bouge pour te relever."); }
       if (a === "dormir") return toast("😴 Petite sieste… tu te sens reposé !");
       if (a === "frigo") return toast(["🥭 Tu prends une mangue bien fraîche.", "🥤 Un jus de bissap bien frais !", "🍉 Une tranche de pastèque."][Math.floor(Math.random() * 3)]);
+      if (a === "ventilo") return toast(lieu.basculer(o) ? "🌀 Ça rafraîchit !" : "Ventilateur éteint");
+      if (a === "radio") return toast(lieu.basculer(o) ? "📻 Musique et infos du pays…" : "Radio éteinte");
       return toast(lieu.basculer(o) ? "💡 Allumé" : "🌙 Éteint");
     }
     const sortir = (f) => () => { quitter(); setTimeout(f, 80); };
@@ -408,7 +441,7 @@
     if (i.id === "cafe") return panneau("☕ Café Entre Nous", [el("p", "Le lieu des rencontres, des discussions et des petits jeux. Les rencontres en direct arriveront dans une prochaine étape."), bt("👥 Aller voir mes amis (Communauté)", sortir(() => window.ouvrirCercle?.()))]);
     if (i.id === "epicerie") return panneau("🛒 Petite épicerie", [el("p", "Bientôt : des objets à récupérer chaque jour, gratuitement.")]);
     if (i.id === "deco") return panneau("🛍️ Boutique de décoration", [el("p", "Bientôt : des objets à débloquer par ton activité (jamais par obligation d'achat)."), bt("🪐 Décorer ma planète", sortir(() => window.ouvrirOutil?.("planete2")))]);
-    if (i.id === "info") return panneau("ℹ️ Point d'information", [el("p", "Bienvenue aux Jardins de Nova. Joystick = marcher, 🏃 = courir, 🎥 = changer de caméra, glisse le doigt sur l'écran pour tourner la vue."), el("p", niveauTxt || "Passeport Entre Nous"), el("p", "Quartiers explorés : " + suivi.v.length + "/6 · Fantômes trouvés : " + suivi.g.length + "/18"), bt("🛂 Mon passeport", sortir(() => window.ouvrirOutil?.("passeport"))), bt("🧬 Mon ADN (mes passions)", sortir(() => window.afficher?.("univers")), "#3f8f7a"), bt("🪐 Ma planète", sortir(() => window.ouvrirOutil?.("planete2")), "#8e5bd6")]);
+    if (i.id === "info") return panneau("ℹ️ Point d'information", [el("p", "Bienvenue aux Jardins de Nova. Joystick = marcher, 🏃 = courir, 🎥 = changer de caméra, glisse le doigt sur l'écran pour tourner la vue."), el("p", niveauTxt || "Passeport Entre Nous"), el("p", "Quartiers explorés : " + suivi.v.length + "/" + window.LifeQuartiers.QUARTIERS.length + " · Fantômes trouvés : " + suivi.g.length + "/" + window.LifeQuartiers.QUARTIERS.length * 3), bt("🛂 Mon passeport", sortir(() => window.ouvrirOutil?.("passeport"))), bt("🧬 Mon ADN (mes passions)", sortir(() => window.afficher?.("univers")), "#3f8f7a"), bt("🪐 Ma planète", sortir(() => window.ouvrirOutil?.("planete2")), "#8e5bd6")]);
   }
 
   // ===== commandes =====
@@ -439,6 +472,7 @@
     $("#lifeSac").onclick = () => toast("🎒 Le sac arrive avec les objets à débloquer.");
     $("#lifeAmis").onclick = panneauAmis;
     $("#lifeEmote").onclick = panneauEmotes;
+    $("#lifePhoto").onclick = prendrePhoto;
     $("#lifeQualite").onclick = () => { leger = !leger; try { localStorage.setItem("lifeLeger", leger ? "1" : "0"); } catch {} appliquerQualite(); toast(leger ? "⚙️ Mode léger activé" : "⚙️ Mode complet activé"); };
     document.addEventListener("keydown", cle); document.addEventListener("keyup", cle);
   }
@@ -455,7 +489,7 @@
     <div class="lhud cachable" id="lifeProfil"><b id="lifeNom">Moi</b><br><span id="lifeNiv">Niveau …</span></div>
     <div class="lhud" id="lifeDroite"><canvas id="lifeCarte" width="200" height="200" class="cachable"></canvas><div style="display:flex;gap:6px"><button class="lb" id="lifeCache" aria-label="Masquer l'interface">👁️</button><button class="lb cachable" id="lifeCam" aria-label="Changer de caméra">🎥</button><button class="lb cachable" id="lifeQuitter" aria-label="Quitter">✕</button></div></div>
     <div class="lhud cachable" id="lifeJoy"><i></i></div>
-    <div class="lhud cachable" id="lifeActions"><button class="lb" id="lifeInter"></button><button class="lb" id="lifeEmote" aria-label="Émotions">😀</button><button class="lb" id="lifeSaut" aria-label="Sauter">⬆️</button><button class="lb" id="lifeCourir" aria-label="Courir">🏃</button></div>
+    <div class="lhud cachable" id="lifeActions"><button class="lb" id="lifeInter"></button><button class="lb" id="lifePhoto" aria-label="Photo">📷</button><button class="lb" id="lifeEmote" aria-label="Émotions">😀</button><button class="lb" id="lifeSaut" aria-label="Sauter">⬆️</button><button class="lb" id="lifeCourir" aria-label="Courir">🏃</button></div>
     <div class="lhud cachable" id="lifeBas"><button class="lb" id="lifeSac" aria-label="Sac">🎒</button><button class="lb" id="lifePers" aria-label="Personnage">🧍</button><button class="lb" id="lifeMaison" aria-label="Maison">🏠</button><button class="lb" id="lifeCarteBtn" aria-label="Carte">🗺️</button><button class="lb" id="lifeAmis" aria-label="Amis">👥</button><button class="lb" id="lifeQualite" aria-label="Qualité graphique">⚙️</button></div>
     <div id="lifeFondu" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .35s;z-index:7"></div><div class="lhud" id="lifePanneau"></div><div class="lhud" id="lifeToast"></div>`;
     document.body.append(racine); canvas = racine.querySelector("canvas.lc");
@@ -485,11 +519,11 @@
   }
   function quitter() {
     if (actif && lieu && lieu.dedans) { if (editeur) terminerEdition(); sortirLieu(); }
-    if (vp !== "off" && window.LifeReseau) arreterReseau();
+    ride = null; if (vp !== "off" && window.LifeReseau) arreterReseau();
     actif = false; cancelAnimationFrame(raf); if (racine) { racine.style.display = "none"; $("#lifePanneau") && fermerPanneau(); } document.body.style.overflow = "";
     if (charge) sauver();
   }
-  window.Life = { ouvrir, quitter, _cam: (d, p, y) => { dist = d; cp = p; if (y !== undefined) cy = y; }, _voyager: voyager, _ville: () => villeCadeau(), _etat: () => ({ etat, suivi, avatar, maisonCfg, interCourante, monde, joueur, lieu, editeur }) };
+  window.Life = { _maison: () => entrerMaison(false), ouvrir, quitter, _cam: (d, p, y) => { dist = d; cp = p; if (y !== undefined) cy = y; }, _voyager: voyager, _ville: () => villeCadeau(), _etat: () => ({ etat, suivi, avatar, maisonCfg, interCourante, monde, joueur, lieu, editeur }) };
 
   // ===== entrée dans l'application =====
   const enregistrer = () => {
