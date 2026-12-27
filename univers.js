@@ -55,11 +55,9 @@
   ];
 
   // ===== Fanty =====
-  const ENIGMES = [["Je tombe sans jamais me blesser, que suis-je ?", ["pluie", "la pluie"]], ["Plus on m'enlève, plus je grandis. Que suis-je ?", ["trou", "un trou"]], ["J'ai des villes mais pas de maisons, des rivières mais pas d'eau. Que suis-je ?", ["carte", "une carte"]], ["Je parle sans bouche et j'entends sans oreilles. Que suis-je ?", ["echo", "écho", "l'écho", "un echo", "un écho"]], ["Plus je sèche, plus je suis mouillée. Que suis-je ?", ["serviette", "une serviette"]], ["Je suis à toi, mais les autres s'en servent plus que toi. Que suis-je ?", ["prenom", "prénom", "ton prénom", "ton prenom", "mon prenom", "nom", "ton nom"]], ["Quel mois a 28 jours ?", ["tous", "tous les mois", "chacun"]], ["Qu'est-ce qui monte mais ne redescend jamais ?", ["age", "âge", "l'âge", "l'age"]]];
-  const CREATIONS = ["Écris un poème de 4 vers sur ta ville ✍️", "Décris en 3 phrases ton plat préféré pour le faire saliver 🍲", "Invente un petit slogan pour Entre Nous 💞", "Raconte en 3 phrases une mini-histoire qui commence par « Il était une fois un téléphone qui chantait… » 📖", "Décris ton objet fétiche et pourquoi tu y tiens 🧸", "Invente le nom et la devise d'un pays imaginaire 🗺️", "Écris une lettre de remerciement à quelqu'un (tu n'es pas obligé de l'envoyer) 💌", "Décris ton endroit préféré avec les 5 sens 🌅"];
-  const MISSIONS = [...ENIGMES.map((e, i) => ({ id: "e" + i, t: "enigme", q: e[0], r: e[1] })), ...CREATIONS.map((q, i) => ({ id: "c" + i, t: "creation", q })), { id: "j1", t: "memoire", q: "Mémorise la suite d'émojis et reproduis-la." }, { id: "j2", t: "memoire", q: "Mémorise la suite d'émojis et reproduis-la (plus longue)." }];
-  const sans = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-  const missionDuJour = () => { const n = Math.floor(Date.now() / 86400000 - new Date().getTimezoneOffset() / 1440); return MISSIONS[(n * 5) % MISSIONS.length]; };
+  const MISSIONS = window.DefiFantomeCore?.missionsPersonnelles || [];
+  const sans = window.DefiFantomeCore?.normaliser || ((t) => String(t || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().trim());
+  const missionDuJour = () => window.DefiFantomeCore?.missionDuJour() || MISSIONS[0];
 
   window.UniversInfo = { niveau: async () => { await pretPerso(); const c = await compteurs(); return { ...niveauDe(c.xp), xp: c.xp }; } };
   const enregistrer = () => {
