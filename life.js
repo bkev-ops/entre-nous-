@@ -333,7 +333,7 @@
     if ((touches[" "] || etat.saut) && etat.y <= 0.001 && !etat.assis) { etat.vy = 6.2; }
     etat.saut = false; if (!ride) { etat.vy -= 18 * dt; etat.y = Math.max(0, etat.y + etat.vy * dt); if (etat.y === 0) etat.vy = 0; }
     etat.vitesse = v;
-    joueur.position.set(etat.x, etat.y, etat.z); joueur.rotation.y = etat.rot; window.LifeAvatar.animer(joueur, dt, etat.y > 0.05 ? 0 : v);
+    joueur.userData.danse = emoteCourante === "🎉" && Date.now() - emoteT < 4000 && v < 0.2; joueur.position.set(etat.x, etat.y, etat.z); joueur.rotation.y = etat.rot; window.LifeAvatar.animer(joueur, dt, etat.y > 0.05 ? 0 : v);
     // habitants
     if (!lieu.dedans && lieu.pnjs) lieu.pnjs.forEach((p) => {
       if (leger && !p.leger) { p.g.visible = false; return; } p.g.visible = true;
@@ -386,7 +386,7 @@
     nom.onchange = maj;
     const nodes = [];
     if (intro) nodes.push(el("p", "Bienvenue dans Nova ! Crée ton personnage, tu pourras le changer quand tu veux."));
-    nodes.push(rang("Nom affiché"), nom, rang("Genre"), chips(A.GENRES, avatar.g || 0, (i) => { avatar.g = i; maj(); }), rang("Peau"), couleurs(A.PEAUX, avatar.p, (i) => { avatar.p = i; maj(); }), rang("Coiffure"), chips(A.COIFFURES, avatar.ch, (i) => { avatar.ch = i; maj(); }), rang("Couleur des cheveux"), couleurs(A.COUL_CHEV, avatar.cc, (i) => { avatar.cc = i; maj(); }), rang("Tenue"), chips(A.TENUES, avatar.t, (i) => { avatar.t = i; maj(); }), rang("Silhouette"), chips(A.SILHOUETTES, avatar.s, (i) => { avatar.s = i; maj(); }), rang("Couleur du haut"), couleurs(A.HAUTS, avatar.h, (i) => { avatar.h = i; maj(); }), rang("Bas"), couleurs(A.BAS, avatar.b, (i) => { avatar.b = i; maj(); }), rang("Accessoire"), chips(A.ACCESSOIRES, avatar.a, (i) => { avatar.a = i; maj(); }));
+    nodes.push(rang("Nom affiché"), nom, rang("Genre"), chips(A.GENRES, avatar.g || 0, (i) => { avatar.g = i; maj(); }), rang("Peau"), couleurs(A.PEAUX, avatar.p, (i) => { avatar.p = i; maj(); }), rang("Coiffure"), chips(A.COIFFURES, avatar.ch, (i) => { avatar.ch = i; maj(); }), rang("Couleur des cheveux"), couleurs(A.COUL_CHEV, avatar.cc, (i) => { avatar.cc = i; maj(); }), rang("Tenue"), chips(A.TENUES, avatar.t, (i) => { avatar.t = i; maj(); }), rang("Silhouette"), chips(A.SILHOUETTES, avatar.s, (i) => { avatar.s = i; maj(); }), rang("Couleur du haut"), couleurs(A.HAUTS, avatar.h, (i) => { avatar.h = i; maj(); }), rang("Bas"), couleurs(A.BAS, avatar.b, (i) => { avatar.b = i; maj(); }), rang("Accessoire"), chips(A.ACCESSOIRES, avatar.a, (i) => { avatar.a = i; maj(); }), (() => { const c = el("div", "Corps 3D et animations : Quaternius (licence CC0)"); c.style.cssText = "font-size:11px;opacity:.6;margin-top:10px"; return c; })());
     const p = panneau("🧍 Mon personnage", nodes); p.style.maxHeight = "46vh"; const ok = el("button", "✅ Enregistrer", "go"); ok.onclick = () => { avatar.n = nom.value.slice(0, 16); maj(); sauver(); fermerPanneau(); toast("Personnage enregistré ✨"); }; p.insertBefore(ok, p.lastChild);
   }
   function editerMaison() {

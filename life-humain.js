@@ -27,6 +27,11 @@
     promesse.catch(() => { promesse = null; });
     return promesse;
   }
+  // coiffures en vrai modèle 3D : indice de coiffure -> fichier (selon le genre)
+  const COIF = { 1: ["buzzedfemale", "buzzed"], 3: ["buns", "buns"], 4: ["long", "long"], 9: ["simpleparted", "simpleparted"] };
+  const cache = {};
+  const coiffure = (nom) => cache[nom] || (cache[nom] = new Promise((ok, ko) => new THREE.GLTFLoader().load(D + "h_cheveux_" + nom + ".glb", (g) => ok(g.scene), undefined, ko)));
+  const fichierCoif = (o) => COIF[o.ch] ? COIF[o.ch][o.g ? 1 : 0] : null;
   // image de peau neutre + masques de vêtements d'un genre (0 femme, 1 homme)
   async function ressources(gi) {
     if (S.peau[gi]) return;
@@ -80,7 +85,8 @@
   }
 
   // ---------- construction ----------
-  function construire(o) {
+  function construire(o, modeleCoif, modeleBarbe, modeleBase) {
+    const vraiCheveux = !!modeleCoif;
     const A = window.LifeAvatar, gi = o.g ? 1 : 0, groupe = new THREE.Group();
     const corps = THREE.SkeletonUtils.clone(S.corps[gi]);
     const tex = peindre(gi, o), cheveux = new THREE.Color(A.COUL_CHEV[o.cc]);
@@ -94,9 +100,14 @@
     const f = [0.94, 1, 1.07][o.s]; groupe.scale.set(f, 1, f);
     // tête : cheveux et accessoires dessinés avec les anciennes formes, posés sur l'os de la tête
     const tete = corps.getObjectByName("Head"), T = S.tete[gi], k = T.h / 0.43;
-    const parure = new THREE.Group(); const contenu = new THREE.Group(); A.parure(o, contenu); contenu.position.set(0, -1.725, 0); parure.add(contenu);
+    const parure = new THREE.Group(); const contenu = new THREE.Group(); A.parure(vraiCheveux ? { ...o, ch: 0 } : o, contenu); contenu.position.set(0, -1.725, 0); parure.add(contenu);
     parure.scale.setScalar(k); parure.position.set(T.cx, T.cy, T.cz);
     groupe.updateMatrixWorld(true); tete.attach(parure);
+    const teinte = (m, c) => { const x = m.clone(); x.traverse((n) => { if (n.isMesh) { const mat0 = n.material, tx = mat0.map; if (tx) { tx.encoding = THREE.LinearEncoding; tx.needsUpdate = true; } n.material = new THREE.MeshLambertMaterial({ map: tx, color: c, side: THREE.DoubleSide }); n.castShadow = false; } }); return x; };
+    groupe.updateMatrixWorld(true);
+    if (modeleCoif) { const hc = new THREE.Color(A.COUL_CHEV[o.cc]).multiplyScalar(1.7); const m = teinte(modeleCoif, hc); groupe.add(m); groupe.updateMatrixWorld(true); tete.attach(m); }
+    if (modeleBase) { const hc = new THREE.Color(A.COUL_CHEV[o.cc]).multiplyScalar(1.7); const m = teinte(modeleBase, hc); groupe.add(m); groupe.updateMatrixWorld(true); tete.attach(m); }
+    if (modeleBarbe) { const hc = new THREE.Color(A.COUL_CHEV[o.cc]).multiplyScalar(1.7); const m = teinte(modeleBarbe, hc); groupe.add(m); groupe.updateMatrixWorld(true); tete.attach(m); }
     // robe (boubou) ou pagne long (wax) : cône rigide attaché au bassin
     const bassin = corps.getObjectByName("pelvis");
     let jupe = null;
@@ -128,9 +139,10 @@
   function habiller(g, o) {
     if (window.LifeModeles && window.LifeModeles.leger) return;
     if (actifs >= 6) return; actifs++; g.userData.humainEnCours = true;
-    charger().then(() => ressources(o.g ? 1 : 0)).then(() => {
+    const fc = fichierCoif(o), fb = o.a === 6 && o.g ? "beard" : null;
+    charger().then(() => ressources(o.g ? 1 : 0)).then(() => Promise.all([fc ? coiffure(fc).catch(() => null) : null, fb ? coiffure(fb).catch(() => null) : null, o.ch === 4 ? coiffure(o.g ? "buzzed" : "buzzedfemale").catch(() => null) : null])).then(([mc, mb, mbase]) => {
       if (!g.parent && !g.userData.garder) { /* personnage déjà retiré */ }
-      const h = construire(o), vieux = g.children.filter((c) => !c.isSprite && c !== h);
+      const h = construire(o, mc, mb, mbase), vieux = g.children.filter((c) => !c.isSprite && c !== h);
       vieux.forEach((c) => { c.visible = false; c.userData.simple = true; });
       g.add(h); g.userData.humain = h; g.userData.h = h.userData.h;
     }).catch((e) => { window.__humErr = e; try { console.warn("LifeHumain", e); } catch (_) {} }).finally(() => { actifs = Math.max(0, actifs - 1); });

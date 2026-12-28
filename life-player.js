@@ -4,8 +4,8 @@
   const COUL_CHEV = ["#1a1210", "#4a2c17", "#8a5a2b", "#c9a227", "#b0302a", "#6b3fa0"];
   const HAUTS = ["#e8553d", "#f2a93b", "#3fa66b", "#3b82c4", "#8e5bd6", "#f5f0e6", "#222222"];
   const BAS = ["#2b3a67", "#222222", "#7a5a3a", "#d9c9a3", "#a33b3b"];
-  const COIFFURES = ["Aucun", "Courts", "Afro", "Chignon", "Longs", "Casquette", "Tresses", "Nattes collées", "Foulard"];
-  const ACCESSOIRES = ["Aucun", "Lunettes", "Bandeau", "Chapeau", "Chèche", "Bonnet"];
+  const COIFFURES = ["Aucun", "Courts", "Afro", "Chignon", "Longs", "Casquette", "Tresses", "Nattes collées", "Foulard", "Raie sur le côté"];
+  const ACCESSOIRES = ["Aucun", "Lunettes", "Bandeau", "Chapeau", "Chèche", "Bonnet", "Barbe"];
   const TENUES = ["Simple", "Boubou", "Wax", "Faso Dan Fani"];
   const SILHOUETTES = ["Élancée", "Standard", "Robuste"];
   const GENRES = ["Femme", "Homme"];
