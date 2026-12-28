@@ -7,6 +7,9 @@
     ["oua", "🇧🇫 Ouagadougou", "Place des Cinéastes, Grand Marché, Mogho Naba"],
     ["nia", "🇳🇪 Niamey", "Pont Kennedy, fleuve Niger, Grande Mosquée"],
     ["bam", "🇲🇱 Bamako", "Tour de l'Afrique, Marché Rose, Pont des Martyrs"],
+    ["loi", "🎡 Quartier loisirs", "Grande roue, jeux, cinéma, arène"],
+    ["cul", "📚 Quartier culturel", "Bibliothèque, atelier, théâtre, campus"],
+    ["fut", "🔮 Quartier futur", "Néons, hologramme, monorail, labo"],
   ];
   const rng = (seed) => { let s = seed >>> 0 || 1; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; };
 
@@ -202,5 +205,92 @@
     return clore(w, "bam", "Bamako", { x: 10, z: 12, rot: 0 });
   }
 
-  window.LifeQuartiers = { QUARTIERS, construire: (id, opts) => ({ centre, nature, oua: ouaga, nia: niamey, bam: bamako }[id]?.(opts) || null) };
+
+  // ===== Phase 6 : quartiers Loisirs, Culture et Futur =====
+  function immeuble(w, o) {
+    const { scene, B, MV } = w, g = new THREE.Group(); g.position.set(o.x, 0, o.z); g.rotation.y = o.rot || 0; scene.add(g);
+    const lg = o.larg || 16, pr = o.prof || 10, ht = o.haut || 9;
+    B(g, lg, ht, pr, o.col, 0, 0, 0); B(g, lg + 0.6, 0.6, pr + 0.6, "#5a4a3a", 0, ht, 0);
+    B(g, lg - 4, 0.3, 2.4, o.ens, 0, 3.6, pr / 2 + 0.8); for (let i = -4; i <= 4; i++) B(g, 0.6, 0.32, 2.42, i % 2 ? "#fff" : o.ens, i * (lg - 6) / 9, 3.58, pr / 2 + 0.8);
+    B(g, lg / 2, 2.6, 0.12, "#7fb8d9", -lg / 5, 0.8, pr / 2 + 0.05).material = MV("#7fb8d9", 0.65); B(g, 1.8, 2.8, 0.14, "#5a3a22", lg / 4, 0, pr / 2 + 0.06);
+    panneauTexte(w, g, o.nom, Math.min(9, lg - 3), 0, ht - 2, pr / 2 + 0.12);
+    w.rect(o.x, o.z, (o.rot || 0) % Math.PI ? pr / 2 : lg / 2, (o.rot || 0) % Math.PI ? lg / 2 : pr / 2); w.cartePoser("commerce", o.x, o.z, lg, pr, "#d7773a");
+    const dev = pr / 2 + 3.4, dx = lg / 4; const rot = o.rot || 0;
+    w.interactifs.push({ id: "outil", x: o.x + Math.sin(rot) * dev + Math.cos(rot) * dx, z: o.z + Math.cos(rot) * dev - Math.sin(rot) * dx, r: 4.5, label: o.nom, desc: o.desc, outil: o.outil || "" });
+    return g;
+  }
+  const animer = (w, f) => { (w.anims = w.anims || []).push(f); };
+  function loisirs(opts) {
+    const w = villeBase(opts, "#8fc46a", "#bfe4f7"), R = rng(51), { scene, B, C, S, M } = w;
+    boulevard(w, 0, 0, 124, 10); boulevard(w, 0, 0, 10, 124);
+    // grande roue
+    { const g = new THREE.Group(); g.position.set(-30, 0, -28); scene.add(g); [-1, 1].forEach((sg) => { const p = B(g, 0.7, 12, 0.7, "#8a8f9a", sg * 3, 0, 0); p.rotation.z = -sg * 0.28; }); const roue = new THREE.Group(); roue.position.y = 11; g.add(roue);
+      const t = new THREE.Mesh(new THREE.TorusGeometry(8.5, 0.28, 6, 28), M("#e8553d")); roue.add(t); const t2 = new THREE.Mesh(new THREE.TorusGeometry(4, 0.2, 6, 20), M("#f2a93b")); roue.add(t2);
+      for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; const r = new THREE.Mesh(new THREE.BoxGeometry(0.15, 8.5, 0.15), M("#d9d9e0")); r.position.set(Math.sin(a) * 4.25, Math.cos(a) * 4.25, 0); r.rotation.z = -a; roue.add(r); const c = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.2, 1.2), M(["#3b82c4", "#3fa66b", "#f2a93b", "#8e5bd6", "#e8553d"][i % 5])); c.position.set(Math.sin(a) * 8.5, Math.cos(a) * 8.5, 0); c.userData.nacelle = 1; roue.add(c); }
+      w.manege = w.manege || {}; w.manege.roue = roue.children.find((c) => c.userData.nacelle); animer(w, (dt) => { roue.rotation.z -= dt * 0.18; roue.children.forEach((c) => { if (c.userData.nacelle) c.rotation.z = -roue.rotation.z; }); });
+      w.rect(-30, -28, 4, 2); w.cartePoser("commerce", -30, -28, 18, 4, "#e8553d"); w.interactifs.push({ id: "outil", x: -30, z: -23, r: 5, label: "🎡 Grande roue", desc: "La plus haute attraction du quartier. Monte dans une nacelle et regarde la ville tourner !", outil: "", manege: "roue" }); }
+    // carrousel
+    { const g = new THREE.Group(); g.position.set(-30, 0, 28); scene.add(g); C(g, 5, 0.4, "#c4623f", 0, 0, 0, 20); const tourne = new THREE.Group(); g.add(tourne); C(tourne, 0.3, 4, "#d9b36a", 0, 0.4, 0, 8);
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; const m = B(tourne, 0.9, 0.9, 1.6, ["#f5f0e6", "#e8553d", "#f2a93b", "#3b82c4"][i % 4], Math.sin(a) * 3.4, 0.9, Math.cos(a) * 3.4); m.rotation.y = a; if (i === 0) (w.manege = w.manege || {}).car = m; B(tourne, 0.1, 3.2, 0.1, "#d9b36a", Math.sin(a) * 3.4, 0.4, Math.cos(a) * 3.4); }
+      C(g, 5.4, 1.6, "#e8553d", 0, 4.2, 0, 16, 0.3); animer(w, (dt) => { tourne.rotation.y += dt * 0.6; }); w.rect(-30, 28, 5, 5); w.cartePoser("commerce", -30, 28, 11, 11, "#e8553d", true); w.interactifs.push({ id: "outil", x: -30, z: 22, r: 4.5, label: "🎠 Carrousel", desc: "Un carrousel qui tourne tout doucement. Monte sur un cheval de bois !", outil: "", manege: "car" }); }
+    immeuble(w, { x: 8, z: -24, rot: 0, larg: 18, prof: 11, haut: 10, col: "#6a5acd", ens: "#e8553d", nom: "🕹️ SALLE DE JEUX", desc: "Jeux à deux, défis et classements. Prêt(e) à jouer ?", outil: "jeux" });
+    immeuble(w, { x: 34, z: -24, rot: 0, larg: 18, prof: 11, haut: 10, col: "#a94a4a", ens: "#f2a93b", nom: "🎬 CINÉMA", desc: "Séances à regarder ensemble.", outil: "seance" });
+    monument(w, "stade", 36, 30, Math.PI / 2, "🏟️ Arène des tournois", "Le grand stade des défis et des tournois entre amis.", "jeux");
+    // skate park
+    { const g = new THREE.Group(); g.position.set(-8, 0, 30); scene.add(g); B(g, 14, 0.15, 10, "#9a968c", 0, 0, 0); [[-4, -2], [3, 2], [5, -3]].forEach(([x, z], i) => { const r = B(g, 4, 1.2, 3, "#c9c4b8", x, 0.1, z); r.rotation.x = i % 2 ? -0.35 : 0.35; }); w.cartePoser("parc", -8, 30, 14, 10, "#9a968c"); w.interactifs.push({ id: "outil", x: -8, z: 24, r: 5, label: "🛹 Skate park", desc: "Des rampes pour les plus audacieux. (Bientôt : faire des tricks !)", outil: "" }); }
+    for (let x = -56; x <= 56; x += 14) { w.lampe(x, -8); w.lampe(x + 7, 8); }
+    arbresSahel(w, R, w.leger ? 16 : 30, (x, z) => Math.abs(x) > 8 && Math.abs(z) > 8 && !(Math.hypot(x + 30, z + 28) < 14) && !(Math.hypot(x + 30, z - 28) < 9) && !(Math.abs(x - 8) < 11 && Math.abs(z + 24) < 8) && !(Math.abs(x - 34) < 11 && Math.abs(z + 24) < 8) && !(Math.abs(x - 36) < 16 && Math.abs(z - 30) < 16) && !(Math.abs(x + 8) < 9 && Math.abs(z - 30) < 8));
+    w.bus(10, 9, Math.PI); w.banc(-14, 8.5, Math.PI); w.banc(14, -8.5, 0);
+    w.fantome("l1", -52, 0); w.fantome("l2", 56, -48); w.fantome("l3", 0, 55);
+    w.pnj = [{ chemin: [[-55, 6.5], [55, 6.5]], v: 1.4 }, { chemin: [[6.5, -55], [6.5, 55]], v: 1.3 }, { chemin: A(-30, 28, 8, 8), v: 1.0 }, { chemin: A(-30, -28, 11, 8), v: 1.0 }];
+    return clore(w, "loi", "Quartier loisirs", { x: 10, z: 6, rot: 0 });
+  }
+  function culture(opts) {
+    const w = villeBase(opts, "#a8cc82", "#c9e4f7"), R = rng(61), { scene, B, C, S, M } = w;
+    boulevard(w, 0, 0, 124, 10); boulevard(w, 0, 0, 10, 124);
+    C(scene, 12, 0.1, "#d9cdb4", 0, 0, 0, 30); w.cartePoser("place", 0, 0, 24, 24, "#e6dcc4");
+    monument(w, "obelisque", 0, 0, 0, "📖 Statue du Savoir", "Une grande stèle dédiée à la lecture et à l'apprentissage. « On apprend toute sa vie. »", "");
+    immeuble(w, { x: -32, z: -24, rot: 0, larg: 20, prof: 12, haut: 11, col: "#d9c9a3", ens: "#3b82c4", nom: "📚 BIBLIOTHÈQUE", desc: "Livres, étude et révisions.", outil: "rebours" });
+    immeuble(w, { x: 32, z: -24, rot: 0, larg: 18, prof: 11, haut: 9, col: "#d96bd0", ens: "#8e5bd6", nom: "🎨 ATELIER", desc: "Atelier d'écriture et de création : les missions du Défi Fantôme.", outil: "fanty" });
+    immeuble(w, { x: -32, z: 26, rot: Math.PI, larg: 18, prof: 11, haut: 9, col: "#e8dcc4", ens: "#c4623f", nom: "🖼️ GALERIE D'ART", desc: "Des tableaux et des créations. Bientôt : expose les tiens !", outil: "" });
+    // campus (4 petits bâtiments autour d'une pelouse)
+    [[24, 22], [40, 22], [24, 38], [40, 38]].forEach(([x, z]) => { B(scene, 9, 5, 7, "#c98d5a", x, 0, z); B(scene, 9.4, 0.4, 7.4, "#5a4a3a", x, 5, z); w.rect(x, z, 4.6, 3.8); });
+    B(scene, 12, 0.06, 12, "#7fc46a", 32, 0.01, 30); w.cartePoser("parc", 32, 30, 28, 24, "#7fc46a"); w.interactifs.push({ id: "outil", x: 32, z: 30, r: 7, label: "🎓 Campus", desc: "Le campus des étudiants. Révisions sur la pelouse, entre deux cours.", outil: "" });
+    // théâtre en plein air
+    { const g = new THREE.Group(); g.position.set(0, 0, 32); g.rotation.y = Math.PI; scene.add(g); B(g, 14, 1.2, 6, "#8a5a2b", 0, 0, -5); B(g, 14.6, 0.3, 6.6, "#c4623f", 0, 7, -5); [-6.5, 6.5].forEach((x) => B(g, 0.5, 6, 0.5, "#6b4a2b", x, 1.2, -7.5)); B(g, 13, 5, 0.2, "#8e5bd6", 0, 1.2, -7.9);
+      for (let r = 0; r < 4; r++) for (let i = -5 + r; i <= 5 - r; i++) B(g, 0.9, 0.5 + r * 0.1, 0.8, "#b08968", i * 1.1, 0, 0 + r * 1.3); w.rect(0, 32, 7.5, 4.5); w.cartePoser("commerce", 0, 32, 15, 9, "#8e5bd6");
+      w.interactifs.push({ id: "outil", x: 0, z: 22, r: 5.5, label: "🎭 Théâtre en plein air", desc: "Une scène sous les étoiles. Bientôt : des spectacles entre amis !", outil: "" }); }
+    for (let x = -56; x <= 56; x += 14) { w.lampe(x, -8); w.lampe(x + 7, 8); }
+    arbresSahel(w, R, w.leger ? 14 : 28, (x, z) => Math.abs(x) > 8 && Math.abs(z) > 8 && Math.hypot(x, z) > 16 && !(Math.abs(x + 32) < 12 && Math.abs(z + 24) < 9) && !(Math.abs(x - 32) < 11 && Math.abs(z + 24) < 8) && !(Math.abs(x + 32) < 11 && Math.abs(z - 26) < 8) && !(Math.abs(x - 32) < 16 && Math.abs(z - 30) < 14) && !(Math.abs(x) < 9 && Math.abs(z - 32) < 8));
+    w.bus(-10, 9, Math.PI); w.banc(14, 8.5, Math.PI); w.banc(-14, -8.5, 0);
+    w.fantome("k1", -54, 4); w.fantome("k2", 56, -50); w.fantome("k3", 4, 56);
+    w.pnj = [{ chemin: [[-55, -6.5], [55, -6.5]], v: 1.3 }, { chemin: [[-6.5, 55], [-6.5, -55]], v: 1.2 }, { chemin: A(0, 0, 15, 10), v: 1.1 }, { chemin: A(32, 30, 7, 6), v: 0.9 }];
+    return clore(w, "cul", "Quartier culturel", { x: -10, z: 6, rot: 0 });
+  }
+  function futur(opts) {
+    const w = base(opts, "#120c2e"), { scene, B, C, S, M, MB } = w; scene.children[0].intensity = 0.55; scene.fog.color.set("#120c2e");
+    B(scene, 180, 0.2, 180, "#1c1442", 0, -0.2, 0);
+    const route = (x, z, lw, lg) => { B(scene, lw, 0.06, lg, "#2b2358", x, 0, z); w.cartePoser("route", x, z, lw, lg, "#5a4fa0"); const alongX = lw > lg; for (let t = -62; t < 62; t += 6) B(scene, alongX ? 3 : 0.3, 0.03, alongX ? 0.3 : 3, "#00e5ff", alongX ? x + t : x, 0.07, alongX ? z : z + t, MB("#00e5ff")); };
+    route(0, 0, 124, 10); route(0, 0, 10, 124);
+    // tours néon
+    const gratte = (x, z, h, r, col) => { C(scene, r, h, "#262040", x, 0, z, 10); for (let k = 2; k < h; k += 3) { const c = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.05, r + 0.05, 0.4, 10), MB(col)); c.position.set(x, k, z); scene.add(c); } w.rect(x, z, r, r); w.cartePoser("commerce", x, z, r * 2, r * 2, "#7a6fd0", true); };
+    [[-30, -30, 26, 4, "#ff2bd6"], [-46, -14, 18, 3.2, "#00e5ff"], [30, -32, 30, 4.4, "#00e5ff"], [48, -16, 20, 3.4, "#ff2bd6"], [-32, 32, 22, 3.8, "#7cff6b"], [34, 34, 24, 4, "#ffb300"], [-50, 40, 16, 3, "#00e5ff"], [52, 44, 14, 3, "#ff2bd6"]].forEach((t) => gratte(...t));
+    // hologramme central
+    { const g = new THREE.Group(); g.position.set(0, 0, 0); scene.add(g); C(g, 3, 0.6, "#2b2358", 0, 0, 0, 16); C(g, 0.6, 2, "#3b3380", 0, 0.6, 0, 10); const h = new THREE.Mesh(new THREE.IcosahedronGeometry(2.2, 1), new THREE.MeshBasicMaterial({ color: "#00e5ff", wireframe: true })); h.position.y = 5; g.add(h); const h2 = new THREE.Mesh(new THREE.OctahedronGeometry(1.2), new THREE.MeshBasicMaterial({ color: "#ff2bd6", wireframe: true })); h2.position.y = 5; g.add(h2);
+      animer(w, (dt) => { h.rotation.y += dt * 0.7; h.rotation.x += dt * 0.3; h2.rotation.y -= dt * 1.1; h.position.y = 5 + Math.sin(Date.now() / 700) * 0.3; h2.position.y = h.position.y; }); w.rect(0, 0, 3, 3); w.cartePoser("place", 0, 0, 6, 6, "#00e5ff", true); w.interactifs.push({ id: "outil", x: 0, z: 4, r: 5, label: "🔮 Hologramme Entre Nous", desc: "Le symbole de l'avenir d'Entre Nous : un monde, mille possibilités. ✨", outil: "" }); }
+    immeuble(w, { x: -16, z: -24, rot: 0, larg: 16, prof: 10, haut: 9, col: "#3a2f7a", ens: "#00e5ff", nom: "🧪 LABO DU FUTUR", desc: "Idées, bugs et journal : dis-nous ce que tu veux dans l'app.", outil: "lab" });
+    immeuble(w, { x: 16, z: -24, rot: 0, larg: 16, prof: 10, haut: 9, col: "#3a2f7a", ens: "#ff2bd6", nom: "📣 TOUR DES NOUVEAUTÉS", desc: "Les annonces et les nouveautés de l'équipe.", outil: "place" });
+    // monorail : une cabine qui tourne sur une boucle surélevée
+    { const g = new THREE.Group(); scene.add(g); const L2 = 44; [[-L2, 0, L2 * 2, 0.6], [L2, 0, L2 * 2, 0.6]].forEach(() => {}); B(g, L2 * 2, 0.5, 0.8, "#6a5acd", 0, 7, -L2 + 14); B(g, L2 * 2, 0.5, 0.8, "#6a5acd", 0, 7, L2 - 14);
+      for (let x = -L2; x <= L2; x += 14) { B(g, 0.6, 7, 0.6, "#3b3380", x, 0, -L2 + 14); B(g, 0.6, 7, 0.6, "#3b3380", x, 0, L2 - 14); }
+      const pod = new THREE.Group(); const cab = B(pod, 5, 1.6, 1.8, "#ff2bd6", 0, 0, 0); B(pod, 4.4, 0.5, 1.9, "#00e5ff", 0, 0.7, 0); pod.position.y = 7.6; g.add(pod); let t0 = 0; animer(w, (dt) => { t0 += dt * 0.05; const p = (t0 % 1) * 2 * 88; pod.position.x = p < 88 ? -44 + p : 44 - (p - 88); pod.position.z = p < 88 ? -30 : 30; pod.rotation.y = p < 88 ? 0 : Math.PI; }); }
+    w.bus(10, 9, Math.PI); w.interactifs.find((i) => i.id === "bus").label = "🚝 Station monorail";
+    w.banc(-12, 8.5, Math.PI);
+    for (let x = -56; x <= 56; x += 14) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3, 0.2), MB("#ff2bd6")); l.position.set(x, 1.5, -7); scene.add(l); const l2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3, 0.2), MB("#00e5ff")); l2.position.set(x + 7, 1.5, 7); scene.add(l2); }
+    w.fantome("f1", -56, -50); w.fantome("f2", 56, 8); w.fantome("f3", -4, 56);
+    w.pnj = [{ chemin: [[-55, 6.5], [55, 6.5]], v: 1.4 }, { chemin: [[6.5, -55], [6.5, 55]], v: 1.3 }, { chemin: A(0, 0, 8, 8), v: 1.0 }];
+    return clore(w, "fut", "Quartier futur", { x: 10, z: 6, rot: 0 });
+  }
+
+  window.LifeQuartiers = { QUARTIERS, construire: (id, opts) => ({ centre, nature, oua: ouaga, nia: niamey, bam: bamako, loi: loisirs, cul: culture, fut: futur }[id]?.(opts) || null) };
 })();
