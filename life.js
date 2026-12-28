@@ -83,7 +83,7 @@
     const uid = EN()?.auth.currentUser?.uid || "x";
     if (maisonCfg.p < 0 || maisonCfg.p > 11) maisonCfg.p = hash(uid) % 12;
     appliquerMaison();
-    joueur = window.LifeAvatar.creer(avatar); monde.scene.add(joueur);
+    joueur = window.LifeAvatar.creer({ ...avatar, vrai: true }); monde.scene.add(joueur);
     etiq = window.LifeAvatar.etiquette(avatar.n || "Moi"); joueur.add(etiq);
     quartiers.nova = monde; peupler(monde); placerCadeau(monde); placerDevantMaison(); noterVisite("nova");
   }
@@ -92,8 +92,8 @@
   let vp = "off"; try { vp = localStorage.getItem("lifeVp") || "off"; } catch {}
   let qEcoute, unsubR = null, lastPub = 0, dp = { x: 0, z: 0, r: 0 }, emoteCourante = "", emoteT = 0, reseauErr = false, majBulle = 0;
   const autres = {}, amisIds = new Set(), mutes = new Set(), EMOTES = ["👋", "😂", "❤️", "👍", "🎉", "😮"];
-  const avStr = () => ["p", "ch", "cc", "h", "b", "a", "t", "s"].map((k) => avatar[k] || 0).join(",");
-  const avDe = (s) => { const t = String(s || "").split(",").map((x) => parseInt(x)); for (let i = 0; i < 7; i++) t[i] = t[i] || 0; return { p: t[0], ch: t[1], cc: t[2], h: t[3], b: t[4], a: t[5], t: t[6], s: t[7] === undefined || isNaN(t[7]) ? 1 : t[7] }; };
+  const avStr = () => ["p", "ch", "cc", "h", "b", "a", "t", "s", "g"].map((k) => avatar[k] || 0).join(",");
+  const avDe = (s) => { const t = String(s || "").split(",").map((x) => parseInt(x)); for (let i = 0; i < 7; i++) t[i] = t[i] || 0; return { p: t[0], ch: t[1], cc: t[2], h: t[3], b: t[4], a: t[5], t: t[6], s: t[7] === undefined || isNaN(t[7]) ? 1 : t[7], g: t[8] || 0 }; };
   async function chargerAmis() {
     const en = EN(); if (!en?.auth.currentUser) return; const moi = en.auth.currentUser.uid;
     try { const rs = await en.F.getDocs(en.F.query(en.F.collection(en.db, "relations"), en.F.where("membres", "array-contains", moi))); amisIds.clear(); rs.docs.forEach((d) => { if (d.data().etat === "ami") amisIds.add(d.data().membres.find((x) => x !== moi)); }); } catch {}
@@ -134,7 +134,7 @@
     Object.values(autres).sort((a, b) => Math.hypot(a.x - etat.x, a.z - etat.z) - Math.hypot(b.x - etat.x, b.z - etat.z)).forEach((a) => {
       const perime = maintenant - a.recu > 25000 || lieu.dedans || !quartiers[qEcoute] || quartiers[qEcoute] !== lieu;
       if (perime || ++n > cap) { if (a.m) a.m.visible = false; return; }
-      if (!a.m) { a.m = window.LifeAvatar.creer(avDe(a.av)); a.m.add(window.LifeAvatar.etiquette(a.nom)); a.m.position.set(a.tx, 0, a.tz); lieu.scene.add(a.m); a.x = a.tx; a.z = a.tz; }
+      if (!a.m) { a.m = window.LifeAvatar.creer({ ...avDe(a.av), vrai: true }); a.m.add(window.LifeAvatar.etiquette(a.nom)); a.m.position.set(a.tx, 0, a.tz); lieu.scene.add(a.m); a.x = a.tx; a.z = a.tz; }
       a.m.visible = true; const k = Math.min(1, dt * 7), px = a.x, pz = a.z; a.x += (a.tx - a.x) * k; a.z += (a.tz - a.z) * k; a.rot += diffAng(a.rot, a.tr) * k;
       a.vit = Math.hypot(a.x - px, a.z - pz) / Math.max(dt, 0.001); a.m.userData.assis = a.assis; a.m.position.set(a.x, 0, a.z); a.m.rotation.y = a.rot; window.LifeAvatar.animer(a.m, dt, a.vit > 0.4 ? Math.min(a.vit, 6) : 0);
       if (a.bulle && maintenant < a.bulleFin) { if (!a.sp) { a.sp = bulle(a.bulle); a.m.add(a.sp); } } else if (a.sp) { a.m.remove(a.sp); a.sp = null; a.bulle = null; }
@@ -230,7 +230,7 @@
     const p = monde.parcelles[maisonCfg.p]; etat.x = p.x + Math.sin(p.rot) * 8.2; etat.z = p.z + Math.cos(p.rot) * 8.2; etat.rot = p.rot; etat.y = 0; etat.assis = false; joueur.userData.assis = false; cy = p.rot + Math.PI;
   }
   function refaireAvatar() {
-    const nv = window.LifeAvatar.creer(avatar); nv.position.copy(joueur.position); nv.rotation.copy(joueur.rotation);
+    const nv = window.LifeAvatar.creer({ ...avatar, vrai: true }); nv.position.copy(joueur.position); nv.rotation.copy(joueur.rotation);
     lieu.scene.remove(joueur); joueur = nv; lieu.scene.add(joueur); etiq = window.LifeAvatar.etiquette(avatar.n || "Moi"); joueur.add(etiq); joueur.userData.assis = etat.assis;
   }
 
@@ -305,10 +305,13 @@
   const diffAng = (a, b) => { let d = b - a; while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832; return d; };
 
   // ===== boucle =====
+  const surv = { s: 0, n: 0, d: 0, fait: false };
   function boucle(t) {
     if (!actif) return; raf = requestAnimationFrame(boucle);
     if (leger && t - dernierRendu < 32) return;
     const dt = Math.min(0.05, (t - (dernier || t)) / 1000); dernier = t; dernierRendu = t;
+    // surveillance de fluidité : si le jeu rame 6 secondes de suite, on passe seul en mode léger
+    if (!leger && !surv.fait) { const r = (t - (surv.d || t)); surv.d = t; if (r > 0 && r < 1000) { surv.s += r; surv.n++; } if (surv.s > 6000) { const fps = surv.n / (surv.s / 1000); surv.s = 0; surv.n = 0; if (fps < 22) { surv.fait = true; leger = true; try { localStorage.setItem("lifeLeger", "1"); } catch {} appliquerQualite(); toast("⚙️ Ton téléphone ramait : mode léger activé"); } } }
     mettreAJour(dt); reseauTick(Date.now(), dt); majAutres(dt); renderer.render(lieu.scene, camera);
   }
   function mettreAJour(dt) {
@@ -383,7 +386,7 @@
     nom.onchange = maj;
     const nodes = [];
     if (intro) nodes.push(el("p", "Bienvenue dans Nova ! Crée ton personnage, tu pourras le changer quand tu veux."));
-    nodes.push(rang("Nom affiché"), nom, rang("Peau"), couleurs(A.PEAUX, avatar.p, (i) => { avatar.p = i; maj(); }), rang("Coiffure"), chips(A.COIFFURES, avatar.ch, (i) => { avatar.ch = i; maj(); }), rang("Couleur des cheveux"), couleurs(A.COUL_CHEV, avatar.cc, (i) => { avatar.cc = i; maj(); }), rang("Tenue"), chips(A.TENUES, avatar.t, (i) => { avatar.t = i; maj(); }), rang("Silhouette"), chips(A.SILHOUETTES, avatar.s, (i) => { avatar.s = i; maj(); }), rang("Couleur du haut"), couleurs(A.HAUTS, avatar.h, (i) => { avatar.h = i; maj(); }), rang("Bas"), couleurs(A.BAS, avatar.b, (i) => { avatar.b = i; maj(); }), rang("Accessoire"), chips(A.ACCESSOIRES, avatar.a, (i) => { avatar.a = i; maj(); }));
+    nodes.push(rang("Nom affiché"), nom, rang("Genre"), chips(A.GENRES, avatar.g || 0, (i) => { avatar.g = i; maj(); }), rang("Peau"), couleurs(A.PEAUX, avatar.p, (i) => { avatar.p = i; maj(); }), rang("Coiffure"), chips(A.COIFFURES, avatar.ch, (i) => { avatar.ch = i; maj(); }), rang("Couleur des cheveux"), couleurs(A.COUL_CHEV, avatar.cc, (i) => { avatar.cc = i; maj(); }), rang("Tenue"), chips(A.TENUES, avatar.t, (i) => { avatar.t = i; maj(); }), rang("Silhouette"), chips(A.SILHOUETTES, avatar.s, (i) => { avatar.s = i; maj(); }), rang("Couleur du haut"), couleurs(A.HAUTS, avatar.h, (i) => { avatar.h = i; maj(); }), rang("Bas"), couleurs(A.BAS, avatar.b, (i) => { avatar.b = i; maj(); }), rang("Accessoire"), chips(A.ACCESSOIRES, avatar.a, (i) => { avatar.a = i; maj(); }));
     const p = panneau("🧍 Mon personnage", nodes); p.style.maxHeight = "46vh"; const ok = el("button", "✅ Enregistrer", "go"); ok.onclick = () => { avatar.n = nom.value.slice(0, 16); maj(); sauver(); fermerPanneau(); toast("Personnage enregistré ✨"); }; p.insertBefore(ok, p.lastChild);
   }
   function editerMaison() {
@@ -477,7 +480,7 @@
     document.addEventListener("keydown", cle); document.addEventListener("keyup", cle);
   }
   function cle(e) { if (!actif || e.target.tagName === "INPUT") return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; touches[k] = e.type === "keydown"; if (e.type === "keydown" && (k === "e" || k === "Enter")) interagir(); if (e.key === " ") e.preventDefault(); }
-  function appliquerQualite() { renderer.setPixelRatio(leger ? 1 : Math.min(window.devicePixelRatio || 1, 2)); renderer.shadowMap.enabled = !leger; Object.values(quartiers).forEach((w) => { w.scene.fog.near = leger ? 40 : 60; w.scene.fog.far = leger ? 110 : 160; w.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }); redim(); }
+  function appliquerQualite() { if (window.LifeModeles) window.LifeModeles.leger = leger; renderer.setPixelRatio(leger ? 1 : Math.min(window.devicePixelRatio || 1, 2)); renderer.shadowMap.enabled = !leger; Object.values(quartiers).forEach((w) => { w.scene.fog.near = leger ? 40 : 60; w.scene.fog.far = leger ? 110 : 160; w.scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); }); redim(); }
   function redim() { if (!renderer) return; const w = racine.clientWidth, h = racine.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 
   // ===== ouverture / fermeture =====

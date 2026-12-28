@@ -8,16 +8,41 @@
   const ACCESSOIRES = ["Aucun", "Lunettes", "Bandeau", "Chapeau", "Chèche", "Bonnet"];
   const TENUES = ["Simple", "Boubou", "Wax", "Faso Dan Fani"];
   const SILHOUETTES = ["Élancée", "Standard", "Robuste"];
-  const DEFAUT = { n: "", p: 2, ch: 1, cc: 0, h: 3, b: 0, a: 0, t: 0, s: 1 };
+  const GENRES = ["Femme", "Homme"];
+  const DEFAUT = { n: "", p: 2, ch: 1, cc: 0, h: 3, b: 0, a: 0, t: 0, s: 1, g: 0 };
   const mats = {}, geos = {};
   const M = (c) => mats[c] || (mats[c] = new THREE.MeshLambertMaterial({ color: c }));
   const G = (k, f) => geos[k] || (geos[k] = f());
   const nettoyer = (o) => {
     const r = { ...DEFAUT, ...(o || {}) };
     r.n = String(r.n || "").slice(0, 16);
-    [["p", PEAUX], ["cc", COUL_CHEV], ["h", HAUTS], ["b", BAS], ["ch", COIFFURES], ["a", ACCESSOIRES], ["t", TENUES], ["s", SILHOUETTES]].forEach(([k, l]) => { r[k] = Math.max(0, Math.min(l.length - 1, parseInt(r[k]) || 0)); });
+    [["p", PEAUX], ["cc", COUL_CHEV], ["h", HAUTS], ["b", BAS], ["ch", COIFFURES], ["a", ACCESSOIRES], ["t", TENUES], ["s", SILHOUETTES], ["g", GENRES]].forEach(([k, l]) => { r[k] = Math.max(0, Math.min(l.length - 1, parseInt(r[k]) || 0)); });
     return r;
   };
+
+  // cheveux + accessoires, centrés sur une tête « ancienne » (centre y = 1.725, rayon 0.2), ajoutés dans le groupe corps
+  function parure(o, corps) {
+    const cheveux = M(COUL_CHEV[o.cc]);
+    const cyl = (rt, rb, h, seg) => G("c" + rt + "," + rb + "," + h + "," + seg, () => new THREE.CylinderGeometry(rt, rb, h, seg || 10));
+    const sph = (r, a, b) => G("s" + r + (a || ""), () => new THREE.SphereGeometry(r, a || 12, b || 10));
+    const part = (geo, mat, x, y, z, parent, sc) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (sc) m.scale.set(sc[0], sc[1], sc[2]); (parent || corps).add(m); return m; };
+    // ---- coiffure ----
+    const dome = (r, col, ouv) => { const m = new THREE.Mesh(G("d" + r + "," + (ouv || 0), () => new THREE.SphereGeometry(r, 16, 10, 0, Math.PI * 2, 0, Math.PI / (ouv || 2.05))), col || cheveux); m.position.set(0, 1.725, -0.012); m.scale.set(0.97, 1.12, 1.06); corps.add(m); return m; };
+    if (o.ch === 1) dome(0.2);
+    if (o.ch === 2) part(sph(0.31, 16, 12), cheveux, 0, 1.79, -0.03, corps, [1, 0.95, 0.95]);
+    if (o.ch === 3) { dome(0.2); part(sph(0.095), cheveux, 0, 1.97, -0.07); }
+    if (o.ch === 4) { dome(0.2); part(new THREE.BoxGeometry(0.4, 0.55, 0.1), cheveux, 0, 1.5, -0.15); [-1, 1].forEach((s) => part(new THREE.BoxGeometry(0.06, 0.36, 0.14), cheveux, s * 0.19, 1.58, -0.06)); }
+    if (o.ch === 5) { dome(0.205, M("#3b82c4")); part(new THREE.BoxGeometry(0.3, 0.025, 0.2), M("#3b82c4"), 0, 1.76, 0.24); }
+    if (o.ch === 6) { dome(0.2); for (let i = 0; i < 9; i++) { const a = -2.6 + i * 0.65, x = Math.sin(a) * 0.19, z = Math.cos(a) * 0.17 - 0.02; part(cyl(0.017, 0.015, 0.55, 5), cheveux, x, 1.5, z); part(sph(0.026, 6, 5), M(["#f2a93b", "#e8553d", "#3b82c4"][i % 3]), x, 1.2, z); } }
+    if (o.ch === 7) { dome(0.202); for (let i = -3; i <= 3; i++) { const x = i * 0.055, r = Math.sqrt(Math.max(0.001, 0.2 * 0.2 - x * x)), t = new THREE.Mesh(new THREE.TorusGeometry(r, 0.009, 4, 16, Math.PI), M("#3a2a20")); t.rotation.y = Math.PI / 2; t.position.set(x, 1.725, -0.012); t.scale.set(1, 1.12, 1.06); corps.add(t); } }
+    if (o.ch === 8) { const col = M(HAUTS[(o.cc + 1 + o.h) % HAUTS.length]); const w = part(sph(0.215, 14, 10), col, 0, 1.78, -0.02, corps, [1.05, 0.8, 1.05]); part(new THREE.BoxGeometry(0.34, 0.22, 0.05), col, 0.09, 1.98, 0.02).rotation.z = -0.4; part(new THREE.BoxGeometry(0.2, 0.2, 0.05), M("#" + new THREE.Color(HAUTS[(o.cc + 1 + o.h) % HAUTS.length]).multiplyScalar(0.8).getHexString()), -0.06, 2.0, 0.03).rotation.z = 0.5; }
+    // ---- accessoires ----
+    if (o.a === 1) { [-0.07, 0.07].forEach((x) => part(new THREE.TorusGeometry(0.048, 0.008, 6, 14), M("#111"), x, 1.735, 0.205)); part(new THREE.BoxGeometry(0.05, 0.01, 0.01), M("#111"), 0, 1.74, 0.205); }
+    if (o.a === 2) { const t = part(new THREE.TorusGeometry(0.2, 0.022, 6, 16), M("#e8553d"), 0, 1.82, 0); t.rotation.x = Math.PI / 2; t.scale.set(0.97, 1.06, 1); }
+    if (o.a === 3) { part(cyl(0.34, 0.34, 0.03, 16), M("#d9b36a"), 0, 1.9, 0); part(cyl(0.17, 0.2, 0.2, 12), M("#d9b36a"), 0, 2.0, 0); }
+    if (o.a === 4) { const m = dome(0.218, M("#f5f0e6"), 1.8); const t = part(new THREE.TorusGeometry(0.21, 0.04, 6, 14), M("#3b82c4"), 0, 1.82, 0); t.rotation.x = Math.PI / 2; part(new THREE.BoxGeometry(0.1, 0.38, 0.09), M("#f5f0e6"), 0.19, 1.55, -0.04); }
+    if (o.a === 5) { dome(0.215, M("#8e5bd6")); part(sph(0.055, 8, 6), M("#f2a93b"), 0, 1.98, 0); }
+  }
 
   function creer(opts) {
     const o = nettoyer(opts), f = [0.9, 1, 1.14][o.s];
@@ -65,24 +90,10 @@
     // ---- tenues spéciales ----
     if (o.t === 1) { const rb = tronc(haut, 1.3, 0.78, rs + 0.02, 0.44, 16); rb.scale.z = 0.82; part(new THREE.BoxGeometry(0.22, 0.3, 0.03), M("#d9b36a"), 0, 1.25, 0.2); const c = part(new THREE.TorusGeometry(0.1, 0.022, 6, 12), M("#d9b36a"), 0, 1.45, 0.03); c.rotation.x = Math.PI / 2; [0.3, 0.5].forEach((y) => part(cyl(0.43, 0.44, 0.03, 16), M("#d9b36a"), 0, y, 0, corps, [1, 1, 0.82])); }
     if (o.t === 2) { const cols = ["#f2a93b", "#3b82c4", "#e8553d", "#3fa66b"]; const pg = part(cyl(0.25 * f, 0.37 * f, 0.62, 16), M("#8e5bd6"), 0, 0.6, 0, corps, [1, 1, 0.85]); for (let i = 0; i < 4; i++) part(cyl(0.27 * f + i * 0.03, 0.28 * f + i * 0.03, 0.05, 16), M(cols[i]), 0, 0.82 - i * 0.14, 0, corps, [1, 1, 0.85]); }
-    // ---- coiffure ----
-    const dome = (r, col, ouv) => { const m = new THREE.Mesh(G("d" + r + "," + (ouv || 0), () => new THREE.SphereGeometry(r, 16, 10, 0, Math.PI * 2, 0, Math.PI / (ouv || 2.05))), col || cheveux); m.position.set(0, 1.725, -0.012); m.scale.set(0.97, 1.12, 1.06); corps.add(m); return m; };
-    if (o.ch === 1) dome(0.2);
-    if (o.ch === 2) part(sph(0.31, 16, 12), cheveux, 0, 1.79, -0.03, corps, [1, 0.95, 0.95]);
-    if (o.ch === 3) { dome(0.2); part(sph(0.095), cheveux, 0, 1.97, -0.07); }
-    if (o.ch === 4) { dome(0.2); part(new THREE.BoxGeometry(0.4, 0.55, 0.1), cheveux, 0, 1.5, -0.15); [-1, 1].forEach((s) => part(new THREE.BoxGeometry(0.06, 0.36, 0.14), cheveux, s * 0.19, 1.58, -0.06)); }
-    if (o.ch === 5) { dome(0.205, M("#3b82c4")); part(new THREE.BoxGeometry(0.3, 0.025, 0.2), M("#3b82c4"), 0, 1.76, 0.24); }
-    if (o.ch === 6) { dome(0.2); for (let i = 0; i < 9; i++) { const a = -2.6 + i * 0.65, x = Math.sin(a) * 0.19, z = Math.cos(a) * 0.17 - 0.02; part(cyl(0.017, 0.015, 0.55, 5), cheveux, x, 1.5, z); part(sph(0.026, 6, 5), M(["#f2a93b", "#e8553d", "#3b82c4"][i % 3]), x, 1.2, z); } }
-    if (o.ch === 7) { dome(0.202); for (let i = -3; i <= 3; i++) { const x = i * 0.055, r = Math.sqrt(Math.max(0.001, 0.2 * 0.2 - x * x)), t = new THREE.Mesh(new THREE.TorusGeometry(r, 0.009, 4, 16, Math.PI), M("#3a2a20")); t.rotation.y = Math.PI / 2; t.position.set(x, 1.725, -0.012); t.scale.set(1, 1.12, 1.06); corps.add(t); } }
-    if (o.ch === 8) { const col = M(HAUTS[(o.cc + 1 + o.h) % HAUTS.length]); const w = part(sph(0.215, 14, 10), col, 0, 1.78, -0.02, corps, [1.05, 0.8, 1.05]); part(new THREE.BoxGeometry(0.34, 0.22, 0.05), col, 0.09, 1.98, 0.02).rotation.z = -0.4; part(new THREE.BoxGeometry(0.2, 0.2, 0.05), M("#" + new THREE.Color(HAUTS[(o.cc + 1 + o.h) % HAUTS.length]).multiplyScalar(0.8).getHexString()), -0.06, 2.0, 0.03).rotation.z = 0.5; }
-    // ---- accessoires ----
-    if (o.a === 1) { [-0.07, 0.07].forEach((x) => part(new THREE.TorusGeometry(0.048, 0.008, 6, 14), M("#111"), x, 1.735, 0.205)); part(new THREE.BoxGeometry(0.05, 0.01, 0.01), M("#111"), 0, 1.74, 0.205); }
-    if (o.a === 2) { const t = part(new THREE.TorusGeometry(0.2, 0.022, 6, 16), M("#e8553d"), 0, 1.82, 0); t.rotation.x = Math.PI / 2; t.scale.set(0.97, 1.06, 1); }
-    if (o.a === 3) { part(cyl(0.34, 0.34, 0.03, 16), M("#d9b36a"), 0, 1.9, 0); part(cyl(0.17, 0.2, 0.2, 12), M("#d9b36a"), 0, 2.0, 0); }
-    if (o.a === 4) { const m = dome(0.218, M("#f5f0e6"), 1.8); const t = part(new THREE.TorusGeometry(0.21, 0.04, 6, 14), M("#3b82c4"), 0, 1.82, 0); t.rotation.x = Math.PI / 2; part(new THREE.BoxGeometry(0.1, 0.38, 0.09), M("#f5f0e6"), 0.19, 1.55, -0.04); }
-    if (o.a === 5) { dome(0.215, M("#8e5bd6")); part(sph(0.055, 8, 6), M("#f2a93b"), 0, 1.98, 0); }
+    parure(o, corps);
     g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
     g.userData = { corps, jambes, genoux, bras, coudes, phase: 0, assis: false };
+    if (o.vrai && window.LifeHumain) setTimeout(() => window.LifeHumain.habiller(g, o), 0);
     return g;
   }
 
@@ -98,6 +109,7 @@
   // animation de marche : v = vitesse (0 = immobile)
   function animer(g, dt, v) {
     const d = g.userData, a = d.corps;
+    if (d.h && window.LifeHumain) return window.LifeHumain.animer(g, dt, v, d.assis);
     if (d.assis) { d.jambes.forEach((j) => { j.rotation.x = -1.45; }); d.genoux.forEach((k) => { k.rotation.x = 1.5; }); d.bras.forEach((b) => { b.rotation.x = -0.35; }); d.coudes.forEach((c) => { c.rotation.x = -0.5; }); a.position.y = -0.42; return; }
     a.position.y = 0;
     if (v > 0.1) {
@@ -108,5 +120,5 @@
     } else { [...d.jambes, ...d.bras].forEach((p) => { p.rotation.x *= 0.8; }); d.genoux.forEach((p) => { p.rotation.x *= 0.8; }); d.coudes.forEach((p) => { p.rotation.x += (-0.12 - p.rotation.x) * 0.2; }); a.rotation.z *= 0.8; a.rotation.y *= 0.8; }
   }
 
-  window.LifeAvatar = { creer, etiquette, animer, nettoyer, TENUES, SILHOUETTES, PEAUX, COUL_CHEV, HAUTS, BAS, COIFFURES, ACCESSOIRES, DEFAUT };
+  window.LifeAvatar = { parure, creer, etiquette, animer, nettoyer, TENUES, SILHOUETTES, GENRES, PEAUX, COUL_CHEV, HAUTS, BAS, COIFFURES, ACCESSOIRES, DEFAUT };
 })();
